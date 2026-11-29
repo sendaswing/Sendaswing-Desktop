@@ -136,8 +136,11 @@ export function SettingsView() {
 
         <section className="space-y-3">
           <div>
-            <h2 className="text-sm font-medium text-white/60 mb-1">Recording Location</h2>
-            <p className="text-xs text-white/30 mb-3">Swing videos recorded from live cameras are saved here.</p>
+            <h2 className="text-sm font-medium text-white/60 mb-1">Swing Database Folder</h2>
+            <p className="text-xs text-white/30 mb-3">
+              Every capture, import and Tour Library download is saved here as Player → Date, with an index file
+              (swing-index.json). Changing it doesn't move existing swings: move the folder's contents in File Explorer if you want them to come along.
+            </p>
           </div>
           <div className="flex items-center gap-2 bg-black/30 border border-white/10 rounded-lg px-3 py-2">
             <FolderOpen size={14} className="text-white/40 shrink-0" />

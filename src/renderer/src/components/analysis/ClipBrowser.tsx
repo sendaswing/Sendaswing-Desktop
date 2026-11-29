@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { FolderOpen, Film, Search, RefreshCw, Library } from 'lucide-react'
+import { FolderOpen, Film, Search, RefreshCw, Library, Scissors } from 'lucide-react'
 import { useClipStore } from '../../store/clipStore'
 import { useAnalysisStore } from '../../store/analysisStore'
 import { useSettingsStore } from '../../store/settingsStore'
+import { useImportQueueStore } from '../../store/importQueueStore'
 import { cn } from '../../lib/utils/cn'
 import { makeSemaphore } from '../../lib/utils/semaphore'
 import type { Clip, CameraAngle, ClubType } from '../../types/clip'
@@ -60,9 +61,16 @@ export function ClipBrowser() {
     setQuery('')
   }
 
-  // Opening a new file goes through the Import screen (trim + convert to the
-  // studio format) so it scrubs properly; the converted clip is added on finish.
+  // Open = Quick Import: each picked video is converted to the studio format
+  // (so it scrubs properly) and added here; the first one opens.
   const openFile = async () => {
+    const paths: string[] = await (window as any).electronAPI?.fs.openVideo(libraryDir || undefined)
+    if (!paths?.length) return
+    useImportQueueStore.getState().quickImport(paths)
+  }
+
+  // Trim & Import: one video through the Import screen (in/out points, options)
+  const trimFile = async () => {
     const paths: string[] = await (window as any).electronAPI?.fs.openVideo(libraryDir || undefined)
     if (!paths?.length) return
     setPendingImportPath(paths[0])
@@ -100,13 +108,22 @@ export function ClipBrowser() {
           Library
         </button>
         {tab === 'clips' ? (
-          <button
-            onClick={openFile}
-            title="Open video file"
-            className="p-1 rounded text-white/40 hover:text-white/80 hover:bg-white/10 transition-colors"
-          >
-            <FolderOpen size={13} />
-          </button>
+          <>
+            <button
+              onClick={openFile}
+              title="Import videos (converted for instant scrubbing)"
+              className="p-1 rounded text-white/40 hover:text-white/80 hover:bg-white/10 transition-colors"
+            >
+              <FolderOpen size={13} />
+            </button>
+            <button
+              onClick={trimFile}
+              title="Trim & import one video"
+              className="p-1 rounded text-white/40 hover:text-white/80 hover:bg-white/10 transition-colors"
+            >
+              <Scissors size={13} />
+            </button>
+          </>
         ) : (
           <button
             onClick={scanLibrary}

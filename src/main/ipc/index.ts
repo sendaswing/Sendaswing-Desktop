@@ -5,6 +5,10 @@ import { registerTitlebarHandlers } from './titlebar'
 import { registerSettingsHandlers } from './settings'
 import { registerConvertHandlers } from './convert'
 import { registerBufferedCaptureHandlers } from './bufferedCapture'
+import { registerPlayerHandlers } from './players'
+import { registerProLibraryHandlers } from './proLibrary'
+import { registerSwingStoreHandlers } from './swingStore'
+import { registerPhoneUploadHandlers } from './phoneUpload'
 
 export function registerIpcHandlers(win: BrowserWindow): void {
   registerRecordingHandlers()
@@ -13,4 +17,8 @@ export function registerIpcHandlers(win: BrowserWindow): void {
   registerSettingsHandlers()
   registerConvertHandlers(win)
   registerBufferedCaptureHandlers()
+  registerPlayerHandlers()
+  registerProLibraryHandlers(win)
+  registerSwingStoreHandlers()
+  registerPhoneUploadHandlers(win)
 }

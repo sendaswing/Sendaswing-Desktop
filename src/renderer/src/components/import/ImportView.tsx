@@ -3,6 +3,7 @@ import { FileVideo, Play, Pause, SkipBack, SkipForward, Scissors, Loader2, X, Ch
 import { TrimBar } from './TrimBar'
 import { useClipStore } from '../../store/clipStore'
 import { useAnalysisStore } from '../../store/analysisStore'
+import { usePlayerStore } from '../../store/playerStore'
 import { cn } from '../../lib/utils/cn'
 import type { Clip, CameraAngle, ClubType } from '../../types/clip'
 import type { ProbeResult, ResolutionOption, QualityOption } from '../../types/convert'
@@ -240,7 +241,8 @@ export function ImportView({ initialPath, onClose }: ImportViewProps) {
       resolution,
       quality,
       cameraAngle: angle,
-      club
+      club,
+      player: usePlayerStore.getState().activePlayer
     })
     if (res.ok) {
       const clip: Clip = res.clip
@@ -481,7 +483,7 @@ export function ImportView({ initialPath, onClose }: ImportViewProps) {
           <div className="text-xs text-white/60 space-y-0.5 mb-3">
             <div>{clipSecs.toFixed(2)} s · {Math.round(clipSecs * fps)} frames</div>
             {outSize && <div>{outSize.w} × {outSize.h} · {fps} fps · every frame a keyframe</div>}
-            <div className="text-white/30">Saved to your recordings folder</div>
+            <div className="text-white/30">Saved to {usePlayerStore.getState().activePlayer || 'Guest'}'s folder in the Swing Database</div>
           </div>
           {error && <div className="text-red-400 text-xs mb-3 whitespace-pre-wrap break-words">{error}</div>}
           <button

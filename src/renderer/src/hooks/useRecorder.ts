@@ -4,6 +4,7 @@ import { useClipStore } from '../store/clipStore'
 import { useSettingsStore } from '../store/settingsStore'
 import { useCameraStore } from '../store/cameraStore'
 import { RecordingSession } from '../lib/recording/RecordingSession'
+import { usePlayerStore } from '../store/playerStore'
 
 const sessions = new Map<number, RecordingSession>()
 
@@ -68,7 +69,7 @@ export function useRecorder() {
     }
 
     setIsRecordingAll(true)
-    const swingNumber: number = await (window as any).electronAPI.recording.nextSwingNumber()
+    const swingNumber: number = await (window as any).electronAPI.recording.nextSwingNumber(usePlayerStore.getState().activePlayer)
     await Promise.all(activeSlots.map((s) => startRecording(s.index, s.stream, s.label, s.cameraAngle, s.club, swingNumber)))
 
     timerRef.current = setInterval(() => {

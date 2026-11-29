@@ -1,10 +1,10 @@
 /**
- * Turns the flat list of files in the recordings folder into days → swings for
- * the Home screen. Understands both naming schemes:
+ * Turns the files in the Swing Database into days → swings for the Home screen.
  *
- *   today:   Recordings/MM.DD.YYYY.FO.3.mp4            (date + angle + swing number)
- *   planned: Recordings/<date>/<Player>/FO.3.mp4        (ROADMAP 3b session folders)
- *            Recordings/<date>/import.01.mp4
+ *   now:     <Player>/<YYYY-MM-DD>/capture.FO.03.Driver.mp4   (Nov 2026 Swing Database)
+ *            <Player>/<YYYY-MM-DD>/import.01.mp4 / import.FO.02.mp4
+ *            Guest/…  = captured with no player picked
+ *   older:   MM.DD.YYYY.FO.3.mp4 (flat), <date>/<Player>/FO.3.mp4
  *
  * Every clip that shares a day, a player and a swing number is one swing (FO + DL
  * from a two-camera capture). Anything we can't parse becomes a swing of its own,
@@ -42,6 +42,9 @@ export interface Day {
 
 const OLD_NAME = /^(\d{2})\.(\d{2})\.(\d{4})\.([A-Za-z]+)\.(\d+)\.[A-Za-z0-9]+$/
 const NEW_NAME = /^([A-Za-z]+)\.(\d+)\.[A-Za-z0-9]+$/
+/** capture.FO.03.Driver.mp4, import.01.mp4, import.DL.02.mp4 */
+const DB_NAME = /^(capture|import)(?:\.(FO|DL|Other))?\.(\d+)(?:\.[A-Za-z]+)?\.[A-Za-z0-9]+$/i
+const GUEST_FOLDER = 'guest'
 const ISO_FOLDER = /^(\d{4})-(\d{2})-(\d{2})$/
 const US_FOLDER = /^(\d{2})\.(\d{2})\.(\d{4})$/
 
@@ -86,8 +89,14 @@ export function parseRecording(f: RecordingFile): Parsed {
   let angleRaw = ''
   let number: number | null = null
 
-  const old = f.name.match(OLD_NAME)
-  if (old) {
+  let isImport = false
+  const db = f.name.match(DB_NAME)
+  const old = db ? null : f.name.match(OLD_NAME)
+  if (db) {
+    isImport = db[1].toLowerCase() === 'import'
+    angleRaw = db[2] ?? ''
+    number = parseInt(db[3], 10)
+  } else if (old) {
     date = validDate(+old[3], +old[1], +old[2])
     angleRaw = old[4]
     number = parseInt(old[5], 10)
@@ -104,14 +113,14 @@ export function parseRecording(f: RecordingFile): Parsed {
   for (const dir of f.relDir) {
     const d = parseDateFolder(dir)
     if (d) date = date ?? d
-    else player = dir
+    else player = dir.toLowerCase() === GUEST_FOLDER ? null : dir
   }
 
-  const isImport = angleRaw.toLowerCase() === 'import'
+  if (!db) isImport = angleRaw.toLowerCase() === 'import'
   return {
     date: date ?? new Date(f.mtimeMs),
     player,
-    angle: isImport ? '' : toAngle(angleRaw),
+    angle: isImport && !db ? '' : toAngle(angleRaw),
     number,
     isImport
   }

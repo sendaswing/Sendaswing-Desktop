@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, protocol, net } from 'electron'
+import { app, BrowserWindow, shell, protocol, net, session } from 'electron'
 import { join } from 'path'
 import { pathToFileURL } from 'url'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -27,6 +27,60 @@ app.commandLine.appendSwitch('disable-background-timer-throttling')
 
 /** window.open() name the renderer uses for the OBS stream window (see components/stream/streamWindow.tsx). */
 const STREAM_WINDOW_NAME = 'sas-stream'
+
+/**
+ * SaS tab: sendaswing.com runs in a <webview> with its own saved session
+ * (stays signed in between launches, kept apart from the app itself).
+ * Must match SAS_PARTITION in renderer components/sas/SasView.tsx.
+ */
+const SAS_PARTITION = 'persist:sendaswing'
+
+/** Hosts that open inside the SaS tab; any other link opens in the default browser. */
+function isSendaswingUrl(url: string): boolean {
+  try {
+    const u = new URL(url)
+    return u.protocol === 'https:' && (u.hostname === 'sendaswing.com' || u.hostname.endsWith('.sendaswing.com'))
+  } catch {
+    return false
+  }
+}
+
+function openExternalSafe(url: string): void {
+  try {
+    const u = new URL(url)
+    if (u.protocol === 'https:' || u.protocol === 'http:' || u.protocol === 'mailto:') shell.openExternal(url)
+  } catch { /* ignore malformed links */ }
+}
+
+/**
+ * Lock down the SaS webview: no Node, no preload, https only. Popups from the
+ * site load in the same tab when they're sendaswing.com pages, otherwise they
+ * open in the default browser.
+ */
+function setupSasWebview(mainWindow: BrowserWindow): void {
+  mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
+    delete (webPreferences as any).preload
+    webPreferences.nodeIntegration = false
+    webPreferences.contextIsolation = true
+    webPreferences.sandbox = true
+    if (!params.src.startsWith('https://') || params.partition !== SAS_PARTITION) event.preventDefault()
+  })
+
+  // Only what a normal website needs; no camera/mic/location for the site
+  const sasSession = session.fromPartition(SAS_PARTITION)
+  sasSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(permission === 'fullscreen' || permission === 'clipboard-sanitized-write')
+  })
+}
+
+app.on('web-contents-created', (_e, contents) => {
+  if (contents.getType() !== 'webview') return
+  contents.setWindowOpenHandler(({ url }) => {
+    if (isSendaswingUrl(url)) contents.loadURL(url)
+    else openExternalSafe(url)
+    return { action: 'deny' }
+  })
+})
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'sas-media', privileges: { stream: true, supportFetchAPI: true, bypassCSP: true, secure: true } }
@@ -72,9 +126,12 @@ function createWindow(): void {
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false,
-      backgroundThrottling: false
+      backgroundThrottling: false,
+      // SaS tab hosts sendaswing.com in a <webview> (locked down in setupSasWebview)
+      webviewTag: true
     }
   })
+  setupSasWebview(mainWindow)
 
   mainWindow.webContents.session.setPermissionRequestHandler((_wc, permission, callback) => {
     if (permission === 'media') callback(true)

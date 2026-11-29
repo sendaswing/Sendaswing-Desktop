@@ -8,9 +8,13 @@ export type CaptureMode = 'standard' | 'buffered'
 /** Screen the app opens on. */
 export type StartScreen = 'home' | 'capture'
 
+/** Where the Library tab shows swings from: the online Pro Library or a folder on this PC. */
+export type LibrarySource = 'pro' | 'folder'
+
 interface SettingsStore {
   recordingsDir: string
   libraryDir: string
+  librarySource: LibrarySource
   recordingDelay: number
   recordingDuration: number
 
@@ -41,6 +45,7 @@ interface SettingsStore {
 
   setRecordingsDir: (dir: string) => void
   setLibraryDir: (dir: string) => void
+  setLibrarySource: (s: LibrarySource) => void
   setRecordingDelay: (n: number) => void
   setRecordingDuration: (n: number) => void
   setCaptureMode: (m: CaptureMode) => void
@@ -61,6 +66,7 @@ export const useSettingsStore = create<SettingsStore>()(
     immer((set) => ({
       recordingsDir: '',
       libraryDir: '',
+      librarySource: 'pro',
       recordingDelay: 3,
       recordingDuration: 6,
 
@@ -79,6 +85,7 @@ export const useSettingsStore = create<SettingsStore>()(
 
       setRecordingsDir: (dir) => { set((s) => { s.recordingsDir = dir }) },
       setLibraryDir: (dir) => { set((s) => { s.libraryDir = dir }) },
+      setLibrarySource: (v) => { set((s) => { s.librarySource = v }) },
       setRecordingDelay: (n) => { set((s) => { s.recordingDelay = n }) },
       setRecordingDuration: (n) => { set((s) => { s.recordingDuration = n }) },
       setCaptureMode: (m) => { set((s) => { s.captureMode = m }) },
@@ -96,6 +103,7 @@ export const useSettingsStore = create<SettingsStore>()(
     {
       name: 'snds-settings',
       partialize: (s) => ({
+        librarySource: s.librarySource,
         recordingDelay: s.recordingDelay,
         recordingDuration: s.recordingDuration,
         captureMode: s.captureMode,

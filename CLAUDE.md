@@ -20,12 +20,47 @@ Core workflows the app supports:
   paired into one card; clicking a card opens it in Analyze (two angles side by
   side via `pairedStart`, like a fresh buffered capture). Grouped by player
   folder with filter chips once player folders exist; earlier days are listed
-  collapsed (last 30). Import drop zone (→ the Import trim screen) and
-  quick-action tiles (Capture, Analyze, Compare, Library, Stream, Settings,
-  SendaSwing → sendaswing.com in the default browser for now). Data comes from
+  collapsed (last 30). Layout top to bottom: **player header** (who this
+  session is for: avatar, name, HCP, working on, Switch menu with Guest and
+  New player, today / this week / last seen for that player; amber when it's a
+  Guest session), the **start strip** (Capture · Import · From phone, always
+  three equal segments across the full width; the whole page is a drop zone →
+  Quick Import, "Trim first" = Trim & Import, From phone opens the QR panel
+  below the strip), then session history (left) and the **right panel**
+  (right). Right panel widgets (`home/Widget.tsx`) collapse to their title
+  bar with a one-line summary, and the whole panel minimizes to an icon strip;
+  both remembered in `store/homeLayoutStore.ts`. Widgets: **Ready check**
+  (`useReadyStatus` + `ReadyCheck` in `home/ReadyCheck.tsx`: cameras, capture
+  mode, trigger mic, stream, free disk via `fs:disk-space`), **<Player>'s
+  practice** (`profile/PlayerStats.tsx`) and **Activity**
+  (`home/ActivityCard.tsx` + `SessionMap.tsx`, everyone). Recordings load
+  through `lib/home/useRecordings.ts`; opening swings goes through
+  `lib/home/openSwing.ts`. All stats are computed live in `lib/home/stats.ts`
+  (sessions = days with swings, weeks start Monday). Data comes from
   `fs:list-recordings` (main, two folders deep); grouping lives in
   `lib/home/swings.ts` and understands both `MM.DD.YYYY.FO.3.mp4` names and the
   planned `<date>/<Player>/FO.3.mp4` session folders.
+- **Profile tab** (`components/profile/ProfileView.tsx`) — every player on the
+  left (profiles A–Z, then player folders with no profile), the selected
+  profile on the right: stats + `ProfileForm`, edited in place (no popup; a
+  Save/Discard bar appears once something changed). Profiles live in
+  `store/playerStore.ts`, saved to `players.json` in userData via
+  `players:load`/`players:save`, matched to recordings by player folder name
+  (case-insensitive; "Guest" is reserved). `activePlayer` (persisted) is whose
+  folder captures/imports go into; `openProfile(name | NEW_PROFILE)` picks what
+  the tab shows next. Each profile has **staySignedIn**.
+- **Launch flow** (`layout/SwingRootSetup.tsx` then `layout/LaunchGate.tsx`,
+  once per app run via a sessionStorage flag): step 1 pick the Swing Database
+  folder → step 2 create your profile (required when there are none) → on
+  later launches, if the active player's `staySignedIn` is off (or it was a
+  Guest session) ask "Who's hitting today?" (players, New player, Guest, plus a
+  "Keep me signed in" switch).
+- **SaS tab** — sendaswing.com inside the app (`components/sas/SasView.tsx`), an
+  Electron `<webview>` (needs `webviewTag: true`) with its own saved session
+  `persist:sendaswing`. Main locks it down in `setupSasWebview` (no preload/Node,
+  https only, minimal permissions); popups to sendaswing.com load in the tab,
+  anything else opens in the default browser. AppShell keeps the view mounted
+  (hidden with `visibility`, never `display:none`, which reloads a webview).
 - **Capture** — live webcam preview (multi-camera grid), record swings to disk,
   tagged by camera angle (FO = face-on, DL = down-the-line) and club. Two modes:
   **Standard** (countdown + Record/Stop) and **Buffered** (cameras keep a rolling
@@ -38,6 +73,51 @@ Core workflows the app supports:
   native rate, capped at 720p/1080p/original, no audio. This is what makes
   scrubbing instant — raw phone/broadcast files have keyframes seconds apart
   and can never scrub cleanly. Runs bundled ffmpeg/ffprobe in the main process.
+  Two ways in (Nov 2026): **Quick Import** (`convert:quick`, queue in
+  `store/importQueueStore.ts`, progress card `import/ImportQueuePanel.tsx`) —
+  whole clip, 1080p max, veryfast/CRF 18, many files in a row, saved as
+  `Recordings/<YYYY-MM-DD>/import.NN.mp4`, first one opens in Analyze. Used by
+  Home drop/Import, Analyze drop and the clip panel's Open button. **Trim &
+  Import** (`convert:start`, `ImportView.tsx`, scissors buttons) — in/out points
+  and options, still saved flat as `MM.DD.YYYY.<Angle>.N.mp4`. Both go through
+  `encodeStudio()` in `ipc/convert.ts` — use it for any new studio-format
+  encode. The **Pro Library** (`ipc/proLibrary.ts`) also runs downloads through
+  it, so tour swings scrub like imports; if that fails it keeps the original.
+- **Swing Database** (Nov 2026, decision D13, `ipc/swingStore.ts`) — the one
+  folder everything is saved in (settings `recordingsDir` + `swingRootChosen`;
+  chosen on first launch by `layout/SwingRootSetup.tsx`):
+  `<DB>/<Player>/<YYYY-MM-DD>/capture.<FO|DL|Other>.NN[.<Club>].mp4`,
+  `import[.<Angle>].NN.mp4`; `Guest/` when no player; `Tour Library/<Drive
+  subfolders>/<real name>.mp4` for Pro Library downloads; `swing-index.json` in
+  the root (keyed by path relative to the root, forward slashes) holds what names
+  can't: favorites, tags, notes, original import name, Drive id. ALWAYS build
+  paths with `capturePath()` / `importPath()` / `tourPath()` and call
+  `recordSwing()` after writing a clip — never hand-build names. The player is
+  `usePlayerStore.activePlayer` (picker: `layout/ActivePlayerPicker.tsx`), sent
+  to main with each capture/import. File names alone must stay enough to rebuild
+  the index (a rescan).
+- **Send from phone** (Nov 2026, `ipc/phoneUpload.ts` IPC + `ipc/phoneRelay.ts`
+  client + `home/PhoneUploadCard.tsx`) — **Cloudflare relay only** (Brendan's
+  call: no same-Wi-Fi server; if the relay is down the feature is simply off).
+  Worker + R2 at `sendaswing-relay.brendan-e43.workers.dev`, source in
+  `relay/worker.js` (paste into the Cloudflare dashboard editor to deploy).
+  Nothing talks to the relay until **Generate QR code** is clicked (keeps idle
+  PCs off the free tier). Then the PC opens a session (Bearer
+  `MAIN_VITE_RELAY_TOKEN` = the Worker's `APP_TOKEN` secret); the QR is the
+  session link; the code closes after 15 quiet minutes (`OPEN_WINDOW_MS`;
+  the Worker stamps `activeAt` when the phone opens the link or starts a
+  video, which extends it) or on Close (`phone:stop` → `phone:closed`). The
+  phone uploads in 50 MB R2 multipart parts; the PC polls
+  `/api/session/<id>/files` every 3 s — this reads the waiting-file list kept
+  inside `s/<id>/session.json` (one Class B read; never add a bucket listing to
+  the poll path), updated with etag-conditional puts — then downloads to
+  `userData/phone-inbox/<ms>-<name>`, deletes from the relay, emits
+  `phone:received` → AppShell calls `importQueueStore.quickImport()`;
+  `convert:quick` deletes inbox files after a successful import. Limits are
+  enforced in the Worker (400 MB per code, 40 videos/code, 2 h max, 5 GB
+  waiting in total).
+  QR codes come from `lib/qr/qrcode.ts` (own encoder, byte mode, level M) — if
+  you change it, re-verify by decoding real codes.
 - **Analyze** — frame-accurate scrubbing with a WebCodecs-based decoder,
   play/pause/speed, horizontal flip, and drawing tools (lines, etc.) over the
   video on a canvas overlay.
@@ -107,11 +187,11 @@ the UI, run `npm run dev` and confirm the window opens without console errors.
 src/
   main/               Electron main process (Node side)
     index.ts          Window creation (frameless, custom title bar), permissions
-    ipc/              One file per IPC domain: recording, filesystem, settings, titlebar, convert, bufferedCapture
+    ipc/              One file per IPC domain: recording, filesystem, settings, titlebar, convert, bufferedCapture, players
   preload/index.ts    contextBridge → exposes window.electronAPI to the renderer
   renderer/           React app (browser side, no Node access)
     src/
-      components/     home/ capture/ import/ analysis/ comparison/ library/ layout/ settings/ stream/
+      components/     home/ profile/ capture/ import/ analysis/ comparison/ library/ layout/ sas/ settings/ stream/
       hooks/          useRecorder, useScrubber, useDrawing, useCameras, useVideoElement,
                       useBufferedCapture, useGlobalHotkeys…
       lib/
@@ -120,8 +200,9 @@ src/
                       BufferedCaptureController (singleton)
         drawing/      tools, serializer
         replay/       pairedStart (start both Analyze panels at the same moment)
-        home/         swings (recordings folder → days → swings for the Home screen)
+        home/         swings (recordings folder → days → swings), stats, useRecordings, openSwing
       store/          Zustand stores (analysis, camera, clip, comparison, recording, settings,
+                      player = profiles + active player, homeLayout = collapsed widgets,
                       ui = current route + toast)
       types/          clip, camera, drawing, scrubber
 electron-builder.yml  Installer config (appId com.sendaswing.desktop)
@@ -201,9 +282,11 @@ electron.vite.config.ts  Path aliases: @renderer @lib @store @hooks @components
   frame 0 until both are loaded, then play together at the replay speed.
   `recordingStore.lastSwingClips` holds every angle of the latest swing.
 - **Navigation** goes through `useUiStore().setRoute` (not local state) so
-  capture and hotkeys can switch screens. Routes: home, capture, analyze,
-  library, settings. The first route comes from `settingsStore.startScreen`
-  (persisted). Tab from Home goes to Capture.
+  capture and hotkeys can switch screens. Routes: home, profile, capture,
+  analyze, library, sas, settings. The first route comes from `settingsStore.startScreen`
+  (persisted). Tab from Home goes to Capture. Forms where Tab should move
+  between fields (e.g. the profile form, the launch screens) put `data-no-global-hotkeys` on a
+  wrapper so `useGlobalHotkeys` leaves keys alone inside it.
 - **Scrubbing** is frame-based, not time-based: `ScrubberEngine` demuxes the
   whole file, decodes on demand into a `FrameCache` (180 frames), and draws to a
   canvas. WebM files without a usable decoder fall back to
@@ -289,7 +372,7 @@ electron.vite.config.ts  Path aliases: @renderer @lib @store @hooks @components
 - [ ] Import feature (Sep 2026): test on iPhone HEVC .mov, portrait video,
       240 fps slo-mo, and a VFR screen recording; verify preview seeking works
       through `sas-media://` (Range requests) in the packaged build
-- [x] Opening/dropping a raw file in Analyze goes through the Import screen
+- [x] Opening/dropping a raw file in Analyze is converted first (Quick Import since Nov 2026)
 - [ ] Introductory / welcome screen on first launch (logo, maybe a quick tour
       of Capture / Import / Analyze). Idea floated Sep 2026 — decide at
       pre-release time.

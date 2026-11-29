@@ -37,8 +37,9 @@ export function handleGlobalHotkey(e: KeyboardEvent): void {
   // Don't steal keys while typing text (search box, number fields)
   if (t instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button'].includes(t.type)) return
   if (t && (t instanceof HTMLTextAreaElement || t.isContentEditable)) return
-  // The Settings screen captures keys while re-binding a hotkey
-  if (t?.closest?.('[data-hotkey-capture]')) return
+  // The Settings screen captures keys while re-binding a hotkey; forms like the
+  // player profile editor opt out so Tab moves between fields
+  if (t?.closest?.('[data-hotkey-capture], [data-no-global-hotkeys]')) return
 
   const { toggleLiveKey, saveSwingKey, captureMode } = useSettingsStore.getState()
   const { route, setRoute } = useUiStore.getState()

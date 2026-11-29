@@ -1,10 +1,10 @@
 import { ipcMain, app } from 'electron'
 import { spawn } from 'child_process'
-import { createWriteStream, mkdirSync, readdirSync, existsSync, unlinkSync, renameSync, copyFileSync } from 'fs'
+import { createWriteStream, mkdirSync, existsSync, unlinkSync, renameSync, copyFileSync } from 'fs'
 import { join } from 'path'
 import type { WriteStream } from 'fs'
-import { getRecordingsDir } from './settings'
 import { ffmpegPath, probe } from './convert'
+import { sessionDir, nextNumber, capturePath, recordSwing } from './swingStore'
 
 interface RecordingSession {
   stream: WriteStream
@@ -20,6 +20,8 @@ interface RecordingSession {
   flipH: boolean
   flipV: boolean
   fps: number
+  player: string | null
+  number: number
 }
 
 const sessions = new Map<string, RecordingSession>()
@@ -33,27 +35,16 @@ export function todayDateStr(): string {
 }
 
 /**
- * Next unused swing number for today in the recordings folder.
- * Files are named MM.DD.YYYY.Angle.N.(mp4|webm); shared by capture and import.
+ * Next swing number for today in this player's folder
+ * (<Swing Database>/<Player>/<YYYY-MM-DD>/capture.<Angle>.NN…). Both cameras of
+ * one swing share the number.
  */
-export function nextSwingNumber(): number {
-  const dir = getRecordingsDir()
-  let entries: string[] = []
+export function nextSwingNumber(player?: string | null): number {
   try {
-    mkdirSync(dir, { recursive: true })
-    entries = readdirSync(dir)
+    return nextNumber(sessionDir(player), 'capture')
   } catch {
     return 1
   }
-
-  const prefix = todayDateStr().replace(/\./g, '\\.')
-  const pattern = new RegExp(`^${prefix}\\.\\w+\\.(\\d+)\\.(mp4|webm)$`)
-  let max = 0
-  for (const name of entries) {
-    const m = name.match(pattern)
-    if (m) max = Math.max(max, parseInt(m[1], 10))
-  }
-  return max + 1
 }
 
 /**
@@ -102,19 +93,19 @@ function flipToStudio(src: string, dest: string, flipH: boolean, flipV: boolean,
 }
 
 export function registerRecordingHandlers(): void {
-  ipcMain.handle('recording:next-swing-number', () => nextSwingNumber())
+  ipcMain.handle('recording:next-swing-number', (_e, player?: string | null) => nextSwingNumber(player))
 
-  ipcMain.handle('recording:init', (_event, { filename, cameraLabel, cameraAngle, club, flipH, flipV, fps }: { filename: string; cameraLabel: string; cameraAngle: string; club: string; flipH?: boolean; flipV?: boolean; fps?: number }) => {
-    const dir = getRecordingsDir()
-    mkdirSync(dir, { recursive: true })
-
+  ipcMain.handle('recording:init', (_event, { filename, cameraLabel, cameraAngle, club, flipH, flipV, fps, player, swingNumber }: { filename: string; cameraLabel: string; cameraAngle: string; club: string; flipH?: boolean; flipV?: boolean; fps?: number; player?: string | null; swingNumber?: number }) => {
     const sessionId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
     const flip = !!(flipH || flipV)
 
+    // Saved as <Swing Database>/<Player>/<today>/capture.<Angle>.NN[.<Club>].<ext>.
     // A flipped recording is written raw to a temp file first; finalize flips it
-    // into the recordings folder as an .mp4.
-    const finalName = flip ? filename.replace(/\.(webm|mp4)$/i, '') + '.mp4' : filename
-    const finalPath = join(dir, finalName)
+    // into place as an .mp4.
+    const recordedExt = filename.match(/\.(webm|mp4)$/i)?.[1]?.toLowerCase() ?? 'webm'
+    const target = capturePath(player ?? null, cameraAngle ?? '', swingNumber ?? nextSwingNumber(player), club ?? '', flip ? 'mp4' : recordedExt)
+    const finalPath = target.path
+    const finalName = finalPath.split(/[\\/]/).pop()!
     let filePath = finalPath
     if (flip) {
       const tmpDir = join(app.getPath('temp'), 'sendaswing-standard')
@@ -135,7 +126,9 @@ export function registerRecordingHandlers(): void {
       finalPath,
       flipH: !!flipH,
       flipV: !!flipV,
-      fps: fps && fps > 0 && fps <= 480 ? Math.round(fps) : 60
+      fps: fps && fps > 0 && fps <= 480 ? Math.round(fps) : 60,
+      player: player ?? null,
+      number: target.number
     })
 
     return sessionId
@@ -181,6 +174,16 @@ export function registerRecordingHandlers(): void {
             }
           }
         }
+
+        void recordSwing(session.finalPath, {
+          kind: 'capture',
+          player: session.player,
+          angle: session.cameraAngle,
+          club: session.club,
+          number: session.number,
+          duration,
+          fps
+        })
 
         resolve({
           id: `clip-${Date.now()}-${Math.random().toString(36).slice(2)}`,

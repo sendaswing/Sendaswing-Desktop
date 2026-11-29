@@ -1,10 +1,10 @@
 import React from 'react'
-import { Home, Video, BarChart2, BookOpen, Settings, MonitorPlay } from 'lucide-react'
+import { Home, Video, BarChart2, BookOpen, Settings, MonitorPlay, Globe, UserCircle } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
 import { useUiStore } from '../../store/uiStore'
 import { toggleStreamWindow } from '../stream/streamWindow'
 
-export type AppRoute = 'home' | 'capture' | 'analyze' | 'library' | 'settings'
+export type AppRoute = 'home' | 'profile' | 'capture' | 'analyze' | 'library' | 'sas' | 'settings'
 
 interface SidebarProps {
   route: AppRoute
@@ -13,9 +13,13 @@ interface SidebarProps {
 
 const NAV_ITEMS: Array<{ route: AppRoute; icon: React.ComponentType<any>; label: string }> = [
   { route: 'home', icon: Home, label: 'Home' },
+  // Player profiles: list + inline editing (components/profile/ProfileView.tsx)
+  { route: 'profile', icon: UserCircle, label: 'Profile' },
   { route: 'capture', icon: Video, label: 'Capture' },
   { route: 'analyze', icon: BarChart2, label: 'Analyze' },
   { route: 'library', icon: BookOpen, label: 'Library' },
+  // sendaswing.com inside the app (components/sas/SasView.tsx)
+  { route: 'sas', icon: Globe, label: 'SaS' },
   { route: 'settings', icon: Settings, label: 'Settings' }
 ]
 

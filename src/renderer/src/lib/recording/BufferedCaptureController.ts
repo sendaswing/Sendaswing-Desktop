@@ -19,6 +19,7 @@ import { useAnalysisStore } from '../../store/analysisStore'
 import { useUiStore } from '../../store/uiStore'
 import { useComparisonStore } from '../../store/comparisonStore'
 import { pairedStart } from '../replay/pairedStart'
+import { usePlayerStore } from '../../store/playerStore'
 import type { Clip } from '../../types/clip'
 
 export interface ArmSlot {
@@ -122,6 +123,8 @@ class Controller {
 
     const { preRollSec, postRollSec, autoReplay } = useSettingsStore.getState()
     const club = useRecordingStore.getState().pendingClub
+    // Saved into this player's folder in the Swing Database (null = Guest)
+    const player = usePlayerStore.getState().activePlayer
     const cams = [...this.cameras]
     const ui = useUiStore.getState()
 
@@ -130,7 +133,7 @@ class Controller {
 
     let swingNumber = 1
     try {
-      swingNumber = await api().recording.nextSwingNumber()
+      swingNumber = await api().recording.nextSwingNumber(player)
     } catch { /* fall back to 1; main bumps it past existing files */ }
 
     const segments = await pending
@@ -169,7 +172,8 @@ class Controller {
           swingNumber,
           cameraAngle: cam.slot.cameraAngle,
           cameraLabel: cam.slot.label,
-          club
+          club,
+          player
         })
         if (out.ok) saved[i] = out.clip as Clip
         else errors.push(`${cam.slot.cameraAngle}: ${out.error}`)

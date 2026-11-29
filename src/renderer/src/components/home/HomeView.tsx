@@ -1,21 +1,28 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Video, BarChart2, Columns, BookOpen, MonitorPlay, Settings, Globe,
-  Download, Folder, FolderOpen, ChevronRight, ChevronDown, RefreshCw, Film
+  Video, Download, Folder, FolderOpen, ChevronRight, ChevronDown, RefreshCw, Film, Scissors, Smartphone,
+  User, UserPlus, Crosshair, ArrowLeftRight, CheckCircle2, Activity, PanelRightClose, PanelRightOpen, Check, X
 } from 'lucide-react'
 import { useUiStore } from '../../store/uiStore'
 import { useAnalysisStore } from '../../store/analysisStore'
-import { useComparisonStore } from '../../store/comparisonStore'
-import { useClipStore } from '../../store/clipStore'
-import { pairedStart } from '../../lib/replay/pairedStart'
-import { toggleStreamWindow } from '../stream/streamWindow'
+import { useImportQueueStore } from '../../store/importQueueStore'
+import { usePlayerStore, sameName, NEW_PROFILE } from '../../store/playerStore'
+import { useHomeLayoutStore } from '../../store/homeLayoutStore'
 import { makeSemaphore } from '../../lib/utils/semaphore'
 import { cn } from '../../lib/utils/cn'
-import { groupDays, groupByPlayer, dayKeyOf, type Day, type Swing, type RecordingFile } from '../../lib/home/swings'
-import type { Clip } from '../../types/clip'
+import { groupByPlayer, dayKeyOf, type Day, type Swing } from '../../lib/home/swings'
+import { computeStats, playersInRecordings, relativeDay } from '../../lib/home/stats'
+import { useRecordings } from '../../lib/home/useRecordings'
+import { openSwing } from '../../lib/home/openSwing'
+import { ReadyCheck, useReadyStatus, ToneDot } from './ReadyCheck'
+import { ActivityCard } from './ActivityCard'
+import { Widget } from './Widget'
+import { PhoneUploadCard } from './PhoneUploadCard'
+import { PlayerStats } from '../profile/PlayerStats'
+import { Avatar } from '../profile/ProfileView'
 
 const api = () => (window as any).electronAPI
-const SENDASWING_URL = 'https://sendaswing.com'
+const VIDEO_EXTS = /\.(mp4|mov|webm|m4v|avi|mkv)$/i
 /** Days listed under "Earlier"; anything older is still in Library / the recordings folder. */
 const MAX_EARLIER_DAYS = 30
 const ALL = '__all'
@@ -161,73 +168,246 @@ function PlayerGroups({ swings, onOpen }: { swings: Swing[]; onOpen: (s: Swing) 
   )
 }
 
-function Tile({
-  icon: Icon, title, sub, onClick, tone = 'default', active = false
-}: {
-  icon: React.ComponentType<any>
-  title: string
-  sub: string
-  onClick: () => void
-  tone?: 'default' | 'accent' | 'amber'
-  active?: boolean
-}) {
+/** Every player we know about: recording folders (most recent first), then profiles with no swings yet. */
+function usePlayerOptions(days: Day[]): string[] {
+  const profiles = usePlayerStore((s) => s.players)
+  return useMemo(() => {
+    const fromRecordings = playersInRecordings(days)
+    const extra = profiles
+      .filter((p) => !fromRecordings.some((n) => sameName(n, p.name)))
+      .map((p) => p.name)
+      .sort((a, b) => a.localeCompare(b))
+    return [...fromRecordings.map((n) => profiles.find((p) => sameName(p.name, n))?.name ?? n), ...extra]
+  }, [days, profiles])
+}
+
+/** "Who's hitting" menu under the header's Switch button. */
+function SwitchMenu({ options, onClose }: { options: string[]; onClose: () => void }) {
+  const activePlayer = usePlayerStore((s) => s.activePlayer)
+  const setActivePlayer = usePlayerStore((s) => s.setActivePlayer)
+  const openProfile = usePlayerStore((s) => s.openProfile)
+  const setRoute = useUiStore((s) => s.setRoute)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => { window.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey) }
+  }, [onClose])
+
+  const pick = (name: string | null) => { setActivePlayer(name); onClose() }
+  const row = 'w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-sm hover:bg-white/5'
+
   return (
-    <button
-      onClick={onClick}
-      className={cn(
-        'flex items-center gap-3 p-2 rounded-xl border text-left transition-colors',
-        tone === 'accent' && 'bg-accent-500/10 border-accent-500/25 hover:border-accent-500/60',
-        tone === 'amber' && 'bg-amber-500/10 border-amber-500/25 hover:border-amber-500/60',
-        tone === 'default' && 'bg-surface-800 border-white/5 hover:border-white/20',
-        active && 'border-red-500/50'
-      )}
-    >
-      <span
-        className={cn(
-          'w-20 h-14 shrink-0 rounded-lg flex items-center justify-center',
-          tone === 'accent' ? 'bg-accent-500/15 text-accent-400'
-            : tone === 'amber' ? 'bg-amber-500/15 text-amber-400'
-            : active ? 'bg-red-500/15 text-red-400'
-            : 'bg-white/5 text-white/70'
-        )}
-      >
-        <Icon size={24} strokeWidth={1.6} />
-      </span>
-      <span className="flex flex-col min-w-0">
-        <span className={cn('text-sm font-semibold', tone === 'amber' ? 'text-amber-400' : 'text-white/85')}>{title}</span>
-        <span className="text-xs text-white/45 truncate">{sub}</span>
-      </span>
-    </button>
+    <div ref={ref} data-no-global-hotkeys className="absolute left-0 top-full mt-2 z-40 w-64 max-h-80 overflow-y-auto p-1.5 rounded-xl bg-surface-800 border border-white/10 shadow-2xl">
+      {options.map((n) => (
+        <button key={n} onClick={() => pick(n)} className={row}>
+          <Avatar name={n} size={26} />
+          <span className="flex-1 truncate text-white/85">{n}</span>
+          {sameName(n, activePlayer) && <Check size={14} className="text-accent-400" />}
+        </button>
+      ))}
+      <button onClick={() => pick(null)} className={row}>
+        <Avatar name={null} size={26} />
+        <span className="flex-1 text-white/70">Guest</span>
+        {!activePlayer && <Check size={14} className="text-accent-400" />}
+      </button>
+      <div className="my-1 border-t border-white/5" />
+      <button onClick={() => { openProfile(NEW_PROFILE); setRoute('profile'); onClose() }} className={cn(row, 'text-accent-400')}>
+        <UserPlus size={15} className="mx-[5px]" /> New player…
+      </button>
+    </div>
   )
 }
 
+/** Top of Home: who this session is for, made prominent so the right player is always picked. */
+function HomeHeader({ days, options }: { days: Day[]; options: string[] }) {
+  const activePlayer = usePlayerStore((s) => s.activePlayer)
+  const profile = usePlayerStore((s) => s.players.find((p) => sameName(p.name, s.activePlayer)))
+  const openProfile = usePlayerStore((s) => s.openProfile)
+  const setRoute = useUiStore((s) => s.setRoute)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const stats = useMemo(() => computeStats(days, activePlayer), [days, activePlayer])
+  const todayCount = stats.byDay.get(dayKeyOf(new Date()))?.swings ?? 0
+  const name = profile?.name ?? activePlayer
+  const sub = [profile?.handedness && `${profile.handedness}-handed`, profile?.homeCourse].filter(Boolean).join(' · ')
+
+  const goProfile = () => { openProfile(activePlayer); setRoute('profile') }
+
+  return (
+    <header className={cn(
+      'flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4 rounded-xl border',
+      name ? 'bg-surface-800 border-accent-500/25' : 'bg-amber-500/[0.06] border-amber-500/30'
+    )}>
+      <div className="flex items-center gap-4 min-w-0 flex-[1_1_380px]">
+        <button onClick={name ? goProfile : () => setMenuOpen(true)} title={name ? 'Open profile' : 'Pick a player'}>
+          <Avatar name={name} size={56} />
+        </button>
+        <div className="min-w-0 flex flex-col gap-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-2xl font-semibold text-white/90 truncate">{name ?? 'Guest session'}</h1>
+            {profile?.handicap && (
+              <span className="px-2 py-0.5 rounded bg-accent-500/15 text-xs font-semibold text-accent-400 tabular-nums">HCP {profile.handicap}</span>
+            )}
+            <div className="relative">
+              <button
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-expanded={menuOpen}
+                className={cn(
+                  'flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors',
+                  name ? 'border-white/10 text-white/60 hover:text-white hover:border-white/30' : 'border-amber-400/50 text-amber-300 hover:bg-amber-400/10'
+                )}
+              >
+                <ArrowLeftRight size={12} /> {name ? 'Switch' : 'Pick a player'}
+              </button>
+              {menuOpen && <SwitchMenu options={options} onClose={() => setMenuOpen(false)} />}
+            </div>
+            {name && (
+              <button onClick={goProfile} className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-white/45 hover:text-white hover:bg-white/5">
+                <User size={12} /> Profile
+              </button>
+            )}
+          </div>
+          {!name ? (
+            <p className="text-xs text-amber-300/80">Swings save to the Guest folder. Pick a player to keep their swings together.</p>
+          ) : profile?.focus ? (
+            <p className="flex items-center gap-1.5 text-xs text-white/60 truncate">
+              <Crosshair size={12} className="text-accent-400 shrink-0" /> <span className="text-white/40">Working on:</span> <span className="truncate">{profile.focus}</span>
+            </p>
+          ) : (
+            <p className="text-xs text-white/45 truncate">{sub || (profile ? 'Add what they’re working on in their profile' : 'No profile yet')}</p>
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-stretch gap-2">
+        {[
+          { label: 'Today', value: todayCount, sub: todayCount === 1 ? 'swing' : 'swings' },
+          { label: 'This week', value: stats.thisWeekSwings, sub: `${stats.thisWeekSessions} session${stats.thisWeekSessions === 1 ? '' : 's'}` },
+          { label: 'Last seen', value: stats.lastDayKey ? relativeDay(stats.lastDayKey) : '—', sub: stats.weekStreak > 1 ? `${stats.weekStreak}-week streak` : '' }
+        ].map((m) => (
+          <div key={m.label} className="flex flex-col justify-center min-w-[92px] px-3 py-2 rounded-lg bg-white/[0.04]">
+            <span className="text-[11px] text-white/40">{m.label}</span>
+            <span className="text-lg font-semibold text-white/90 leading-tight tabular-nums">{m.value}</span>
+            {m.sub && <span className="text-[11px] text-white/40">{m.sub}</span>}
+          </div>
+        ))}
+      </div>
+    </header>
+  )
+}
+
+/**
+ * The three ways a session starts, always side by side across the full width:
+ * Capture · Import from this PC (the whole page is also a drop zone) · From phone (QR).
+ */
+function StartStrip({ dragOver, onImport, onTrimImport }: { dragOver: boolean; onImport: () => void; onTrimImport: () => void }) {
+  const setRoute = useUiStore((s) => s.setRoute)
+  const [phoneOpen, setPhoneOpen] = useState(false)
+  const seg = 'flex items-center gap-3 px-5 py-4 text-left transition-colors min-w-0'
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-3 rounded-xl border border-white/10 overflow-hidden bg-surface-800/60">
+        <button onClick={() => setRoute('capture')} className={cn(seg, 'bg-accent-500/15 hover:bg-accent-500/25')}>
+          <span className="w-11 h-11 rounded-lg bg-accent-500 text-black flex items-center justify-center shrink-0"><Video size={22} /></span>
+          <span className="min-w-0">
+            <span className="block text-base font-semibold text-white/90">Capture</span>
+            <span className="block text-xs text-white/50 truncate">Live cameras, buffered or standard</span>
+          </span>
+        </button>
+
+        <div className={cn(
+          'relative border-x border-white/10 transition-colors',
+          dragOver && 'bg-accent-500/10 outline outline-2 outline-dashed outline-accent-500 -outline-offset-4'
+        )}>
+          <button onClick={onImport} className={cn(seg, 'w-full h-full hover:bg-white/[0.04] pr-28')}>
+            <span className={cn('w-11 h-11 rounded-lg flex items-center justify-center shrink-0', dragOver ? 'bg-accent-500 text-black' : 'bg-white/10 text-white/80')}>
+              <Download size={22} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-base font-semibold text-white/90">{dragOver ? 'Drop to import' : 'Import'}</span>
+              <span className="block text-xs text-white/50 truncate">Drop videos anywhere, or choose them</span>
+            </span>
+          </button>
+          <button
+            onClick={onTrimImport}
+            title="Trim & import one video"
+            className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-white/45 hover:text-white hover:bg-white/10"
+          >
+            <Scissors size={12} /> Trim first
+          </button>
+        </div>
+
+        <button
+          onClick={() => setPhoneOpen((v) => !v)}
+          aria-expanded={phoneOpen}
+          className={cn(seg, phoneOpen ? 'bg-white/[0.06]' : 'hover:bg-white/[0.04]')}
+        >
+          <span className={cn('w-11 h-11 rounded-lg flex items-center justify-center shrink-0', phoneOpen ? 'bg-accent-500 text-black' : 'bg-white/10 text-white/80')}>
+            <Smartphone size={22} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-semibold text-white/90">From phone</span>
+            <span className="block text-xs text-white/50 truncate">{phoneOpen ? 'Scan the code below' : 'Show a QR code to scan'}</span>
+          </span>
+          {phoneOpen ? <ChevronDown size={16} className="text-white/40 shrink-0" /> : <ChevronRight size={16} className="text-white/40 shrink-0" />}
+        </button>
+      </div>
+
+      {phoneOpen && (
+        <div className="relative flex justify-center rounded-xl border border-white/10 bg-surface-800/60 p-5">
+          <button
+            onClick={() => setPhoneOpen(false)}
+            aria-label="Hide phone upload"
+            className="absolute right-3 top-3 w-7 h-7 flex items-center justify-center rounded-md text-white/40 hover:text-white hover:bg-white/10"
+          >
+            <X size={15} />
+          </button>
+          <PhoneUploadCard />
+        </div>
+      )}
+    </div>
+  )
+}
+
+const RAIL_WIDGETS = [
+  { id: 'ready', icon: CheckCircle2, title: 'Ready check' },
+  { id: 'player', icon: User, title: 'Player' },
+  { id: 'activity', icon: Activity, title: 'Activity' }
+] as const
+
 export function HomeView() {
   const setRoute = useUiStore((s) => s.setRoute)
-  const streamOpen = useUiStore((s) => s.streamWindowOpen)
-  const [files, setFiles] = useState<RecordingFile[] | null>(null)
-  const [loading, setLoading] = useState(false)
+  const showToast = useUiStore((s) => s.showToast)
+  const playersLoaded = usePlayerStore((s) => s.loaded)
+  const activePlayer = usePlayerStore((s) => s.activePlayer)
+  const setActivePlayer = usePlayerStore((s) => s.setActivePlayer)
+  const openProfile = usePlayerStore((s) => s.openProfile)
+  const railMinimized = useHomeLayoutStore((s) => s.railMinimized)
+  const setRailMinimized = useHomeLayoutStore((s) => s.setRailMinimized)
+  const reveal = useHomeLayoutStore((s) => s.reveal)
+  const { files, days, loading, reload } = useRecordings()
+  const [refreshKey, setRefreshKey] = useState(0)
   const [playerFilter, setPlayerFilter] = useState<string>(ALL)
   const [openDays, setOpenDays] = useState<Set<string>>(new Set())
   const [dragOver, setDragOver] = useState(false)
+  const dragDepth = useRef(0)
+  const topRef = useRef<HTMLDivElement>(null)
+  const ready = useReadyStatus(refreshKey)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const list: RecordingFile[] = (await api()?.fs.listRecordings?.()) ?? []
-      setFiles(list)
-    } catch {
-      setFiles([])
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  useEffect(() => { if (!playersLoaded) void usePlayerStore.getState().load() }, [playersLoaded])
 
-  useEffect(() => { load() }, [load])
+  const refresh = () => { void reload(); setRefreshKey((k) => k + 1) }
 
-  const days: Day[] = useMemo(() => groupDays(files ?? []), [files])
+  const options = usePlayerOptions(days)
   const todayKey = dayKeyOf(new Date())
   const today = days.find((d) => d.dayKey === todayKey)
   const earlier = days.filter((d) => d.dayKey !== todayKey)
+  const stats = useMemo(() => computeStats(days), [days])
+  const playerStats = useMemo(() => computeStats(days, activePlayer), [days, activePlayer])
 
   // Player filter chips for today (only worth showing once players are in use)
   const todayPlayers = useMemo(() => {
@@ -244,42 +424,48 @@ export function HomeView() {
     playerFilter === ALL || (s.player ?? NO_PLAYER) === playerFilter
   )
 
-  // Open a swing in Analyze: two angles → side by side, like a fresh capture
-  const openSwing = useCallback((swing: Swing) => {
-    const clipStore = useClipStore.getState()
-    const resolved: Clip[] = swing.clips.map((c) => clipStore.clips.find((x) => x.filePath === c.filePath) ?? c)
-    for (const c of [...resolved].reverse()) {
-      if (!useClipStore.getState().clips.some((x) => x.filePath === c.filePath)) clipStore.addClip(c)
-    }
-    const comparison = useComparisonStore.getState()
-    if (resolved.length >= 2) {
-      pairedStart.expect([resolved[0].filePath, resolved[1].filePath])
-      comparison.setRightClip(resolved[1])
-      comparison.setDualMode(true)
-    } else {
-      comparison.setDualMode(false)
-    }
-    useAnalysisStore.getState().setActiveClip(resolved[0])
-    setRoute('analyze')
-  }, [setRoute])
-
-  // Import goes through Analyze's trim + convert screen
-  const startImport = useCallback((path: string) => {
-    if (!path) return
-    useAnalysisStore.getState().setPendingImportPath(path)
-    setRoute('analyze')
-  }, [setRoute])
+  // Quick Import: every dropped/picked video is converted in a row; the first opens in Analyze
+  const startImport = (paths: string[]) => { useImportQueueStore.getState().quickImport(paths) }
 
   const pickFile = async () => {
-    const paths: string[] = await api()?.fs.openVideo()
-    if (paths?.length) startImport(paths[0])
+    const paths: string[] = (await api()?.fs.openVideo()) ?? []
+    startImport(paths)
   }
 
-  const onDrop = (e: React.DragEvent) => {
+  // Trim & Import: one video through Analyze's trim + convert screen
+  const pickFileToTrim = async () => {
+    const paths: string[] = ((await api()?.fs.openVideo()) ?? []).filter((p: string) => VIDEO_EXTS.test(p))
+    if (!paths.length) return
+    if (paths.length > 1) showToast('Trim & import takes one video at a time. Opening the first.')
+    useAnalysisStore.getState().setPendingImportPath(paths[0])
+    setRoute('analyze')
+  }
+
+  // The whole page is a drop target. Count enter/leave so child elements don't make it flicker.
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files')
+  const onDragEnter = (e: React.DragEvent) => {
+    if (!hasFiles(e)) return
     e.preventDefault()
+    dragDepth.current++
+    setDragOver(true)
+  }
+  const onDragOver = (e: React.DragEvent) => {
+    if (!hasFiles(e)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+  }
+  const onDragLeave = (e: React.DragEvent) => {
+    if (!hasFiles(e)) return
+    dragDepth.current = Math.max(0, dragDepth.current - 1)
+    if (dragDepth.current === 0) setDragOver(false)
+  }
+  const onDrop = (e: React.DragEvent) => {
+    if (!hasFiles(e)) return
+    e.preventDefault()
+    dragDepth.current = 0
     setDragOver(false)
-    const file = e.dataTransfer.files?.[0]
-    if (file) startImport(api()?.fs.getPathForFile(file) ?? '')
+    const paths = Array.from(e.dataTransfer.files).map((f) => api()?.fs.getPathForFile(f) ?? '')
+    startImport(paths)
   }
 
   const toggleDay = (key: string) => {
@@ -291,139 +477,204 @@ export function HomeView() {
     })
   }
 
+  // Session map / "biggest session" click: open that day in the list and scroll to it
+  const jumpToDay = (key: string) => {
+    if (key === todayKey) {
+      topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      return
+    }
+    const idx = earlier.findIndex((d) => d.dayKey === key)
+    if (idx < 0) return
+    if (idx >= MAX_EARLIER_DAYS) {
+      showToast('That day is older than the list here. Opening the recordings folder.')
+      api()?.settings.openRecordingsDir()
+      return
+    }
+    setOpenDays((prev) => new Set(prev).add(key))
+    requestAnimationFrame(() => {
+      document.getElementById(`home-day-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+
+  const goProfile = (name: string | null) => { openProfile(name); setRoute('profile') }
+
   const todayDate = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+  const firstName = activePlayer?.split(/\s+/)[0]
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="flex flex-wrap items-start gap-6 p-6 max-w-[1600px] mx-auto">
+    <div
+      className="relative h-full overflow-y-auto"
+      onDragEnter={onDragEnter}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
+      <div className="flex flex-col gap-4 p-6 max-w-[1700px] mx-auto">
+        <HomeHeader days={days} options={options} />
+        <StartStrip dragOver={dragOver} onImport={pickFile} onTrimImport={pickFileToTrim} />
 
-        {/* ---------------- Recordings ---------------- */}
-        <div className="flex-[999_1_560px] min-w-0 flex flex-col gap-5">
-          <div className="flex items-baseline gap-3 flex-wrap">
-            <h1 className="text-3xl font-semibold text-white/90">Today</h1>
-            <span className="text-sm text-white/45">
-              {todayDate}{today ? ` · ${plural(today.clipCount, 'clip')}` : ''}
-            </span>
-            <div className="flex-1" />
-            <button
-              onClick={load}
-              disabled={loading}
-              title="Look for new recordings"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-white/45 hover:text-white/85 hover:bg-white/5 transition-colors disabled:opacity-40"
-            >
-              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh
-            </button>
+        <div className="flex items-start gap-6 mt-2">
+          {/* ---------------- Session history ---------------- */}
+          <div className="flex-1 min-w-0 flex flex-col gap-5">
+            <div ref={topRef} className="flex items-baseline gap-3 flex-wrap scroll-mt-6">
+              <h2 className="text-2xl font-semibold text-white/90">Today</h2>
+              <span className="text-sm text-white/45">
+                {todayDate}{today ? ` · ${plural(today.swings.length, 'swing')} · ${plural(today.clipCount, 'clip')}` : ''}
+              </span>
+              <div className="flex-1" />
+              <button
+                onClick={refresh}
+                disabled={loading}
+                title="Look for new recordings"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-white/45 hover:text-white/85 hover:bg-white/5 transition-colors disabled:opacity-40"
+              >
+                <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh
+              </button>
+            </div>
+
+            {files === null ? (
+              <div className="h-32 flex items-center justify-center"><RefreshCw size={18} className="text-white/20 animate-spin" /></div>
+            ) : !today ? (
+              <p className="px-4 py-6 rounded-xl border border-dashed border-white/10 text-sm text-white/40 text-center">
+                No swings yet today. Capture, import or send from a phone to get started.
+              </p>
+            ) : null}
+
+            {showChips && (
+              <div role="group" aria-label="Filter by player" className="flex flex-wrap gap-2">
+                {[[ALL, today?.clipCount ?? 0] as [string, number], ...todayPlayers].map(([k, n]) => (
+                  <button
+                    key={k}
+                    aria-pressed={playerFilter === k}
+                    onClick={() => setPlayerFilter(k)}
+                    className={cn(
+                      'h-9 px-4 rounded-full border text-sm transition-colors',
+                      playerFilter === k
+                        ? 'border-accent-500 bg-accent-500/15 text-white font-semibold'
+                        : 'border-white/10 bg-surface-800 text-white/60 hover:text-white/90'
+                    )}
+                  >
+                    {k === ALL ? 'All' : k === NO_PLAYER ? 'Guest' : k} · {n}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {todaySwings.length > 0 && <PlayerGroups swings={todaySwings} onOpen={openSwing} />}
+
+            {earlier.length > 0 && (
+              <section className="flex flex-col gap-2 mt-2">
+                <h2 className="text-base font-semibold text-white/80 mb-1">Earlier</h2>
+                {earlier.slice(0, MAX_EARLIER_DAYS).map((d) => {
+                  const open = openDays.has(d.dayKey)
+                  return (
+                    <div key={d.dayKey} id={`home-day-${d.dayKey}`} className="flex flex-col gap-3 scroll-mt-6">
+                      <button
+                        onClick={() => toggleDay(d.dayKey)}
+                        aria-expanded={open}
+                        className="flex items-center gap-3 min-h-[48px] px-4 rounded-lg bg-surface-800/60 border border-white/5 hover:border-white/15 text-left transition-colors"
+                      >
+                        {open ? <ChevronDown size={15} className="text-white/45" /> : <ChevronRight size={15} className="text-white/45" />}
+                        <span className="flex-1 text-sm font-medium text-white/80">{dayLabel(d.date)}</span>
+                        <span className="text-xs text-white/40">{plural(d.swings.length, 'swing')} · {plural(d.clipCount, 'clip')}</span>
+                      </button>
+                      {open && <div className="pl-2 pb-2"><PlayerGroups swings={d.swings} onOpen={openSwing} /></div>}
+                    </div>
+                  )
+                })}
+                {earlier.length > MAX_EARLIER_DAYS && (
+                  <button
+                    onClick={() => api()?.settings.openRecordingsDir()}
+                    className="self-start flex items-center gap-1.5 mt-1 px-2 py-1.5 rounded text-xs text-white/45 hover:text-white/85 hover:bg-white/5 transition-colors"
+                  >
+                    <FolderOpen size={13} /> Older days are in the recordings folder
+                  </button>
+                )}
+              </section>
+            )}
           </div>
 
-          {showChips && (
-            <div role="group" aria-label="Filter by player" className="flex flex-wrap gap-2">
-              {[[ALL, today?.clipCount ?? 0] as [string, number], ...todayPlayers].map(([k, n]) => (
+          {/* ---------------- Right panel: collapsible widgets ---------------- */}
+          {railMinimized ? (
+            <aside aria-label="Home panels (minimized)" className="sticky top-0 w-12 shrink-0 flex flex-col items-center gap-1 py-2 rounded-xl bg-surface-800 border border-white/5">
+              <button onClick={() => setRailMinimized(false)} title="Show panels" aria-label="Show panels" className="w-9 h-9 flex items-center justify-center rounded-md text-white/55 hover:text-white hover:bg-white/10">
+                <PanelRightOpen size={16} />
+              </button>
+              <div className="w-6 border-t border-white/10 my-1" />
+              {RAIL_WIDGETS.map(({ id, icon: Icon, title }) => (
                 <button
-                  key={k}
-                  aria-pressed={playerFilter === k}
-                  onClick={() => setPlayerFilter(k)}
-                  className={cn(
-                    'h-9 px-4 rounded-full border text-sm transition-colors',
-                    playerFilter === k
-                      ? 'border-accent-500 bg-accent-500/15 text-white font-semibold'
-                      : 'border-white/10 bg-surface-800 text-white/60 hover:text-white/90'
-                  )}
+                  key={id}
+                  onClick={() => reveal(id)}
+                  title={id === 'ready' ? `${title}: ${ready.verdict.text}` : title}
+                  aria-label={title}
+                  className="relative w-9 h-9 flex items-center justify-center rounded-md text-white/55 hover:text-white hover:bg-white/10"
                 >
-                  {k === ALL ? 'All' : k === NO_PLAYER ? 'No player' : k} · {n}
+                  <Icon size={16} />
+                  {id === 'ready' && <span className="absolute top-1.5 right-1.5"><ToneDot tone={ready.verdict.tone} /></span>}
                 </button>
               ))}
-            </div>
-          )}
-
-          {files === null ? (
-            <div className="h-40 flex items-center justify-center"><RefreshCw size={18} className="text-white/20 animate-spin" /></div>
-          ) : todaySwings.length > 0 ? (
-            <PlayerGroups swings={todaySwings} onOpen={openSwing} />
+            </aside>
           ) : (
-            <div className="flex flex-col items-center gap-3 py-10 rounded-xl border border-dashed border-white/10 text-center">
-              <Video size={28} className="text-white/20" />
-              <p className="text-sm text-white/60">No swings recorded today yet</p>
-              <div className="flex gap-2">
-                <button onClick={() => setRoute('capture')} className="px-4 py-2 rounded-lg bg-accent-500 text-black text-sm font-semibold hover:bg-accent-400 transition-colors">
-                  Start capturing
-                </button>
-                <button onClick={pickFile} className="px-4 py-2 rounded-lg border border-white/15 text-sm text-white/75 hover:text-white hover:border-white/30 transition-colors">
-                  Import a video
+            <aside aria-label="Home panels" className="w-[380px] shrink-0 flex flex-col gap-3">
+              <div className="flex items-center justify-end -mb-1">
+                <button
+                  onClick={() => setRailMinimized(true)}
+                  className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-white/40 hover:text-white/80 hover:bg-white/5"
+                >
+                  <PanelRightClose size={13} /> Minimize panel
                 </button>
               </div>
-            </div>
-          )}
 
-          {earlier.length > 0 && (
-            <section className="flex flex-col gap-2 mt-2">
-              <h2 className="text-base font-semibold text-white/80 mb-1">Earlier</h2>
-              {earlier.slice(0, MAX_EARLIER_DAYS).map((d) => {
-                const open = openDays.has(d.dayKey)
-                return (
-                  <div key={d.dayKey} className="flex flex-col gap-3">
-                    <button
-                      onClick={() => toggleDay(d.dayKey)}
-                      aria-expanded={open}
-                      className="flex items-center gap-3 min-h-[48px] px-4 rounded-lg bg-surface-800/60 border border-white/5 hover:border-white/15 text-left transition-colors"
-                    >
-                      {open ? <ChevronDown size={15} className="text-white/45" /> : <ChevronRight size={15} className="text-white/45" />}
-                      <span className="flex-1 text-sm font-medium text-white/80">{dayLabel(d.date)}</span>
-                      <span className="text-xs text-white/40">{plural(d.swings.length, 'swing')} · {plural(d.clipCount, 'clip')}</span>
-                    </button>
-                    {open && <div className="pl-2 pb-2"><PlayerGroups swings={d.swings} onOpen={openSwing} /></div>}
+              <Widget
+                id="ready"
+                icon={CheckCircle2}
+                title="Ready check"
+                summary={<><ToneDot tone={ready.verdict.tone} /> {ready.verdict.text}</>}
+              >
+                <ReadyCheck status={ready} />
+              </Widget>
+
+              <Widget
+                id="player"
+                icon={User}
+                title={firstName ? `${firstName}’s practice` : 'Guest practice'}
+                summary={`${playerStats.thisWeekSwings} swings this week`}
+                action={activePlayer ? (
+                  <button onClick={() => goProfile(activePlayer)} className="px-2 py-1 rounded-md text-[11px] text-white/45 hover:text-white hover:bg-white/10">
+                    Profile
+                  </button>
+                ) : undefined}
+              >
+                {activePlayer ? (
+                  <PlayerStats days={days} name={activePlayer} weeks={12} onDayClick={jumpToDay} showDetails={false} />
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    <p className="text-xs text-white/50">No player picked, so swings save to the Guest folder.</p>
+                    <div className="flex flex-wrap gap-2">
+                      {options.slice(0, 4).map((n) => (
+                        <button key={n} onClick={() => setActivePlayer(n)} className="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-white/[0.05] hover:bg-white/10 text-xs text-white/75">
+                          <Avatar name={n} size={22} /> {n}
+                        </button>
+                      ))}
+                      <button onClick={() => goProfile(NEW_PROFILE)} className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-accent-500/40 text-xs text-accent-400 hover:bg-accent-500/10">
+                        <UserPlus size={12} /> New player
+                      </button>
+                    </div>
                   </div>
-                )
-              })}
-              {earlier.length > MAX_EARLIER_DAYS && (
-                <button
-                  onClick={() => api()?.settings.openRecordingsDir()}
-                  className="self-start flex items-center gap-1.5 mt-1 px-2 py-1.5 rounded text-xs text-white/45 hover:text-white/85 hover:bg-white/5 transition-colors"
-                >
-                  <FolderOpen size={13} /> Older days are in the recordings folder
-                </button>
-              )}
-            </section>
+                )}
+              </Widget>
+
+              <Widget
+                id="activity"
+                icon={Activity}
+                title="Activity"
+                summary={`${stats.thisWeekSwings} swings this week · everyone`}
+              >
+                <ActivityCard stats={stats} onDayClick={jumpToDay} onPlayerClick={(n) => goProfile(n)} bare />
+              </Widget>
+            </aside>
           )}
         </div>
-
-        {/* ---------------- Quick actions ---------------- */}
-        <aside aria-label="Quick actions" className="flex-[1_1_300px] max-w-[380px] flex flex-col gap-2.5">
-          <div
-            onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={onDrop}
-            className={cn(
-              'flex flex-col items-center gap-2.5 px-4 py-6 mb-1 rounded-xl border-2 border-dashed text-center transition-colors',
-              dragOver ? 'border-accent-500 bg-accent-500/10' : 'border-white/15 bg-surface-800/50'
-            )}
-          >
-            <Download size={26} className="text-white/55" />
-            <p className="text-sm font-semibold text-white/85">Drop a video here</p>
-            <p className="text-xs text-white/40">Trim it, convert it, then analyze</p>
-            <button onClick={pickFile} className="mt-1 px-4 py-2 rounded-lg bg-accent-500 text-black text-sm font-semibold hover:bg-accent-400 transition-colors">
-              Import video
-            </button>
-          </div>
-
-          <Tile icon={Video} title="Capture" sub="Start a session" tone="accent" onClick={() => setRoute('capture')} />
-          <Tile icon={BarChart2} title="Analyze" sub="Scrub and draw" onClick={() => setRoute('analyze')} />
-          <Tile
-            icon={Columns}
-            title="Compare"
-            sub="Two swings side by side"
-            onClick={() => { useComparisonStore.getState().setDualMode(true); setRoute('analyze') }}
-          />
-          <Tile icon={BookOpen} title="Library" sub="Your swing library folder" onClick={() => setRoute('library')} />
-          <Tile
-            icon={MonitorPlay}
-            title="Stream window"
-            sub={streamOpen ? 'Open — click to close' : 'Replay feed for OBS'}
-            active={streamOpen}
-            onClick={toggleStreamWindow}
-          />
-          <Tile icon={Settings} title="Settings" sub="Cameras, folders, hotkeys" onClick={() => setRoute('settings')} />
-          <Tile icon={Globe} title="SendaSwing" sub="Opens sendaswing.com" tone="amber" onClick={() => window.open(SENDASWING_URL)} />
-        </aside>
       </div>
     </div>
   )

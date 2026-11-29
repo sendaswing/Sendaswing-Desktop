@@ -1,4 +1,5 @@
 import type { Clip } from '../../types/clip'
+import { usePlayerStore } from '../../store/playerStore'
 
 export class RecordingSession {
   private recorder: MediaRecorder | null = null
@@ -47,7 +48,10 @@ export class RecordingSession {
       club: this.club,
       flipH: this.flipH,
       flipV: this.flipV,
-      fps
+      fps,
+      // Main names and places the file: <Swing Database>/<Player>/<today>/capture.<Angle>.NN…
+      player: usePlayerStore.getState().activePlayer,
+      swingNumber: this.swingNumber
     })
 
     this.recorder = new MediaRecorder(stream, {

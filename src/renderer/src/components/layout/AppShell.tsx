@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { TitleBar } from './TitleBar'
 import { Sidebar } from './Sidebar'
 import { HomeView } from '../home/HomeView'
@@ -6,6 +6,12 @@ import { CaptureView } from '../capture/CaptureView'
 import { AnalysisView } from '../analysis/AnalysisView'
 import { LibraryView } from '../library/LibraryView'
 import { SettingsView } from '../settings/SettingsView'
+import { SasView } from '../sas/SasView'
+import { ImportQueuePanel } from '../import/ImportQueuePanel'
+import { SwingRootSetup } from './SwingRootSetup'
+import { LaunchGate } from './LaunchGate'
+import { ProfileView } from '../profile/ProfileView'
+import { useImportQueueStore } from '../../store/importQueueStore'
 import { useUiStore } from '../../store/uiStore'
 import { useGlobalHotkeys } from '../../hooks/useGlobalHotkeys'
 import { useRestoreCameras } from '../../hooks/useRestoreCameras'
@@ -18,6 +24,10 @@ export function AppShell() {
   const route = useUiStore((s) => s.route)
   const setRoute = useUiStore((s) => s.setRoute)
   const toast = useUiStore((s) => s.toast)
+  // The SaS tab stays mounted (hidden) after its first visit so the site
+  // doesn't reload or lose a half-filled form when you switch tabs.
+  const [sasMounted, setSasMounted] = useState(route === 'sas')
+  useEffect(() => { if (route === 'sas') setSasMounted(true) }, [route])
 
   useGlobalHotkeys()
   // Reconnect the cameras used last time, with their saved settings
@@ -43,17 +53,38 @@ export function AppShell() {
     return () => off?.()
   }, [])
 
+  // A video sent from the phone (Home's QR code) arrived: Quick Import it for the active player
+  useEffect(() => {
+    const off = (window as any).electronAPI?.phone?.onReceived?.((f: { path: string; name: string }) => {
+      useImportQueueStore.getState().quickImport([f.path])
+    })
+    return () => off?.()
+  }, [])
+
   return (
-    <div className="flex flex-col h-full w-full bg-surface-900">
+    <div className="relative flex flex-col h-full w-full bg-surface-900">
+      {/* First launch: choose where the Swing Database lives */}
+      <SwingRootSetup />
+      {/* Then: create a profile (first launch) or "Who's hitting today?" (not signed in) */}
+      <LaunchGate />
       <TitleBar />
       <div className="flex flex-1 min-h-0">
         <Sidebar route={route} onNavigate={setRoute} />
         <main className="relative flex-1 min-w-0 overflow-hidden">
           {route === 'home' && <HomeView />}
+          {route === 'profile' && <ProfileView />}
           {route === 'capture' && <CaptureView />}
           {route === 'analyze' && <AnalysisView />}
           {route === 'library' && <LibraryView onNavigate={setRoute} />}
           {route === 'settings' && <SettingsView />}
+          {sasMounted && (
+            // visibility, not display:none — a webview reloads when un-hidden from display:none
+            <div className={cn('absolute inset-0', route === 'sas' ? 'visible' : 'invisible pointer-events-none')}>
+              <SasView />
+            </div>
+          )}
+
+          <ImportQueuePanel />
 
           {toast && (
             <div

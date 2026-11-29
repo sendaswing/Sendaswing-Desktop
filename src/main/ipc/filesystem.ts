@@ -1,9 +1,10 @@
 import { ipcMain, app, dialog, nativeImage } from 'electron'
 import { mkdirSync, readdirSync } from 'fs'
 import type { Dirent } from 'fs'
-import { readFile, readdir, stat } from 'fs/promises'
+import { readFile, readdir, stat, statfs } from 'fs/promises'
 import { join, extname } from 'path'
 import { getRecordingsDir } from './settings'
+import { TOUR_FOLDER } from './swingStore'
 
 const VIDEO_EXTS = new Set(['.mp4', '.mov', '.webm', '.m4v', '.avi'])
 
@@ -17,9 +18,10 @@ export interface RecordingFile {
 }
 
 /**
- * Every video in the recordings folder, newest first. Looks two folders deep so
- * the planned Recordings/<date>/<player>/ layout works as well as today's flat
- * folder. Unreadable folders are skipped rather than failing the whole scan.
+ * Every video in the Swing Database, newest first. Looks two folders deep for
+ * the <Player>/<YYYY-MM-DD>/ layout. The Tour Library folder is skipped (those
+ * aren't the user's recordings). Unreadable folders are skipped rather than
+ * failing the whole scan.
  */
 async function listRecordings(): Promise<RecordingFile[]> {
   const root = getRecordingsDir()
@@ -36,6 +38,7 @@ async function listRecordings(): Promise<RecordingFile[]> {
     for (const e of entries) {
       const full = join(dir, e.name)
       if (e.isDirectory()) {
+        if (relDir.length === 0 && e.name.toLowerCase() === TOUR_FOLDER.toLowerCase()) continue
         if (relDir.length < 2 && !e.name.startsWith('.')) await walk(full, [...relDir, e.name])
       } else if (e.isFile() && VIDEO_EXTS.has(extname(e.name).toLowerCase())) {
         try {
@@ -69,6 +72,18 @@ export function registerFilesystemHandlers(): void {
   })
 
   ipcMain.handle('fs:list-recordings', () => listRecordings())
+
+  // Free space on the drive that holds the recordings folder (Home ready check)
+  ipcMain.handle('fs:disk-space', async () => {
+    const dir = getRecordingsDir()
+    try {
+      mkdirSync(dir, { recursive: true })
+      const s = await statfs(dir)
+      return { dir, freeBytes: s.bavail * s.bsize, totalBytes: s.blocks * s.bsize }
+    } catch {
+      return { dir, freeBytes: -1, totalBytes: -1 }
+    }
+  })
 
   ipcMain.handle('fs:get-recordings-dir', () => {
     const dir = join(app.getPath('userData'), 'recordings')

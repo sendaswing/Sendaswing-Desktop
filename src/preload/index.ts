@@ -1,15 +1,20 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
+type PhoneStartResult =
+  | { ok: true; url: string; expiresAt: number; closesAt: number; host: string }
+  | { ok: false; code: 'not-configured' | 'unavailable'; error: string }
+
 const electronAPI = {
   recording: {
-    init: (opts: { filename: string; cameraLabel: string; cameraAngle: string; club: string; flipH?: boolean; flipV?: boolean; fps?: number }) =>
+    init: (opts: { filename: string; cameraLabel: string; cameraAngle: string; club: string; flipH?: boolean; flipV?: boolean; fps?: number; player?: string | null; swingNumber?: number }) =>
       ipcRenderer.invoke('recording:init', opts),
     chunk: (sessionId: string, chunk: Uint8Array) =>
       ipcRenderer.invoke('recording:chunk', { sessionId, chunk }),
     finalize: (sessionId: string) =>
       ipcRenderer.invoke('recording:finalize', { sessionId }),
-    nextSwingNumber: (): Promise<number> =>
-      ipcRenderer.invoke('recording:next-swing-number')
+    /** Next swing number in today's folder for this player (null = Guest). */
+    nextSwingNumber: (player?: string | null): Promise<number> =>
+      ipcRenderer.invoke('recording:next-swing-number', player ?? null)
   },
   fs: {
     openVideo: (defaultPath?: string): Promise<string[]> => ipcRenderer.invoke('fs:open-video', defaultPath),
@@ -17,6 +22,9 @@ const electronAPI = {
     /** Every video in the recordings folder (two folders deep), newest first. For the Home screen. */
     listRecordings: (): Promise<Array<{ name: string; filePath: string; relDir: string[]; mtimeMs: number }>> =>
       ipcRenderer.invoke('fs:list-recordings'),
+    /** Free/total bytes on the drive holding the recordings folder (-1 if unknown). */
+    diskSpace: (): Promise<{ dir: string; freeBytes: number; totalBytes: number }> =>
+      ipcRenderer.invoke('fs:disk-space'),
     readFileAsBuffer: (filePath: string): Promise<ArrayBuffer> =>
       ipcRenderer.invoke('fs:read-file-as-buffer', filePath),
     scanFolder: (): Promise<{ folderPath: string; files: Array<{ name: string; filePath: string }> } | null> =>
@@ -42,10 +50,13 @@ const electronAPI = {
     start: (req: {
       srcPath: string; startSec: number; endSec: number
       resolution: '720' | '1080' | 'original'; quality: 'fast' | 'balanced' | 'best'
-      cameraAngle: string; club: string
+      cameraAngle: string; club: string; player?: string | null
     }): Promise<{ ok: true; clip: any } | { ok: false; error: string }> =>
       ipcRenderer.invoke('convert:start', req),
-    cancel: (): Promise<boolean> => ipcRenderer.invoke('convert:cancel'),
+    /** Quick Import: whole clip, 1080p max, saved to Recordings/<today>/import.NN.mp4. */
+    quick: (srcPath: string, player?: string | null): Promise<{ jobId: string; ok: true; clip: any } | { jobId: string; ok: false; error: string }> =>
+      ipcRenderer.invoke('convert:quick', srcPath, player ?? null),
+    cancel: (jobId?: string): Promise<boolean> => ipcRenderer.invoke('convert:cancel', jobId),
     /** Subscribe to progress (0..1). Returns an unsubscribe function. */
     onProgress: (cb: (p: { pct: number; fps?: number }) => void): (() => void) => {
       const handler = (_e: unknown, p: { pct: number; fps?: number }) => cb(p)
@@ -58,6 +69,7 @@ const electronAPI = {
     saveBuffered: (req: {
       data: Uint8Array; ext: 'mp4' | 'webm' | 'mkv'; startSec: number; durationSec: number; fps: number
       flipH?: boolean; flipV?: boolean; swingNumber: number; cameraAngle: string; cameraLabel: string; club: string
+      player?: string | null
     }): Promise<{ ok: true; clip: any } | { ok: false; error: string }> =>
       ipcRenderer.invoke('capture:save-buffered', req)
   },
@@ -80,6 +92,72 @@ const electronAPI = {
   },
   app: {
     relaunch: (): Promise<void> => ipcRenderer.invoke('app:relaunch')
+  },
+  swings: {
+    /** Swing Database folder, whether the user has chosen it, and the suggested default. */
+    rootStatus: (): Promise<{ root: string; chosen: boolean; suggested: string }> => ipcRenderer.invoke('swings:root-status'),
+    /** Use this folder as the Swing Database. Resolves the folder, or null if it couldn't be used. */
+    setRoot: (dir: string): Promise<string | null> => ipcRenderer.invoke('swings:set-root', dir),
+    /** Pick the folder with a folder dialog. Resolves null if cancelled. */
+    chooseRoot: (): Promise<string | null> => ipcRenderer.invoke('swings:choose-root'),
+    openRoot: (): Promise<void> => ipcRenderer.invoke('swings:open-root'),
+    /** Everything in swing-index.json, keyed by path relative to the root. */
+    index: (): Promise<{ root: string; swings: Record<string, unknown> }> => ipcRenderer.invoke('swings:index')
+  },
+  phone: {
+    /** Open (or reuse) a phone upload code on the relay (any network). Closes itself after 15 quiet minutes. */
+    start: (): Promise<PhoneStartResult> => ipcRenderer.invoke('phone:start'),
+    /** The open code, if any (closesAt moves later whenever a video arrives). */
+    status: (): Promise<{ open: true; url: string; expiresAt: number; closesAt: number; host: string } | { open: false; configured: boolean }> =>
+      ipcRenderer.invoke('phone:status'),
+    /** The code closed (quiet too long, or Close was clicked). Returns an unsubscribe function. */
+    onClosed: (cb: () => void): (() => void) => {
+      const handler = () => cb()
+      ipcRenderer.on('phone:closed', handler)
+      return () => { ipcRenderer.removeListener('phone:closed', handler) }
+    },
+    /** Make a new link/QR code (old ones stop working). */
+    newKey: (): Promise<PhoneStartResult> => ipcRenderer.invoke('phone:new-key'),
+    stop: (): Promise<boolean> => ipcRenderer.invoke('phone:stop'),
+    /** How much is waiting on the relay right now (for monitoring the free-tier limit). */
+    usage: (): Promise<{ ok: true; objects: number; bytes: number; limitBytes: number } | { ok: false; error: string }> =>
+      ipcRenderer.invoke('phone:usage'),
+    /** A video finished arriving from the phone. Returns an unsubscribe function. */
+    onReceived: (cb: (f: { path: string; name: string }) => void): (() => void) => {
+      const handler = (_e: unknown, f: { path: string; name: string }) => cb(f)
+      ipcRenderer.on('phone:received', handler)
+      return () => { ipcRenderer.removeListener('phone:received', handler) }
+    },
+    /** Upload progress from the phone (receiving / received / failed). Returns an unsubscribe function. */
+    onActivity: (cb: (a: { name: string; state: 'receiving' | 'received' | 'failed'; pct?: number }) => void): (() => void) => {
+      const handler = (_e: unknown, a: { name: string; state: 'receiving' | 'received' | 'failed'; pct?: number }) => cb(a)
+      ipcRenderer.on('phone:activity', handler)
+      return () => { ipcRenderer.removeListener('phone:activity', handler) }
+    }
+  },
+  proLibrary: {
+    /** Whether this PC has the Google Drive API key (.env). */
+    status: (): Promise<{ hasKey: boolean }> => ipcRenderer.invoke('pro:status'),
+    /** Every swing in the public Swing Database (falls back to the last list when offline). */
+    list: (): Promise<unknown> => ipcRenderer.invoke('pro:list'),
+    /** Download a swing to the local cache (instant if already there). Resolves with its file path. */
+    download: (req: { id: string; name: string; folder?: string; sizeBytes: number }): Promise<{ ok: true; filePath: string } | { ok: false; error: string; cancelled?: boolean }> =>
+      ipcRenderer.invoke('pro:download', req),
+    cancel: (id: string): Promise<boolean> => ipcRenderer.invoke('pro:cancel', id),
+    cacheInfo: (): Promise<{ count: number; bytes: number; dir: string }> => ipcRenderer.invoke('pro:cache-info'),
+    clearCache: (): Promise<boolean> => ipcRenderer.invoke('pro:clear-cache'),
+    /** Download / optimize progress (pct 0..1). Returns an unsubscribe function. */
+    onProgress: (cb: (p: { id: string; phase: 'download' | 'optimize'; pct: number }) => void): (() => void) => {
+      const handler = (_e: unknown, p: { id: string; phase: 'download' | 'optimize'; pct: number }) => cb(p)
+      ipcRenderer.on('pro:progress', handler)
+      return () => { ipcRenderer.removeListener('pro:progress', handler) }
+    }
+  },
+  players: {
+    /** Saved player profiles (players.json in the app data folder). */
+    load: (): Promise<unknown[]> => ipcRenderer.invoke('players:load'),
+    /** Replace the saved list. Resolves false if the file couldn't be written. */
+    save: (players: unknown[]): Promise<boolean> => ipcRenderer.invoke('players:save', players)
   },
   camera: {
     /** Chromium's camera process crashed. Returns an unsubscribe function. */

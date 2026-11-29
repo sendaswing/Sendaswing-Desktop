@@ -7,6 +7,7 @@ import { ScrubberBar } from './ScrubberBar'
 import { PlaybackControls } from './PlaybackControls'
 import { useAnalysisStore } from '../../store/analysisStore'
 import { useClipStore } from '../../store/clipStore'
+import { useImportQueueStore } from '../../store/importQueueStore'
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts'
 import { useViewTransform } from '../../hooks/useViewTransform'
 import type { Clip } from '../../types/clip'
@@ -26,7 +27,6 @@ export function VideoPlayer({ clipPath, clipDuration }: VideoPlayerProps) {
   // Only subscribe to what changes rarely; per-frame values are read on demand
   // via getState() so the whole player tree isn't re-rendered 60x/sec.
   const setActiveClip = useAnalysisStore((s) => s.setActiveClip)
-  const setPendingImportPath = useAnalysisStore((s) => s.setPendingImportPath)
   const flipH = useAnalysisStore((s) => s.flipH)
   const fps = useAnalysisStore((s) => s.fps)
   const { addClip } = useClipStore()
@@ -104,12 +104,12 @@ export function VideoPlayer({ clipPath, clipDuration }: VideoPlayerProps) {
       }
     }
 
-    // Native OS file drop: trim & convert first so it scrubs properly
-    const file = e.dataTransfer.files[0]
-    const filePath = file && (window as any).electronAPI.fs.getPathForFile(file)
-    if (!filePath) return
-    setPendingImportPath(filePath)
-  }, [addClip, setActiveClip, setPendingImportPath])
+    // Native OS file drop: Quick Import (converted so it scrubs properly, then opened)
+    const paths = Array.from(e.dataTransfer.files)
+      .map((f) => (window as any).electronAPI.fs.getPathForFile(f) as string)
+      .filter(Boolean)
+    if (paths.length) useImportQueueStore.getState().quickImport(paths)
+  }, [addClip, setActiveClip])
 
   useKeyboardShortcuts({
     onTogglePlay: () => {

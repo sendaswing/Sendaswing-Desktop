@@ -7,7 +7,7 @@
 > **What it is not:** the technical guide. Architecture, code rules and gotchas live in
 > [`CLAUDE.md`](CLAUDE.md). This file says *what* and *why*; CLAUDE.md says *how*.
 >
-> **Last updated:** 2026-11-24 (pm) · **GitHub `main`:** `cfb2fc5` · **Version:** 1.0.0 (pre-release, not tagged) · **License:** MIT
+> **Last updated:** 2026-11-29 · **GitHub `main`:** `cfb2fc5` · **Version:** 1.0.0 (pre-release, not tagged) · **License:** MIT
 >
 > **🎯 Current goal: public BETA installer by Mon Dec 14, 2026.** Solidify what exists, tighten
 > the Library (connect the public Google Drive "Swing Database"), and add a **Send a Swing tab**
@@ -62,6 +62,8 @@ parking lot (section 7).
 ## 2. Where things stand (Nov 24 2026)
 
 - ✅ **Home tab (design D)** tested and committed (Nov 24).
+- 🟡 **Home v3 + Profile tab + launch flow** built Nov 29, waiting on Brendan's test: player header across the top, Capture · Import · From phone strip under it, session history + collapsible right panel (Ready check, player's practice, Activity). New **Profile** sidebar tab (inline editing, no popup). First launch = Swing Database folder → create your profile; later launches ask "Who's hitting today?" unless the player chose Stay signed in. Guest allowed.
+- 🟡 **SaS tab** (Nov 28) shows sendaswing.com in the app.
 - ✅ **Cameras** confirmed working after the Oct 29 crash fix (PRs #20, #21).
 - 🟡 Oct 20 import/folders/player plan: agreed, not built. **D1 decided Nov 24: dashes (`2026-12-01`)**, so it's unblocked.
 - ✅ Working in real use: buffered capture + trigger mic, `.mov` import/convert, Stream window.
@@ -82,19 +84,34 @@ parking lot (section 7).
 - [x] Brendan creates a free Google Cloud project + **API key** (Drive API, read-only) for the Pro Library. Key lives in a gitignored `.env` (`MAIN_VITE_GDRIVE_API_KEY`) on each PC; template in `.env.example`. Tested Nov 24: lists the Swing Database folder
 - [x] Submissions folder: Drive [`SaS-Desktop`](https://drive.google.com/drive/folders/1sjiCKkA-Mb2VdkQUU-wT2z1Zr5S0I_Ek) (private, owned by brendan@bbgolf.academy)
 - [x] Add MIT `LICENSE` file + `license` field in package.json
+- [ ] **Test the Home redesign + SaS tab** (built Nov 28): `npm run typecheck:web`, `npm run typecheck:node`, `npm run dev`. Check: drop a video on Home, SaS tab signs in and stays signed in after restart, add/edit/delete a player, session map click opens that day
 
 ### Week 2 · Dec 1 – 7 — Solidify
 **Import (simplified for beta)**
-- [ ] **Quick Import** button: whole clip, downscaled to 1080 if larger, default quality, opens straight into Analyze
-- [ ] **Trim & Import** button: today's trim screen
-- [ ] Multi-file: Quick Import converts them all in a row. *(Trim & Import stepping through files "2 of 5" → after beta)*
-- [ ] Imports named `import.01.mp4`, `import.02.mp4` … in that day's folder
-- [ ] Make Import obvious: bigger button + "Drop a video here or click Import" hint
-- [ ] Home's Import tile uses Quick Import
+- [x] **Quick Import** button: whole clip, downscaled to 1080 if larger, default quality, opens straight into Analyze *(Nov 28, needs testing)*
+- [x] **Trim & Import** button: today's trim screen (scissors button on Home and in Analyze's clip panel)
+- [x] Multi-file: Quick Import converts them all in a row (progress card bottom-right, first one opens). *(Trim & Import stepping through files "2 of 5" → after beta)*
+- [x] Imports named `import.01.mp4`, `import.02.mp4` … in that day's folder (`Recordings/2026-11-28/`). Trim & Import still uses the old flat `MM.DD.YYYY.FO.N` names
+- [x] Make Import obvious: Home's Today area is a drop zone (whole page accepts drops) with Capture + Import buttons *(Nov 28)*
+- [x] Home's drop zone and Import button use Quick Import (so do Analyze's drop and clip-panel Open)
 
-**Session folders + player**
-- [ ] `Recordings/2026-12-01/<Player>/FO.1.mp4` layout (captures with no player go straight in the date folder). Old files stay put and show under "Older"
-- [ ] **Player** dropdown on Capture (recent names + "None")
+**Swing Database (D13) — stage 1 built Nov 28, needs testing**
+- [x] First launch asks where the **Swing Database** folder lives (suggests `Documents\Sendaswing Swing Database`); Settings → Swing Database Folder changes it
+- [x] Layout **Player → Date**: `<DB>\John Smith\2026-11-28\capture.FO.01.Driver.mp4`, `import.01.mp4`, `import.FO.02.mp4`; no player = `Guest\`
+- [x] **Tour Library** folder in the DB: Pro Library downloads saved with their real names (Drive subfolders mirrored), optimized, thumbnails in Explorer
+- [x] `swing-index.json` in the DB root (text index like V1's): every capture/import/tour swing recorded with player, date, angle, club, number, original name; room for favorites/tags/notes
+- [x] **Active player** picker on Capture and Home (Guest + saved player profiles): captures and imports go to that player's folder
+- [x] Home reads the new layout (Tour Library left out of Today)
+
+**Send from phone (built Nov 28, needs testing)**
+- [x] Home's session area reorganized: **Capture · Import from this PC · Send from phone** side by side when today is empty; slim bar with a **Phone** popover once swings exist; Active player picker in the header
+- [x] **Phone upload through the Cloudflare relay** (any network: Granite's wired bay PCs vs. guest Wi-Fi, or cellular): QR code → upload page on the phone → Quick Imported for the active player. Worker `sendaswing-relay` + R2 bucket `sendaswing-relay` on Brendan's free account (code in `relay/worker.js`). **Generate QR code** button (placeholder QR until clicked, so idle PCs never touch the relay); the code closes itself after **15 quiet minutes** (a phone opening it or sending restarts the clock) or with Close. Limits: **400 MB per code**, 40 videos per code, codes last 2 h max, 5 GB waiting on the relay in total, R2 deletes anything over 1 day old. While open, the PC checks every 3 s with one cheap R2 read (the waiting-file list lives in the session's own file, no bucket listing), downloads, deletes from the relay. **Relay only** (Brendan, Nov 28: the same-Wi-Fi server was removed; if Cloudflare is down, phone upload is just off). Needs `MAIN_VITE_RELAY_TOKEN` in `.env` on each PC. Monitor in the Cloudflare dashboard (Workers → sendaswing-relay → Metrics; R2 → sendaswing-relay)
+
+**Swing Database — stage 2 (next)**
+- [ ] **My Swings** in Library: filters (player, date range, angle, club, favorites, captures/imports, tags), search, sort; open one or pick two to compare
+- [ ] ⭐ **Favorites**: star on cards, in Analyze's toolbar, **F** key while scrubbing
+- [ ] Tag edits saved to the index; changing **angle/club/player** renames/moves the file (both angles of a swing together)
+- [ ] **Rescan**: rebuild/repair the index from the folders (files moved or renamed outside the app)
 - [ ] Analyze clip panel: today expanded, past days collapsed, newest first
 
 **Fixes that matter for beta testers**
@@ -109,7 +126,7 @@ parking lot (section 7).
 ### Week 3 · Dec 8 – 13 — Library + lesson sharing + packaging
 **Tighten up the Library**
 - [ ] Library folders list (more than one folder): e.g. **My Swings**, **Tour / Pro Swings**, **Lessons**
-- [ ] **Pro Library** from the public Drive folder [Swing Database](https://drive.google.com/drive/folders/1cfkXZyQq5o1KNRkCHqPYoGVVZrlWBQHN) (anyone-with-link, view): the app lists its subfolders/videos with the API key, downloads a clip only when opened, and caches it locally so it opens instantly next time. Brendan adds videos in Drive as usual; every install sees them
+- [x] *(built Nov 28, pulled forward from week 3; needs testing)* **Pro Library** from the public Drive folder [Swing Database](https://drive.google.com/drive/folders/1cfkXZyQq5o1KNRkCHqPYoGVVZrlWBQHN) (anyone-with-link, view): the app lists its subfolders/videos with the API key, downloads a clip only when opened, and caches it locally so it opens instantly next time. Brendan adds videos in Drive as usual; every install sees them
 - [ ] On Brendan's own PCs, a local folder (e.g. `G:\My Drive\Swing Database`) can still be added as a normal Library folder
 - [ ] Search by name, angle (FO/DL) and club; sort newest/oldest
 - [ ] Open from Library → Analyze, or send two clips to Compare
@@ -123,7 +140,7 @@ parking lot (section 7).
 - [ ] Brendan gets an email for each new submission (from the Apps Script)
 - [ ] Student sees a confirmation ("Sent! Brendan will reply within …") and a "Sent" badge on those swings
 - [ ] Size guard: if a clip is huge, convert it to a lighter 1080 MP4 before uploading (scrubbing copies stay untouched)
-- [ ] Home's **Send to a coach** tile opens this tab
+- [ ] Lives in the **SaS** tab (added Nov 28, currently the website only): add a "Send swings" panel next to the site
 - *No payments in beta — added later with the website overhaul*
 
 **Package it**
@@ -143,7 +160,7 @@ parking lot (section 7).
 - Trim & Import multi-file stepping ("2 of 5")
 - Setting for which import runs on drag-and-drop (Quick is the default)
 - Stream window OBS tuning beyond "it works" (Brendan uses it; testers likely won't)
-- Coach/Student mode split, sendaswing.com in-app browser, payments, launch offer and giveaways (→ v1.1)
+- Coach/Student mode split, payments, launch offer and giveaways (→ v1.1)
 - Coach-side Export Lesson (annotated video + voice-over back to the student) (→ parking lot)
 - Students tab (→ v1.2)
 
@@ -163,16 +180,16 @@ parking lot (section 7).
 - [ ] First-launch welcome screen: **"I'm a coach / I'm a student"** (changeable in Settings)
 - [ ] **Student mode:** Capture, Import, Analyze, SendaSwing tab. No Students tab
 - [ ] **Coach mode:** everything, free and open source for any instructor
-- [ ] **Send a Swing tab, phase 2:** payment before upload (ties into the website overhaul); optionally sendaswing.com account login and an in-app view of the site, locked to it
+- [ ] **Send a Swing tab, phase 2:** payment before upload (ties into the website overhaul); sendaswing.com account login. *(In-app view of the site already exists: SaS tab, Nov 28)*
 - [ ] Student onboarding: sendaswing.com registration → streamlined purchase (ties into the website overhaul)
 - [ ] *Maybe:* "Send to SendaSwing" button on a clip
 - [ ] **Launch offer (on hold):** first **N** players get a free swing analysis, live "32 of 50 claimed" counter on Home, deadline, follow-up discount code
 
 ## 6. Later: v1.2 (Students tab) and beyond
 
-- [ ] Students tab: create/edit/archive students; Player dropdown pulls from it; renaming renames folders
+- [ ] Students tab: create/edit/archive students; Player dropdown pulls from it; renaming renames folders. **Build on the Home player profiles** (`players.json`, `store/playerStore.ts`, Nov 28) instead of starting over
 - [ ] "All swings" per student, reference swing, first-vs-latest comparison
-- [ ] Profile fields: basics + handedness · handicap, home course · usual miss, goals · equipment · GC3 numbers · lesson notes + drills
+- [x] Profile fields: basics + handedness · handicap + GHIN number, home course · usual miss, ball flight, goals, working on · equipment · launch numbers · notes + drills *(Home player card, Nov 28)*
 - [ ] Student "looking for a coach" opt-in on sendaswing.com; **coaches pay for access to that list**; app stays free
 - [ ] Coach accounts via sendaswing.com login; sync with the client portal
 
@@ -191,6 +208,8 @@ parking lot (section 7).
 | SendaSwing tab start page | Normal landing page vs a special `/app` page; editable allowed-sites list. Mockup E | Nov 10 |
 | Auto-update | electron-updater from GitHub Releases, so testers don't reinstall by hand | Nov 24 |
 | Coach Export Lesson | Analyze → render clip(s) with drawings + optional voice-over to `.mp4` → share back to the student (Drive link or sendaswing.com) | Nov 24 (was the first guess at "lesson sharing") |
+| GHIN handicap sync | No public GHIN API. The USGA's **Golfer Product Access (GPA) program** licenses handicap lookup to approved third-party golfer apps: apply if worth it. Profiles already store the GHIN number + when the index was last changed | Nov 28 |
+| Player profiles sync | Share `players.json` between PCs (BEEF, bbgolf, the bays) and/or the client portal / sendaswing.com accounts | Nov 28 |
 | Code signing | Removes the SmartScreen warning. Costs money per year; worth it before a wide public release | Nov 24 |
 
 **Beta feedback** *(add tester reports here after Dec 14)*
@@ -219,6 +238,7 @@ parking lot (section 7).
 | D8 | Library + Drive pro swings | In-app Pro Library reading the public "Swing Database" folder link (API key); local folders still allowed | Nov 24 |
 | D9 | Who's in Beta 1 | Home sim → Granite Links' 2 sim bays → semi-private commercial location | Nov 24 |
 | D10 | Beta online lessons | Send a Swing tab: up to 2 swings per session + lesson notes → new folder in Brendan's Google Drive. Payments later | Nov 24 |
+| D13 | Swing storage | **Swing Database** folder chosen at first launch. **Player → Date** folders, readable names (`capture.FO.01.Driver.mp4`, `import.01.mp4`), `Guest` when no player, **Tour Library** folder for Pro Library downloads (real names). Index = `swing-index.json` text file in the root (like V1's), names alone are enough to rebuild it. Existing recordings can be wiped (no migration) | Nov 28 |
 
 ---
 
@@ -228,6 +248,14 @@ parking lot (section 7).
 
 | Date | Change | Commit / PR |
 |---|---|---|
+| 2026-11-29 | **Home v3:** player header (avatar, HCP, working on, Switch menu with Guest/New, today · week · last seen) + full-width start strip (Capture · Import with Trim first · From phone QR panel) + session history + right panel of collapsible widgets (Ready check, player's practice, Activity; panel minimizes to an icon strip; remembered per PC). **Profile tab** in the sidebar: player list + profile edited in place (Save/Discard bar), stats, Make active. **Launch flow:** Step 1 Swing Database → Step 2 required profile; then "Who's hitting today?" each launch unless the active player has **Stay signed in** (new profile setting, also a switch on that screen). New profiles no longer take over the session by themselves. Old `home/PlayerCard.tsx` + `home/PlayerEditor.tsx` unused (delete) | not committed yet |
+| 2026-11-29 | **Phone upload, usage-proofed:** Home shows a placeholder QR with **Generate QR code**; nothing contacts the relay until clicked. Code closes after 15 quiet minutes (phone opening/sending extends it) or with Close, with a countdown. Worker: 400 MB cap per code, 2 h max, waiting-file list kept in `session.json` so each check is one R2 read (Class B) instead of a listing (Class A); etag-guarded updates. New `phone:status` / `phone:closed`. Tested against a mock relay (11 + 7 checks) | not committed yet |
+| 2026-11-28 | **Phone upload via Cloudflare relay (any network), relay only:** Worker + R2 deployed and tested live (multipart upload, byte-identical download, token check, limits, cleanup). Desktop client `ipc/phoneRelay.ts` (session, 3 s poll, download to phone inbox, delete, renew before 12 h expiry), `phone:usage` for monitoring, usage line on the phone card. Same-Wi-Fi server removed from `ipc/phoneUpload.ts` at Brendan's request. Worker source in `relay/worker.js`. `.env` needs `MAIN_VITE_RELAY_TOKEN` | not committed yet |
+| 2026-11-28 | **Send from phone:** Home session area reorganized (Capture · Import · Phone); first built as a same-network upload page served by the PC (replaced by the relay, above); uploads land in `userData/phone-inbox` and are Quick Imported for the active player, inbox copy deleted after. Own QR generator (`lib/qr/qrcode.ts`, no dependency; verified by decoding with OpenCV, versions 1–14) | not committed yet |
+| 2026-11-28 | **Swing Database stage 1:** first-launch folder choice; captures (standard + buffered) and imports saved as `<Player>/<YYYY-MM-DD>/capture.<Angle>.NN[.<Club>].mp4` / `import[.<Angle>].NN.mp4`, Guest when no player; Pro Library downloads go to `<DB>/Tour Library/` with real names; `swing-index.json` records every swing; Active player picker on Capture + Home; Home reads the new layout. New `ipc/swingStore.ts`, `layout/ActivePlayerPicker.tsx`, `layout/SwingRootSetup.tsx` | not committed yet |
+| 2026-11-28 | **Quick Import:** drop or pick one or many videos (Home, Analyze, clip panel); each converts in a row (whole clip, 1080p max, all-intra) to `Recordings/<date>/import.NN.mp4` with a progress card and cancel; the first opens in Analyze. Trim & Import kept behind scissors buttons. **Pro Library swings are now optimized after download** (same studio format, 1080p max) so HQ tour clips scrub instantly; older cached downloads get optimized on next open. Shared `encodeStudio()` in `ipc/convert.ts` | not committed yet |
+| 2026-11-28 | **Pro Library:** Library tab has a Pro Library / My Folder switch (saved). Pro Library lists the public Swing Database (and its subfolders) through the Drive API key, downloads a swing on first open with a progress bar and cancel, caches it in the app data folder (`pro-library/clips`) so it opens instantly after, falls back to the last list when offline, search + FO/DL filter, Saved badges, Clear saved swings. Angle and club are read from the file name. New `src/main/ipc/proLibrary.ts` | not committed yet |
+| 2026-11-28 | **Home redesign:** whole page is an import drop zone (big box when today is empty, slim bar after); quick-action tiles removed; right side = **Ready check** (cameras, capture mode, trigger mic, stream, free disk space), **Player card** (editable profile: handicap, GHIN #, goals, working on, drills, equipment, numbers, notes; per-player sessions, 12-week map, latest swing, compare to last session) and **Activity** (this week vs last, day/week streaks, 18-week session map, swings per week, busiest day, biggest session, camera angles, top players). Profiles saved to `players.json` in the app data folder. **SaS tab** above Settings: sendaswing.com in a locked-down webview with its own saved sign-in | not committed yet |
 | 2026-11-24 | Library defaults to `<Drive>:\My Drive\Swing Database` when no folder is chosen; Library clips are added to Analyze's clip panel (no duplicates). Drive API key created and tested; `.env` gitignored, `.env.example` added | not committed yet |
 | 2026-11-24 | Fix: Library (non-studio, long-GOP / B-frame) clips glitched while scrubbing. Scrubber now numbers frames in display order and never skips reference frames when decoding | not committed yet |
 | 2026-11-24 | Beta fixes: Standard-mode flips now done by ffmpeg on save (full frame rate, studio format; FlipProxy removed); ChunkDemuxer 5 s timer removed; useKeyboardShortcuts registers once. Home tab + camera test confirmed | committed by Brendan |
@@ -255,7 +283,9 @@ parking lot (section 7).
 
 | Date | Chat | Outcome |
 |---|---|---|
-| 2026-11-24 | Beta re-plan (this chat) | Rewrote this file around a Dec 14 beta; decided D1, D2, D8, D10 |
+| 2026-11-29 | Home v3 + Profile tab + launch flow | Header + strip + collapsible panel; Profile tab; required first profile; Who's hitting |
+| 2026-11-28 | Home page redesign + SaS tab | Built the redesign, player profiles, SaS tab |
+| 2026-11-24 | Beta re-plan | Rewrote this file around a Dec 14 beta; decided D1, D2, D8, D10 |
 | 2026-11-10 | [Home page for recorded files](https://claude.ai/chat/a9f28826-9b2b-4890-aac5-6192c35d4067) | Five mockups; built B, then switched to D. Awaiting Brendan's test |
 | 2026-11-10 | [Roadmap.md for development planning](https://claude.ai/chat/aa9f2a11-2a29-4dd2-8694-0062a5c32a95) | Created this file |
 | 2026-10-29 | [Electron camera crash on live feed](https://claude.ai/chat/97c5db7b-9c69-4522-a1f6-07feca187220) | PRs #20 and #21. Awaiting garage test |

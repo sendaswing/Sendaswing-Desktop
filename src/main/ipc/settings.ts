@@ -14,7 +14,10 @@ const SETTINGS_PATH = join(app.getPath('userData'), 'settings.json')
 export type CameraBackend = 'standard' | 'compatibility'
 
 interface AppSettings {
+  /** The Swing Database folder (Player/Date/... + swing-index.json). */
   recordingsDir: string
+  /** True once the user picked the Swing Database folder (first-launch screen or Settings). */
+  swingRootChosen?: boolean
   libraryDir: string
   cameraBackend?: CameraBackend
 }
@@ -72,7 +75,21 @@ export function getLibraryDir(): string {
 }
 
 export function getRecordingsDir(): string {
-  return readSettings().recordingsDir
+  return readSettings().recordingsDir || join(app.getPath('userData'), 'recordings')
+}
+
+/** Has the user chosen the Swing Database folder yet? (First-launch screen shows until they do.) */
+export function isSwingRootChosen(): boolean {
+  return readSettings().swingRootChosen === true
+}
+
+/** Set the Swing Database folder (creates it). */
+export function setSwingRoot(dir: string): void {
+  mkdirSync(dir, { recursive: true })
+  const settings = readSettings()
+  settings.recordingsDir = dir
+  settings.swingRootChosen = true
+  writeSettings(settings)
 }
 
 export function registerSettingsHandlers(): void {
@@ -84,17 +101,14 @@ export function registerSettingsHandlers(): void {
 
   ipcMain.handle('settings:set-recordings-dir', async () => {
     const result = await dialog.showOpenDialog({
-      title: 'Choose Recordings Folder',
+      title: 'Choose the Swing Database folder',
       defaultPath: getRecordingsDir(),
       properties: ['openDirectory', 'createDirectory']
     })
     if (result.canceled || !result.filePaths[0]) return null
 
     const newDir = result.filePaths[0]
-    mkdirSync(newDir, { recursive: true })
-    const settings = readSettings()
-    settings.recordingsDir = newDir
-    writeSettings(settings)
+    setSwingRoot(newDir)
     return newDir
   })
 

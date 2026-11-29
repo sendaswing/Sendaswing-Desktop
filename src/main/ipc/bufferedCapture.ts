@@ -8,7 +8,8 @@
  *   2. cut [pre-roll .. post-roll] around the trigger with ffmpeg, apply the
  *      camera's flip, and encode it straight to the studio format (all-intra
  *      H.264, CFR, no audio) so the clip scrubs instantly in Analyze,
- *   3. save it in the recordings folder as MM.DD.YYYY.<Angle>.<N>.mp4,
+ *   3. save it in the Swing Database as <Player>/<YYYY-MM-DD>/capture.<Angle>.NN[.<Club>].mp4
+ *      and record it in swing-index.json,
  *   4. delete the temp file and return a Clip.
  */
 import { ipcMain, app } from 'electron'
@@ -16,9 +17,8 @@ import { spawn } from 'child_process'
 import { mkdirSync, existsSync, unlinkSync } from 'fs'
 import { writeFile } from 'fs/promises'
 import { join } from 'path'
-import { getRecordingsDir } from './settings'
-import { todayDateStr } from './recording'
 import { ffmpegPath, probe } from './convert'
+import { capturePath, recordSwing } from './swingStore'
 
 export interface SaveBufferedRequest {
   data: Uint8Array
@@ -36,20 +36,10 @@ export interface SaveBufferedRequest {
   cameraAngle: string
   cameraLabel: string
   club: string
+  /** Active player (folder in the Swing Database); null = Guest. */
+  player?: string | null
 }
 
-function outputPathFor(cameraAngle: string, swingNumber: number): string {
-  const dir = getRecordingsDir()
-  mkdirSync(dir, { recursive: true })
-  const angle = (cameraAngle || 'Other').replace(/[^A-Za-z0-9]/g, '') || 'Other'
-  let n = Math.max(1, swingNumber)
-  let p = join(dir, `${todayDateStr()}.${angle}.${n}.mp4`)
-  while (existsSync(p)) {
-    n++
-    p = join(dir, `${todayDateStr()}.${angle}.${n}.mp4`)
-  }
-  return p
-}
 
 function runFfmpeg(args: string[]): Promise<{ ok: true } | { ok: false; error: string }> {
   return new Promise((resolve) => {
@@ -76,7 +66,8 @@ export function registerBufferedCaptureHandlers(): void {
     mkdirSync(tmpDir, { recursive: true })
     const ext = ['mp4', 'webm', 'mkv'].includes(req.ext) ? req.ext : 'mkv'
     const tmpPath = join(tmpDir, `seg-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`)
-    const outPath = outputPathFor(req.cameraAngle, req.swingNumber)
+    const target = capturePath(req.player ?? null, req.cameraAngle || 'Other', req.swingNumber, req.club)
+    const outPath = target.path
 
     try {
       await writeFile(tmpPath, Buffer.from(req.data))
@@ -121,6 +112,15 @@ export function registerBufferedCaptureHandlers(): void {
       const out = await probe(outPath).catch(() => null)
       const outFps = out?.fps || fps
       const outDuration = out?.duration || duration
+      void recordSwing(outPath, {
+        kind: 'capture',
+        player: req.player ?? null,
+        angle: req.cameraAngle || 'Other',
+        club: req.club,
+        number: target.number,
+        duration: outDuration,
+        fps: outFps
+      })
       return {
         ok: true,
         clip: {

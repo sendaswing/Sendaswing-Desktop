@@ -8,14 +8,22 @@
  *   - capped resolution (720p / 1080p / original), even dimensions
  *   - no audio, faststart so the header is at the front
  *
+ * Two ways in:
+ *   - Trim & Import (convert:start): the Import screen, with trim + options
+ *   - Quick Import (convert:quick): the whole clip, capped at 1080p, opened
+ *     straight in Analyze
+ * Both save to the Swing Database as <Player>/<YYYY-MM-DD>/import[.<Angle>].NN.mp4
+ * and record the clip (with its original file name) in swing-index.json.
+ * The Pro Library uses encodeStudio() too, so downloaded tour swings scrub
+ * like imports.
+ *
  * Runs the bundled ffmpeg/ffprobe binaries (ffmpeg-static, ffprobe-static).
  */
 import { ipcMain, type BrowserWindow } from 'electron'
 import { spawn, execFile, type ChildProcess } from 'child_process'
-import { mkdirSync, existsSync, unlinkSync } from 'fs'
-import { join } from 'path'
-import { getRecordingsDir } from './settings'
-import { nextSwingNumber, todayDateStr } from './recording'
+import { existsSync, unlinkSync } from 'fs'
+import { importPath, recordSwing } from './swingStore'
+import { isPhoneInboxFile, phoneOriginalName } from './phoneUpload'
 
 //  Binary paths 
 // Inside a packaged app these live in app.asar.unpacked (see electron-builder.yml).
@@ -59,6 +67,8 @@ export interface ConvertRequest {
   quality: QualityOption
   cameraAngle: string     // FO | DL | Other
   club: string
+  /** Active player (Swing Database folder); null = Guest. */
+  player?: string | null
 }
 
 export interface ConvertProgress {
@@ -130,7 +140,10 @@ const QUALITY: Record<QualityOption, { preset: string; crf: string }> = {
   best:     { preset: 'slow',     crf: '16' }
 }
 
-function scaleFilter(src: ProbeResult, resolution: ResolutionOption): string {
+/** Quick Import / Pro Library: fast encode, high quality (scrubbing first). */
+export const QUICK_QUALITY = { preset: 'veryfast', crf: '18' }
+
+export function scaleFilter(src: { width: number; height: number }, resolution: ResolutionOption): string {
   // Even dimensions are required by yuv420p; -2 rounds the free axis to even.
   if (resolution === 'original') return 'scale=trunc(iw/2)*2:trunc(ih/2)*2'
   const cap = resolution === '720' ? 720 : 1080
@@ -142,55 +155,61 @@ function scaleFilter(src: ProbeResult, resolution: ResolutionOption): string {
     : `scale='min(iw,${cap})':-2`
 }
 
-function outputPath(cameraAngle: string): string {
-  const dir = getRecordingsDir()
-  mkdirSync(dir, { recursive: true })
-  const angle = (cameraAngle || 'Other').replace(/[^A-Za-z0-9]/g, '') || 'Other'
-  let n = nextSwingNumber()
-  let p = join(dir, `${todayDateStr()}.${angle}.${n}.mp4`)
-  while (existsSync(p)) {
-    n++
-    p = join(dir, `${todayDateStr()}.${angle}.${n}.mp4`)
-  }
-  return p
+export interface StudioEncodeOptions {
+  srcPath: string
+  outPath: string
+  /** Trim start (seconds). Omit for the start of the file. */
+  startSec?: number
+  /** Trim length (seconds). Omit for the whole file. */
+  durationSec?: number
+  /** Total seconds being encoded, for progress. */
+  totalSec: number
+  fps: number
+  vf: string
+  preset: string
+  crf: string
+  onProgress?: (pct: number, encodeFps?: number) => void
+  /** Called with the ffmpeg process as soon as it starts (for cancelling). */
+  onSpawn?: (child: ChildProcess) => void
 }
 
-export function registerConvertHandlers(win: BrowserWindow): void {
-  ipcMain.handle('convert:probe', async (_e, filePath: string) => probe(filePath))
+export type StudioEncodeResult = { ok: true } | { ok: false; error: string; cancelled?: boolean }
 
-  ipcMain.handle('convert:start', async (_e, req: ConvertRequest) => {
-    const src = await probe(req.srcPath)
-    const start = Math.max(0, Math.min(req.startSec, src.duration))
-    const end = Math.max(start + 0.05, Math.min(req.endSec, src.duration || req.endSec))
-    const clipDuration = end - start
-    const q = QUALITY[req.quality] ?? QUALITY.balanced
-    const outPath = outputPath(req.cameraAngle)
-    const jobId = `job-${Date.now()}-${Math.random().toString(36).slice(2)}`
+/**
+ * Encode to the SaS studio format: H.264, every frame a keyframe, constant
+ * frame rate, no audio, faststart. Removes a half-written file on failure.
+ */
+export function encodeStudio(o: StudioEncodeOptions): Promise<StudioEncodeResult> {
+  const args = [
+    '-hide_banner', '-nostats', '-y',
+    ...(o.startSec !== undefined ? ['-ss', Math.max(0, o.startSec).toFixed(3)] : []),
+    '-i', o.srcPath,
+    ...(o.durationSec !== undefined ? ['-t', Math.max(0.05, o.durationSec).toFixed(3)] : []),
+    '-an',
+    '-vf', o.vf,
+    '-fps_mode', 'cfr',
+    '-r', String(o.fps > 0 && o.fps <= 480 ? o.fps : 30),
+    '-c:v', 'libx264',
+    '-preset', o.preset,
+    '-crf', o.crf,
+    // All-intra: every frame is a keyframe -> instant seeking anywhere
+    '-g', '1', '-keyint_min', '1',
+    '-x264-params', 'keyint=1:min-keyint=1:scenecut=0',
+    '-pix_fmt', 'yuv420p',
+    '-movflags', '+faststart',
+    '-progress', 'pipe:1',
+    o.outPath
+  ]
 
-    const args = [
-      '-hide_banner', '-nostats', '-y',
-      // Fast input seek to the in-point, then re-encode exactly clipDuration
-      '-ss', start.toFixed(3),
-      '-i', req.srcPath,
-      '-t', clipDuration.toFixed(3),
-      '-an',
-      '-vf', scaleFilter(src, req.resolution),
-      '-fps_mode', 'cfr',
-      '-r', String(src.fps),
-      '-c:v', 'libx264',
-      '-preset', q.preset,
-      '-crf', q.crf,
-      // All-intra: every frame is a keyframe -> instant seeking anywhere
-      '-g', '1', '-keyint_min', '1',
-      '-x264-params', 'keyint=1:min-keyint=1:scenecut=0',
-      '-pix_fmt', 'yuv420p',
-      '-movflags', '+faststart',
-      '-progress', 'pipe:1',
-      outPath
-    ]
-
-    const child = spawn(ffmpegPath(), args, { windowsHide: true })
-    jobs.set(jobId, child)
+  return new Promise((resolve) => {
+    let child: ChildProcess
+    try {
+      child = spawn(ffmpegPath(), args, { windowsHide: true })
+    } catch (err) {
+      resolve({ ok: false, error: `ffmpeg could not start: ${String(err)}` })
+      return
+    }
+    o.onSpawn?.(child)
 
     let stderrTail = ''
     child.stderr?.on('data', (d) => {
@@ -210,32 +229,80 @@ export function registerConvertHandlers(win: BrowserWindow): void {
         if (k === 'out_time_us' || k === 'out_time_ms') outUs = Number(v)
         else if (k === 'fps') encFps = Number(v)
       }
-      if (outUs >= 0 && !win.isDestroyed()) {
-        const pct = Math.max(0, Math.min(1, outUs / 1_000_000 / clipDuration))
-        const msg: ConvertProgress = { jobId, pct, fps: encFps }
-        win.webContents.send('convert:progress', msg)
+      if (outUs >= 0 && o.totalSec > 0) {
+        o.onProgress?.(Math.max(0, Math.min(1, outUs / 1_000_000 / o.totalSec)), encFps)
       }
     })
 
-    const result = await new Promise<{ ok: true; outPath: string } | { ok: false; error: string }>((resolve) => {
-      child.on('error', (err) => resolve({ ok: false, error: `ffmpeg could not start: ${err.message}` }))
-      child.on('close', (code, signal) => {
-        if (signal === 'SIGTERM' || signal === 'SIGKILL') resolve({ ok: false, error: 'cancelled' })
-        else if (code === 0) resolve({ ok: true, outPath })
-        else resolve({ ok: false, error: `ffmpeg exited with code ${code}\n${stderrTail.split('\n').slice(-6).join('\n')}` })
-      })
+    const cleanup = (): void => {
+      try { if (existsSync(o.outPath)) unlinkSync(o.outPath) } catch { /* ignore */ }
+    }
+    child.on('error', (err) => { cleanup(); resolve({ ok: false, error: `ffmpeg could not start: ${err.message}` }) })
+    child.on('close', (code, signal) => {
+      if (signal === 'SIGTERM' || signal === 'SIGKILL') { cleanup(); resolve({ ok: false, error: 'cancelled', cancelled: true }) }
+      else if (code === 0) resolve({ ok: true })
+      else { cleanup(); resolve({ ok: false, error: `ffmpeg exited with code ${code}\n${stderrTail.split('\n').slice(-6).join('\n')}` }) }
+    })
+  })
+}
+
+/** "Tiger Woods - FO - Driver.mov" → FO. Quick Import has no angle picker, so guess from the name. */
+function angleFromName(fileName: string): string {
+  const m = fileName.match(/(?:^|[^A-Za-z])(FO|DL)(?:[^A-Za-z]|$)/i)
+  return m ? m[1].toUpperCase() : ''
+}
+
+function newJobId(): string {
+  return `job-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+export function registerConvertHandlers(win: BrowserWindow): void {
+  const sendProgress = (jobId: string, pct: number, encFps?: number): void => {
+    if (win.isDestroyed()) return
+    const msg: ConvertProgress = { jobId, pct, fps: encFps }
+    win.webContents.send('convert:progress', msg)
+  }
+
+  ipcMain.handle('convert:probe', async (_e, filePath: string) => probe(filePath))
+
+  // Trim & Import (the Import screen)
+  ipcMain.handle('convert:start', async (_e, req: ConvertRequest) => {
+    const src = await probe(req.srcPath)
+    const start = Math.max(0, Math.min(req.startSec, src.duration))
+    const end = Math.max(start + 0.05, Math.min(req.endSec, src.duration || req.endSec))
+    const clipDuration = end - start
+    const q = QUALITY[req.quality] ?? QUALITY.balanced
+    const outPath = importPath(req.player ?? null, req.cameraAngle, req.club)
+    const jobId = newJobId()
+
+    const result = await encodeStudio({
+      srcPath: req.srcPath,
+      outPath,
+      startSec: start,
+      durationSec: clipDuration,
+      totalSec: clipDuration,
+      fps: src.fps,
+      vf: scaleFilter(src, req.resolution),
+      preset: q.preset,
+      crf: q.crf,
+      onSpawn: (child) => jobs.set(jobId, child),
+      onProgress: (pct, encFps) => sendProgress(jobId, pct, encFps)
     })
     jobs.delete(jobId)
-
-    if (!result.ok) {
-      // Don't leave a half-written file in the recordings folder
-      try { if (existsSync(outPath)) unlinkSync(outPath) } catch { /* ignore */ }
-      return { jobId, ok: false, error: result.error }
-    }
+    if (!result.ok) return { jobId, ok: false, error: result.error }
 
     const out = await probe(outPath).catch(() => null)
     const fps = out?.fps ?? src.fps
     const duration = out?.duration ?? clipDuration
+    void recordSwing(outPath, {
+      kind: 'import',
+      player: req.player ?? null,
+      angle: req.cameraAngle,
+      club: req.club,
+      originalName: req.srcPath.split(/[\\/]/).pop(),
+      duration,
+      fps
+    })
     return {
       jobId,
       ok: true,
@@ -251,6 +318,69 @@ export function registerConvertHandlers(win: BrowserWindow): void {
         cameraLabel: 'Imported',
         cameraAngle: req.cameraAngle,
         club: req.club,
+        tags: [],
+        annotations: []
+      }
+    }
+  })
+
+  // Quick Import: the whole clip, 1080p max, straight into today's folder
+  ipcMain.handle('convert:quick', async (_e, srcPath: string, player?: string | null) => {
+    const jobId = newJobId()
+    let src: ProbeResult
+    try {
+      src = await probe(srcPath)
+    } catch (err) {
+      return { jobId, ok: false, error: `Couldn't read that video. ${err instanceof Error ? err.message : String(err)}` }
+    }
+    const fromPhone = isPhoneInboxFile(srcPath)
+    const rawName = srcPath.split(/[\\/]/).pop() ?? ''
+    const sourceName = fromPhone ? phoneOriginalName(rawName) : rawName
+    const angle = angleFromName(sourceName)
+    const outPath = importPath(player ?? null, angle)
+
+    const result = await encodeStudio({
+      srcPath,
+      outPath,
+      totalSec: src.duration,
+      fps: src.fps,
+      vf: scaleFilter(src, '1080'),
+      preset: QUICK_QUALITY.preset,
+      crf: QUICK_QUALITY.crf,
+      onSpawn: (child) => jobs.set(jobId, child),
+      onProgress: (pct, encFps) => sendProgress(jobId, pct, encFps)
+    })
+    jobs.delete(jobId)
+    if (!result.ok) return { jobId, ok: false, error: result.error }
+    // A video sent from the phone was only parked in the inbox: remove it now it's imported
+    if (fromPhone) { try { unlinkSync(srcPath) } catch { /* ignore */ } }
+
+    const out = await probe(outPath).catch(() => null)
+    const fps = out?.fps ?? src.fps
+    const duration = out?.duration ?? src.duration
+    void recordSwing(outPath, {
+      kind: 'import',
+      player: player ?? null,
+      angle,
+      originalName: sourceName,
+      duration,
+      fps
+    })
+    return {
+      jobId,
+      ok: true,
+      clip: {
+        id: `import-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        name: outPath.split(/[\\/]/).pop()!,
+        filePath: outPath,
+        duration,
+        fps,
+        frameCount: Math.round(duration * fps),
+        thumbnailPath: null,
+        recordedAt: new Date().toISOString(),
+        cameraLabel: 'Imported',
+        cameraAngle: angle,
+        club: '',
         tags: [],
         annotations: []
       }

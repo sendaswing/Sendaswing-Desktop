@@ -7,6 +7,7 @@ import { useRecorder } from '../../hooks/useRecorder'
 import { registerStandardRecordToggle, keyLabel } from '../../hooks/useGlobalHotkeys'
 import { bufferedCapture } from '../../lib/recording/BufferedCaptureController'
 import { TriggerMicControls } from './TriggerMicControls'
+import { ActivePlayerPicker } from '../layout/ActivePlayerPicker'
 import { cn } from '../../lib/utils/cn'
 import type { GridLayout } from '../../types/camera'
 
@@ -88,6 +89,8 @@ export function RecordingControls() {
             </button>
           ))}
         </div>
+        <div className="flex-1" />
+        <ActivePlayerPicker />
       </div>
 
       <div className="flex items-center gap-3">

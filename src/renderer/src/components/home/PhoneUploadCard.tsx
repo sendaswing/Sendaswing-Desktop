@@ -1,0 +1,199 @@
+import React, { useEffect, useMemo, useState } from 'react'
+import { Smartphone, RefreshCw, Loader2, QrCode, X } from 'lucide-react'
+import { makeQrMatrix, qrSvgPath } from '../../lib/qr/qrcode'
+import { cn } from '../../lib/utils/cn'
+
+const api = (): any => (window as any).electronAPI
+
+type Open = { url: string; expiresAt: number; closesAt: number }
+type StartResult =
+  | ({ ok: true; host: string } & Open)
+  | { ok: false; code: 'not-configured' | 'unavailable'; error: string }
+type Usage = { ok: true; objects: number; bytes: number; limitBytes: number } | { ok: false; error: string }
+
+interface Activity { name: string; state: 'receiving' | 'received' | 'failed'; pct?: number }
+
+function fmtBytes(n: number): string {
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`
+  if (n >= 1024 ** 2) return `${Math.round(n / 1024 ** 2)} MB`
+  if (n >= 1024) return `${Math.round(n / 1024)} KB`
+  return `${n} B`
+}
+
+function fmtLeft(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+function QrSvg({ text, size, className }: { text: string; size: number; className?: string }) {
+  const { path, n } = useMemo(() => {
+    const m = makeQrMatrix(text)
+    return { path: qrSvgPath(m, 4), n: m.length + 8 }
+  }, [text])
+  return (
+    <svg viewBox={`0 0 ${n} ${n}`} width={size} height={size} shapeRendering="crispEdges" className={cn('rounded-md', className)} aria-label="QR code">
+      <rect width={n} height={n} fill="#ffffff" />
+      <path d={path} fill="#000000" />
+    </svg>
+  )
+}
+
+/**
+ * "Send from phone". Shows a placeholder QR until Generate QR code is clicked;
+ * only then does the PC open a code on the Sendaswing relay (Cloudflare) and
+ * start checking it. The code closes itself after 15 quiet minutes (a phone
+ * opening it or sending a video restarts the clock), or with Close. Videos are
+ * Quick Imported for the active player (AppShell listens for phone:received).
+ * Up to 400 MB per code.
+ */
+export function PhoneUploadCard({ compact = false }: { compact?: boolean }) {
+  const [open, setOpen] = useState<Open | null>(null)
+  const [error, setError] = useState<{ code: string; error: string } | null>(null)
+  const [usage, setUsage] = useState<Usage | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [activity, setActivity] = useState<Activity | null>(null)
+  const [now, setNow] = useState(Date.now())
+
+  const refreshUsage = (): void => {
+    api()?.phone?.usage?.().then((u: Usage) => setUsage(u)).catch(() => setUsage(null))
+  }
+
+  /** Pick up a code that's already open (e.g. after switching tabs) and its latest close time. */
+  const refreshStatus = (): void => {
+    api()?.phone?.status?.().then((s: any) => {
+      if (s?.open) setOpen({ url: s.url, expiresAt: s.expiresAt, closesAt: s.closesAt })
+      else setOpen(null)
+    }).catch(() => {})
+  }
+
+  const generate = async (fresh = false): Promise<void> => {
+    setBusy(true)
+    setError(null)
+    try {
+      const r: StartResult = fresh ? await api().phone.newKey() : await api().phone.start()
+      if (r.ok) {
+        setOpen({ url: r.url, expiresAt: r.expiresAt, closesAt: r.closesAt })
+        refreshUsage()
+      } else {
+        setOpen(null)
+        setError({ code: r.code, error: r.error })
+      }
+    } catch (err) {
+      setError({ code: 'unavailable', error: String(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const close = (): void => {
+    void api()?.phone?.stop?.()
+    setOpen(null)
+  }
+
+  useEffect(() => {
+    refreshStatus()
+    const offClosed = api()?.phone?.onClosed?.(() => setOpen(null))
+    const offActivity = api()?.phone?.onActivity?.((a: Activity) => {
+      setActivity(a)
+      refreshStatus()
+      if (a.state === 'received') refreshUsage()
+    })
+    return () => { offClosed?.(); offActivity?.() }
+  }, [])
+
+  // Countdown tick while a code is open; re-sync with the main process every 15 s
+  // (a phone opening the link pushes the close time later).
+  useEffect(() => {
+    if (!open) return
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    const s = setInterval(refreshStatus, 15_000)
+    return () => { clearInterval(t); clearInterval(s) }
+  }, [open !== null])
+
+  // Clear "Got …" after a few seconds
+  useEffect(() => {
+    if (!activity || activity.state === 'receiving') return
+    const t = setTimeout(() => setActivity(null), 5000)
+    return () => clearTimeout(t)
+  }, [activity])
+
+  const qrSize = compact ? 168 : 152
+
+  return (
+    <div className={cn('flex flex-col items-center gap-2 text-center', compact && 'w-56')}>
+      <div className="flex items-center gap-1.5 text-sm font-semibold text-white/85">
+        <Smartphone size={15} className="text-white/50" /> Send from your phone
+      </div>
+
+      {busy ? (
+        <div style={{ width: qrSize, height: qrSize }} className="flex items-center justify-center rounded-md bg-white/5">
+          <Loader2 size={18} className="animate-spin text-white/40" />
+        </div>
+      ) : open ? (
+        <>
+          <QrSvg text={open.url} size={qrSize} />
+          <p className="text-[11px] text-white/45">Scan with the phone’s camera. Any Wi-Fi or cellular.</p>
+          <p className="text-[10px] text-white/30">
+            Closes in {fmtLeft(open.closesAt - now)} · up to 400 MB
+            {usage && usage.ok && usage.bytes > 64 * 1024 ? ` · ${fmtBytes(usage.bytes)} on relay` : ''}
+          </p>
+        </>
+      ) : (
+        // Placeholder: a faded sample code with the Generate button on top. Nothing
+        // talks to the relay until it's clicked.
+        <button
+          onClick={() => generate()}
+          style={{ width: qrSize, height: qrSize }}
+          className="group relative rounded-md overflow-hidden"
+          title="Make a QR code for sending videos from a phone"
+        >
+          <QrSvg text="https://sendaswing.com" size={qrSize} className="opacity-15 blur-[1.5px] group-hover:opacity-25 transition-opacity" />
+          <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
+            <QrCode size={22} className="text-white/80" />
+            <span className="px-2.5 py-1 rounded-md bg-surface-800/90 border border-white/15 text-xs font-medium text-white/85 group-hover:border-white/35">
+              Generate QR code
+            </span>
+          </span>
+        </button>
+      )}
+
+      {!open && !busy && (
+        error ? (
+          <p className={cn('text-xs max-w-[16rem]', error.code === 'not-configured' ? 'text-white/50' : 'text-red-300/90')}>
+            {error.code === 'not-configured' ? error.error : `Phone upload is unavailable right now. ${error.error}`}
+          </p>
+        ) : (
+          <p className="text-[11px] text-white/40 max-w-[16rem]">Pick videos on your phone and they import here. Any Wi-Fi or cellular.</p>
+        )
+      )}
+
+      {activity && (
+        <p className={cn('text-xs max-w-[16rem] truncate',
+          activity.state === 'failed' ? 'text-red-300/90' : activity.state === 'received' ? 'text-accent-400' : 'text-white/70')}>
+          {activity.state === 'receiving'
+            ? `Receiving ${activity.name}${activity.pct !== undefined ? ` · ${Math.round(activity.pct * 100)}%` : '…'}`
+            : activity.state === 'received' ? `Got ${activity.name}, importing` : `${activity.name} didn’t arrive`}
+        </p>
+      )}
+
+      {open && !busy && (
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => generate(true)}
+            title="Make a new code. The old one stops working."
+            className="flex items-center gap-1 text-[11px] text-white/35 hover:text-white/70"
+          >
+            <RefreshCw size={11} /> New code
+          </button>
+          <button
+            onClick={close}
+            title="Close the code now. Phones can’t send until you make a new one."
+            className="flex items-center gap-1 text-[11px] text-white/35 hover:text-white/70"
+          >
+            <X size={11} /> Close
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
