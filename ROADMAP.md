@@ -107,12 +107,17 @@ parking lot (section 7).
 - [x] Home's session area reorganized: **Capture · Import from this PC · Send from phone** side by side when today is empty; slim bar with a **Phone** popover once swings exist; Active player picker in the header
 - [x] **Phone upload through the Cloudflare relay** (any network: Granite's wired bay PCs vs. guest Wi-Fi, or cellular): QR code → upload page on the phone → Quick Imported for the active player. Worker `sendaswing-relay` + R2 bucket `sendaswing-relay` on Brendan's free account (code in `relay/worker.js`). **Generate QR code** button (placeholder QR until clicked, so idle PCs never touch the relay); the code closes itself after **15 quiet minutes** (a phone opening it or sending restarts the clock) or with Close. Limits: **400 MB per code**, 40 videos per code, codes last 2 h max, 5 GB waiting on the relay in total, R2 deletes anything over 1 day old. While open, the PC checks every 3 s with one cheap R2 read (the waiting-file list lives in the session's own file, no bucket listing), downloads, deletes from the relay. **Relay only** (Brendan, Nov 28: the same-Wi-Fi server was removed; if Cloudflare is down, phone upload is just off). Needs `MAIN_VITE_RELAY_TOKEN` in `.env` on each PC. Monitor in the Cloudflare dashboard (Workers → sendaswing-relay → Metrics; R2 → sendaswing-relay)
 
-**Swing Database — stage 2 (next)**
-- [ ] **My Swings** in Library: filters (player, date range, angle, club, favorites, captures/imports, tags), search, sort; open one or pick two to compare
-- [ ] ⭐ **Favorites**: star on cards, in Analyze's toolbar, **F** key while scrubbing
-- [ ] Tag edits saved to the index; changing **angle/club/player** renames/moves the file (both angles of a swing together)
-- [ ] **Rescan**: rebuild/repair the index from the folders (files moved or renamed outside the app)
-- [ ] Analyze clip panel: today expanded, past days collapsed, newest first
+**Swing Database — stage 2 (built Nov 29, needs testing)**
+- [x] **My Swings** in Library: filters (player, date range, angle, club, favorites, captures/imports, tags), search, sort; open one or pick two to compare
+- [x] ⭐ **Favorites**: star on cards, in Analyze's toolbar, **F** key while scrubbing
+- [x] Tag edits saved to the index; changing **angle/club/player** renames/moves the file (both angles of a swing together)
+- [x] **Rescan**: rebuild/repair the index from the folders (files moved or renamed outside the app)
+- [x] Analyze clip panel: today expanded, past days collapsed, newest first
+- [x] Home session history: **All golfers / pick a golfer** filter (Today + Earlier); Earlier rows tagged with that day's golfers, "4+ users" when 4 or more
+- [x] Library **My Swings → Favorites** (only starred swings, incl. Tour Library); star top-left on every swing thumbnail; angle + club tags under the thumbnail next to the time *(Nov 29)*
+- [x] Home days as collapsible **golfer rows** with sideways-scrolling swings; rows start closed *(Nov 29)*
+- [x] Sidebar: Profile moved below SaS; **Scorecard** tab framed (engine not installed) *(Nov 29)*
+- [ ] Housekeeping: delete unused `library/MySwingsPane.tsx`, `home/PlayerCard.tsx`, `home/PlayerEditor.tsx`
 
 **Fixes that matter for beta testers**
 - [x] Flipped Standard-mode recordings drop frames at 120 fps (`FlipProxy`): flip in ffmpeg like Buffered mode *(done Nov 24, needs a garage test with a flipped camera)*
@@ -248,6 +253,8 @@ parking lot (section 7).
 
 | Date | Change | Commit / PR |
 |---|---|---|
+| 2026-11-29 | **Favorites + golfer rows + Scorecard frame:** Library tab renamed **Favorites** and shows only starred swings (Tour Library favorites too; Tour/kind filter). Small ★ top-left on every swing thumbnail (Home, Favorites, Pro Library once saved, Analyze clip panel) via `common/FavoriteStar.tsx`; angle + club tags moved under the thumbnail next to the time. **Home:** each day is a list of collapsible golfer rows (avatar, swings, ★ count, last time) that open into a sideways-scrolling strip; rows start closed each app run. **Sidebar:** Home, Capture, Analyze, Library, Scorecard, SaS, Profile, Settings. **Scorecard** tab (beta frame): shot list, data tiles, score panel, hand entry; `ScoringEngine` plug-in point in `lib/scorecard/` (not installed) | not committed yet |
+| 2026-11-29 | **Swing Database stage 2:** Library → **My Swings** tab (filters: golfer, angle, club, captures/imports, tag, date range, favorites; search incl. notes; newest/oldest; tick two → Compare; editor drawer for player/angle/club/tags/notes; Rescan). **Favorites:** star on cards, Analyze toolbar star, **F** key. Changing angle/club/player **renames/moves the file** (club + player move both angles together; player change → next free number in that golfer's same-date folder); tags/notes/favorites stay in `swing-index.json`. **Rescan** rebuilds the index from the folders. Analyze clip panel grouped by day (today open). **Home:** All golfers / golfer dropdown filter for Today + Earlier; golfer tags on Earlier rows ("4+ users"). New `store/swingDbStore.ts`, `library/MySwingsPane.tsx`; IPC `swings:list/get/update/retag/rescan`. Rename/move/rescan logic tested on a temp folder | not committed yet |
 | 2026-11-29 | **Home v3:** player header (avatar, HCP, working on, Switch menu with Guest/New, today · week · last seen) + full-width start strip (Capture · Import with Trim first · From phone QR panel) + session history + right panel of collapsible widgets (Ready check, player's practice, Activity; panel minimizes to an icon strip; remembered per PC). **Profile tab** in the sidebar: player list + profile edited in place (Save/Discard bar), stats, Make active. **Launch flow:** Step 1 Swing Database → Step 2 required profile; then "Who's hitting today?" each launch unless the active player has **Stay signed in** (new profile setting, also a switch on that screen). New profiles no longer take over the session by themselves. Old `home/PlayerCard.tsx` + `home/PlayerEditor.tsx` unused (delete) | not committed yet |
 | 2026-11-29 | **Phone upload, usage-proofed:** Home shows a placeholder QR with **Generate QR code**; nothing contacts the relay until clicked. Code closes after 15 quiet minutes (phone opening/sending extends it) or with Close, with a countdown. Worker: 400 MB cap per code, 2 h max, waiting-file list kept in `session.json` so each check is one R2 read (Class B) instead of a listing (Class A); etag-guarded updates. New `phone:status` / `phone:closed`. Tested against a mock relay (11 + 7 checks) | not committed yet |
 | 2026-11-28 | **Phone upload via Cloudflare relay (any network), relay only:** Worker + R2 deployed and tested live (multipart upload, byte-identical download, token check, limits, cleanup). Desktop client `ipc/phoneRelay.ts` (session, 3 s poll, download to phone inbox, delete, renew before 12 h expiry), `phone:usage` for monitoring, usage line on the phone card. Same-Wi-Fi server removed from `ipc/phoneUpload.ts` at Brendan's request. Worker source in `relay/worker.js`. `.env` needs `MAIN_VITE_RELAY_TOKEN` | not committed yet |
@@ -283,6 +290,8 @@ parking lot (section 7).
 
 | Date | Chat | Outcome |
 |---|---|---|
+| 2026-11-29 | Favorites, golfer rows, Scorecard frame | Favorites-only Library tab, stars on thumbnails, golfer rows on Home, Profile below SaS, Scorecard tab scaffold |
+| 2026-11-29 | Swing Database stage 2 + Home golfer filter | My Swings, favorites, rename on retag, rescan, grouped clip panel, golfer filter/tags |
 | 2026-11-29 | Home v3 + Profile tab + launch flow | Header + strip + collapsible panel; Profile tab; required first profile; Who's hitting |
 | 2026-11-28 | Home page redesign + SaS tab | Built the redesign, player profiles, SaS tab |
 | 2026-11-24 | Beta re-plan | Rewrote this file around a Dec 14 beta; decided D1, D2, D8, D10 |

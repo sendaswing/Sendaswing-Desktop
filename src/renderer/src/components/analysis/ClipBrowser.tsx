@@ -1,9 +1,12 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { FolderOpen, Film, Search, RefreshCw, Library, Scissors } from 'lucide-react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { FolderOpen, Film, Search, RefreshCw, Library, Scissors, ChevronDown, ChevronRight } from 'lucide-react'
 import { useClipStore } from '../../store/clipStore'
 import { useAnalysisStore } from '../../store/analysisStore'
 import { useSettingsStore } from '../../store/settingsStore'
 import { useImportQueueStore } from '../../store/importQueueStore'
+import { useSwingDbStore, useFavoritePaths } from '../../store/swingDbStore'
+import { FavoriteStar, AngleClubTags } from '../common/FavoriteStar'
+import { useUiStore } from '../../store/uiStore'
 import { cn } from '../../lib/utils/cn'
 import { makeSemaphore } from '../../lib/utils/semaphore'
 import type { Clip, CameraAngle, ClubType } from '../../types/clip'
@@ -24,6 +27,49 @@ function toLibClip(f: { name: string; filePath: string }): Clip {
     recordedAt: '', cameraLabel: 'Library',
     cameraAngle: '', club: '', tags: [], annotations: []
   }
+}
+
+/** YYYY-MM-DD of a clip: its Swing Database date folder, else when it was recorded. */
+function clipDay(c: Clip): string {
+  const m = c.filePath.match(/[\\/](\d{4}-\d{2}-\d{2})[\\/][^\\/]+$/)
+  if (m) return m[1]
+  const t = c.recordedAt ? new Date(c.recordedAt) : null
+  if (!t || isNaN(t.getTime())) return ''
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+}
+
+function clipTime(c: Clip): string {
+  const t = c.recordedAt ? new Date(c.recordedAt) : null
+  return t && !isNaN(t.getTime()) ? t.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : ''
+}
+
+function todayKey(): string {
+  const t = new Date()
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+}
+
+function dayTitle(key: string): string {
+  if (!key) return 'Other clips'
+  if (key === todayKey()) return 'Today'
+  const [y, m, d] = key.split('-').map(Number)
+  const date = new Date(y, m - 1, d)
+  const yest = new Date(); yest.setDate(yest.getDate() - 1)
+  if (date.toDateString() === yest.toDateString()) return 'Yesterday'
+  return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: y === new Date().getFullYear() ? undefined : 'numeric' })
+}
+
+/** Clips by day, newest day first and newest clip first within a day. */
+function groupClipsByDay(clips: Clip[]): Array<{ day: string; clips: Clip[] }> {
+  const map = new Map<string, Clip[]>()
+  for (const c of clips) {
+    const k = clipDay(c)
+    if (!map.has(k)) map.set(k, [])
+    map.get(k)!.push(c)
+  }
+  const time = (c: Clip) => { const t = Date.parse(c.recordedAt); return isNaN(t) ? 0 : t }
+  return [...map.entries()]
+    .sort(([a], [b]) => (a === b ? 0 : a === '' ? 1 : b === '' ? -1 : a < b ? 1 : -1))
+    .map(([day, list]) => ({ day, clips: [...list].sort((x, y) => time(y) - time(x)) }))
 }
 
 export function ClipBrowser() {
@@ -78,6 +124,19 @@ export function ClipBrowser() {
 
   const q = query.toLowerCase()
   const filteredClips = q ? clips.filter(c => c.name.toLowerCase().includes(q)) : clips
+  const dayGroups = useMemo(() => groupClipsByDay(filteredClips), [filteredClips])
+  // Today starts open, past days closed; the day of the clip on screen opens too
+  const [openDays, setOpenDays] = useState<Set<string>>(() => new Set([todayKey()]))
+  const activeDay = activeClip ? clipDay(activeClip) : null
+  useEffect(() => {
+    if (activeDay !== null) setOpenDays((prev) => (prev.has(activeDay) ? prev : new Set(prev).add(activeDay)))
+  }, [activeDay])
+  const toggleDay = (day: string) => setOpenDays((prev) => {
+    const next = new Set(prev)
+    if (next.has(day)) next.delete(day)
+    else next.add(day)
+    return next
+  })
   const filteredLib = q ? libFiles.filter(f => f.name.toLowerCase().includes(q)) : libFiles
 
   return (
@@ -161,9 +220,25 @@ export function ClipBrowser() {
               </span>
             </div>
           ) : (
-            filteredClips.map((clip) => (
-              <ClipItem key={clip.id} clip={clip} isActive={activeClip?.id === clip.id} />
-            ))
+            dayGroups.map((g) => {
+              const open = !!q || openDays.has(g.day)
+              return (
+                <div key={g.day || '_other'}>
+                  <button
+                    onClick={() => toggleDay(g.day)}
+                    aria-expanded={open}
+                    className="sticky top-0 z-10 w-full flex items-center gap-1.5 px-2 py-1.5 bg-surface-800/95 border-b border-white/5 text-left text-[11px] font-semibold text-white/55 hover:text-white/85"
+                  >
+                    {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                    <span className="flex-1 truncate">{dayTitle(g.day)}</span>
+                    <span className="font-normal text-white/30">{g.clips.length}</span>
+                  </button>
+                  {open && g.clips.map((clip) => (
+                    <ClipItem key={clip.id} clip={clip} isActive={activeClip?.id === clip.id} />
+                  ))}
+                </div>
+              )
+            })
           )
         ) : (
           <LibraryPane
@@ -243,8 +318,29 @@ function LibraryPane({
 
 function TagEditor({ clipId }: { clipId: string }) {
   const { clips, updateClipMeta } = useClipStore()
+  const retag = useSwingDbStore((s) => s.retag)
+  const [busy, setBusy] = useState(false)
   const clip = clips.find((c) => c.id === clipId)
   if (!clip) return null
+
+  // Clips saved by the app (capture.FO.01.Driver.mp4 …) are renamed so the
+  // angle/club stick; anything else only changes here, for this session.
+  const change = async (meta: { cameraAngle?: CameraAngle; club?: ClubType }) => {
+    if (busy) return
+    const named = /^(capture|import)\./i.test(clip.name) && !/[\\/]Tour Library[\\/]/i.test(clip.filePath)
+    const inDb = named && (await (window as any).electronAPI?.swings?.get?.(clip.filePath)) != null
+    if (!inDb) { updateClipMeta(clipId, meta); return }
+    setBusy(true)
+    const err = await retag(clip.filePath, {
+      ...(meta.cameraAngle !== undefined ? { angle: meta.cameraAngle } : {}),
+      ...(meta.club !== undefined ? { club: meta.club } : {})
+    })
+    setBusy(false)
+    const toast = useUiStore.getState().showToast
+    if (err) { toast(err, 'error'); return }
+    useClipStore.getState().updateClipMeta(clipId, meta)
+    if (meta.club !== undefined && /^capture\./i.test(clip.name)) toast('Club saved (both angles of this swing renamed)')
+  }
 
   return (
     <div className="border-t border-white/10 p-2 space-y-1.5 shrink-0">
@@ -253,7 +349,8 @@ function TagEditor({ clipId }: { clipId: string }) {
         {ANGLES.map((angle) => (
           <button
             key={angle}
-            onClick={() => updateClipMeta(clipId, { cameraAngle: clip.cameraAngle === angle ? '' : angle })}
+            disabled={busy}
+            onClick={() => { void change({ cameraAngle: clip.cameraAngle === angle ? '' : angle }) }}
             className={cn(
               'px-2 py-0.5 rounded text-xs font-mono transition-colors',
               clip.cameraAngle === angle
@@ -269,7 +366,8 @@ function TagEditor({ clipId }: { clipId: string }) {
         {CLUBS.map((club) => (
           <button
             key={club}
-            onClick={() => updateClipMeta(clipId, { club: clip.club === club ? '' : club })}
+            disabled={busy}
+            onClick={() => { void change({ club: clip.club === club ? '' : club }) }}
             className={cn(
               'px-2 py-0.5 rounded text-xs transition-colors',
               clip.club === club
@@ -286,6 +384,7 @@ function TagEditor({ clipId }: { clipId: string }) {
 }
 
 function ClipItem({ clip, isActive, onClick }: { clip: Clip; isActive: boolean; onClick?: () => void }) {
+  const favs = useFavoritePaths()
   const containerRef = useRef<HTMLDivElement>(null)
   const [thumbSrc, setThumbSrc] = useState<string | null>(null)
 
@@ -367,24 +466,14 @@ function ClipItem({ clip, isActive, onClick }: { clip: Clip; isActive: boolean; 
               <Film size={18} className="text-white/20" />
             </div>
         }
-        {(clip.cameraAngle || clip.club) && (
-          <div className="absolute bottom-1 right-1 flex gap-1">
-            {clip.cameraAngle && (
-              <span className="bg-accent-500/80 text-black text-xs font-bold font-mono px-1 py-0.5 rounded leading-none">
-                {clip.cameraAngle}
-              </span>
-            )}
-            {clip.club && (
-              <span className="bg-black/60 text-white/70 text-xs px-1 py-0.5 rounded leading-none">
-                {clip.club}
-              </span>
-            )}
-          </div>
-        )}
+        <FavoriteStar filePath={clip.filePath} favorite={favs.has(clip.filePath.toLowerCase())} size="xs" />
       </div>
       <div className="px-2 py-1.5">
         <p className="text-xs text-white/80 truncate font-medium">{clip.name}</p>
-        <p className="text-xs text-white/30">{clip.cameraLabel}</p>
+        <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+          <AngleClubTags angles={[clip.cameraAngle]} club={clip.club} />
+          <span className="text-xs text-white/30 truncate">{clipTime(clip)}{clipTime(clip) && clip.cameraLabel ? ' · ' : ''}{clip.cameraLabel}</span>
+        </div>
       </div>
     </div>
   )

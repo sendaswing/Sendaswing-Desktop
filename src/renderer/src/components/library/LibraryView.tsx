@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
-import { BookOpen, Search, Settings, Cloud, HardDrive, RefreshCw, CheckCircle2, X, WifiOff, Folder } from 'lucide-react'
+import { BookOpen, Search, Settings, Cloud, HardDrive, RefreshCw, CheckCircle2, X, WifiOff, Folder, Star } from 'lucide-react'
+import { FavoritesPane } from './FavoritesPane'
+import { FavoriteStar, AngleClubTags } from '../common/FavoriteStar'
+import { useFavoritePaths } from '../../store/swingDbStore'
 import { useSettingsStore, type LibrarySource } from '../../store/settingsStore'
 import { useAnalysisStore } from '../../store/analysisStore'
 import { useClipStore } from '../../store/clipStore'
@@ -294,16 +297,19 @@ function ProCard({
   item,
   progress,
   error,
+  favorite,
   onClick,
   onCancel
 }: {
   item: ProItem
   progress: ProProgress | undefined
   error: string | undefined
+  favorite: boolean
   onClick: () => void
   onCancel: () => void
 }) {
-  const { player, angle, detail } = parseSwingName(item.name)
+  const { player, angle, club } = parseSwingName(item.name)
+  const extra = parseSwingName(item.name).detail.split(' · ').filter((x) => x && x !== club).join(' · ')
   const { ref, url } = useLazyThumbnail(item.cachedPath)
   const pct = progress ? Math.min(100, Math.round(progress.pct * 100)) : 0
 
@@ -324,9 +330,6 @@ function ProCard({
                 {!item.cachedPath && <Cloud size={14} className="text-white/15" />}
               </div>
             )}
-          {angle && url && (
-            <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[10px] font-semibold text-white/80">{angle}</span>
-          )}
           {item.cachedPath && (
             <span className="absolute top-1.5 right-1.5 flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/70 text-[10px] text-emerald-300/90">
               <CheckCircle2 size={10} /> Saved
@@ -345,12 +348,15 @@ function ProCard({
         </div>
         <div className="px-2 py-1.5">
           <p className="text-xs text-white/70 group-hover:text-white/95 truncate transition-colors">{player}</p>
-          <p className="text-[11px] text-white/30 truncate">
-            {[detail, formatSize(item.sizeBytes)].filter(Boolean).join(' · ')}
-          </p>
+          <div className="flex items-center gap-1.5 mt-0.5">
+            <AngleClubTags angles={[angle]} club={club} />
+            <span className="text-[11px] text-white/30 truncate">{[extra, formatSize(item.sizeBytes)].filter(Boolean).join(' · ')}</span>
+          </div>
           {error && <p className="text-[11px] text-red-400/90 truncate" title={error}>{error}</p>}
         </div>
       </button>
+      {/* Favorites work once the swing is saved in the Tour Library */}
+      {item.cachedPath && !progress && <FavoriteStar filePath={item.cachedPath} favorite={favorite} />}
       {progress && (
         <button
           onClick={onCancel}
@@ -457,6 +463,7 @@ function ProPane({ onOpen }: { onOpen: (clip: Clip) => void }) {
     refreshCache()
   }
 
+  const favs = useFavoritePaths()
   const items = result && result.ok ? result.items : []
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -564,6 +571,7 @@ function ProPane({ onOpen }: { onOpen: (clip: Clip) => void }) {
                   item={it}
                   progress={progress[it.id]}
                   error={errors[it.id]}
+                  favorite={!!it.cachedPath && favs.has(it.cachedPath.toLowerCase())}
                   onClick={() => { void open(it) }}
                   onCancel={() => cancel(it.id)}
                 />
@@ -607,6 +615,7 @@ export function LibraryView({ onNavigate }: LibraryViewProps) {
   }, [setActiveClip, addClip, onNavigate])
 
   const tabs: Array<{ id: LibrarySource; label: string; icon: React.ReactNode }> = [
+    { id: 'mine', label: 'Favorites', icon: <Star size={13} /> },
     { id: 'pro', label: 'Pro Library', icon: <Cloud size={13} /> },
     { id: 'folder', label: 'My Folder', icon: <HardDrive size={13} /> }
   ]
@@ -628,7 +637,9 @@ export function LibraryView({ onNavigate }: LibraryViewProps) {
       </div>
       {librarySource === 'folder'
         ? <FolderPane onOpen={openClip} onNavigate={onNavigate} />
-        : <ProPane onOpen={openClip} />}
+        : librarySource === 'pro'
+          ? <ProPane onOpen={openClip} />
+          : <FavoritesPane />}
     </div>
   )
 }

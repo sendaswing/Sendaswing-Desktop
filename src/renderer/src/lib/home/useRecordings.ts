@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { groupDays, type Day, type RecordingFile } from './swings'
+import { useSwingDbStore } from '../../store/swingDbStore'
 
 const api = (): any => (window as any).electronAPI
 
@@ -23,6 +24,10 @@ export function useRecordings(): { files: RecordingFile[] | null; days: Day[]; l
   }, [])
 
   useEffect(() => { void reload() }, [reload])
+  // A swing was renamed/moved in My Swings or Analyze: read the folders again
+  const dbVersion = useSwingDbStore((s) => s.renameVersion)
+  const firstVersion = useRef(dbVersion)
+  useEffect(() => { if (dbVersion !== firstVersion.current) void reload() }, [dbVersion, reload])
   useEffect(() => {
     const onFocus = (): void => { void reload() }
     window.addEventListener('focus', onFocus)

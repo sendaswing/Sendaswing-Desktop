@@ -10,7 +10,7 @@
  * from a two-camera capture). Anything we can't parse becomes a swing of its own,
  * dated by the file's modified time.
  */
-import type { CameraAngle, Clip } from '../../types/clip'
+import type { CameraAngle, Clip, ClubType } from '../../types/clip'
 
 export interface RecordingFile {
   name: string
@@ -126,6 +126,14 @@ export function parseRecording(f: RecordingFile): Parsed {
   }
 }
 
+const CLUB_IN_NAME = /\.(Driver|FW|Hybrid|Iron|Wedge|Putt)\.[A-Za-z0-9]+$/i
+const CLUB_TYPES: ClubType[] = ['Driver', 'FW', 'Hybrid', 'Iron', 'Wedge', 'Putt']
+
+function clubOf(name: string): ClubType {
+  const m = name.match(CLUB_IN_NAME)
+  return m ? CLUB_TYPES.find((c) => c.toLowerCase() === m[1].toLowerCase()) ?? '' : ''
+}
+
 export function toClip(f: RecordingFile, angle: CameraAngle, player: string | null): Clip {
   return {
     id: `rec-${f.filePath}`,
@@ -138,7 +146,7 @@ export function toClip(f: RecordingFile, angle: CameraAngle, player: string | nu
     recordedAt: new Date(f.mtimeMs).toISOString(),
     cameraLabel: player ?? 'Recordings',
     cameraAngle: angle,
-    club: '',
+    club: clubOf(f.name),
     tags: [],
     annotations: []
   }

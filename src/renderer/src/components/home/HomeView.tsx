@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Video, Download, Folder, FolderOpen, ChevronRight, ChevronDown, RefreshCw, Film, Scissors, Smartphone,
-  User, UserPlus, Crosshair, ArrowLeftRight, CheckCircle2, Activity, PanelRightClose, PanelRightOpen, Check, X
+  Video, Download, FolderOpen, ChevronRight, ChevronDown, RefreshCw, Film, Scissors, Smartphone,
+  User, UserPlus, Crosshair, ArrowLeftRight, CheckCircle2, Activity, PanelRightClose, PanelRightOpen, Check, X, Star
 } from 'lucide-react'
+import { create } from 'zustand'
+import { useFavoritePaths } from '../../store/swingDbStore'
+import { FavoriteStar, AngleClubTags } from '../common/FavoriteStar'
 import { useUiStore } from '../../store/uiStore'
 import { useAnalysisStore } from '../../store/analysisStore'
 import { useImportQueueStore } from '../../store/importQueueStore'
@@ -25,7 +28,6 @@ const api = () => (window as any).electronAPI
 const VIDEO_EXTS = /\.(mp4|mov|webm|m4v|avi|mkv)$/i
 /** Days listed under "Earlier"; anything older is still in Library / the recordings folder. */
 const MAX_EARLIER_DAYS = 30
-const ALL = '__all'
 const NO_PLAYER = '__none'
 
 const thumbSemaphore = makeSemaphore(3)
@@ -51,7 +53,7 @@ function plural(n: number, word: string): string {
 // Thumbnail: OS thumbnail cache first, then a decoded frame (same approach as
 // Library / ClipBrowser). Only loads once the card scrolls into view.
 // ---------------------------------------------------------------------------
-function Thumb({ filePath, angle }: { filePath: string; angle: string }) {
+function Thumb({ filePath, favorite }: { filePath: string; favorite: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const [src, setSrc] = useState<string | null>(null)
 
@@ -113,57 +115,98 @@ function Thumb({ filePath, angle }: { filePath: string; angle: string }) {
       {src
         ? <img src={src} className="w-full h-full object-cover" alt="" />
         : <div className="absolute inset-0 flex items-center justify-center"><Film size={20} className="text-white/15" /></div>}
-      {angle && (
-        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[11px] font-semibold font-mono text-white/90 leading-none">
-          {angle}
-        </span>
-      )}
+      <FavoriteStar filePath={filePath} favorite={favorite} />
     </div>
   )
 }
 
-function SwingCard({ swing, onOpen }: { swing: Swing; onOpen: (s: Swing) => void }) {
+function SwingCard({ swing, onOpen, favs, className }: { swing: Swing; onOpen: (s: Swing) => void; favs: Set<string>; className?: string }) {
   const shown = swing.clips.slice(0, 2)
   const extra = swing.clips.length - shown.length
   const title = swing.clips.map((c) => c.name).join(' + ')
+  const angles = [...new Set(swing.clips.map((c) => c.cameraAngle).filter(Boolean))]
+  const club = swing.clips.find((c) => c.club)?.club ?? ''
   return (
-    <button
+    <div
+      role="button"
+      tabIndex={0}
       onClick={() => onOpen(swing)}
+      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(swing) }}
       title={`Open in Analyze: ${title}`}
-      className="group flex flex-col gap-2 p-2 rounded-xl bg-surface-800 border border-white/5 hover:border-accent-500/50 transition-colors text-left"
+      className={cn('group flex flex-col gap-2 p-2 rounded-xl bg-surface-800 border border-white/5 hover:border-accent-500/50 transition-colors text-left cursor-pointer', className)}
     >
       <div className={cn('grid gap-1.5', shown.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
-        {shown.map((c) => <Thumb key={c.filePath} filePath={c.filePath} angle={c.cameraAngle} />)}
+        {shown.map((c) => <Thumb key={c.filePath} filePath={c.filePath} favorite={favs.has(c.filePath.toLowerCase())} />)}
       </div>
-      <div className="flex items-baseline justify-between gap-2 px-0.5">
+      <div className="flex items-center gap-2 px-0.5 min-w-0">
         <span className="text-sm font-semibold text-white/85 group-hover:text-white truncate">
           {swing.label}{extra > 0 && <span className="ml-1.5 text-xs font-normal text-white/40">+{extra} more</span>}
         </span>
+        <AngleClubTags angles={angles} club={club} />
+        <span className="flex-1" />
         <span className="text-xs text-white/40 shrink-0">{timeLabel(swing.time)}</span>
       </div>
-    </button>
+    </div>
   )
 }
 
-function PlayerGroups({ swings, onOpen }: { swings: Swing[]; onOpen: (s: Swing) => void }) {
+/**
+ * Which golfer rows are open. Kept for this app run only (not saved), so Home
+ * starts with every row closed but remembers what you opened while you jump
+ * to Analyze and back.
+ */
+const useOpenRows = create<{ open: Record<string, boolean>; toggle: (k: string) => void }>()((set: any) => ({
+  open: {},
+  toggle: (k: string) => set((s: { open: Record<string, boolean> }) => ({ open: { ...s.open, [k]: !s.open[k] } }))
+}))
+
+/**
+ * One collapsible row per golfer; open a row to scroll sideways through that
+ * golfer's swings for the day (newest first).
+ */
+function GolferRows({ dayKey, swings, onOpen, forceOpen = false }: {
+  dayKey: string
+  swings: Swing[]
+  onOpen: (s: Swing) => void
+  forceOpen?: boolean
+}) {
+  const favs = useFavoritePaths()
+  const open = useOpenRows((s: any) => s.open as Record<string, boolean>)
+  const toggle = useOpenRows((s: any) => s.toggle as (k: string) => void)
   const groups = groupByPlayer(swings)
-  const showHeaders = groups.some((g) => g.player !== null)
   return (
-    <div className="flex flex-col gap-5">
-      {groups.map((g) => (
-        <section key={g.player ?? NO_PLAYER} className="flex flex-col gap-2.5">
-          {showHeaders && (
-            <div className="flex items-center gap-2">
-              <Folder size={15} className="text-white/35" />
-              <h3 className="text-sm font-semibold text-white/80">{g.player ?? 'No player'}</h3>
-              <span className="text-xs text-white/35">{plural(g.swings.length, 'swing')}</span>
-            </div>
-          )}
-          <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(250px,1fr))]">
-            {g.swings.map((s) => <SwingCard key={s.key} swing={s} onOpen={onOpen} />)}
-          </div>
-        </section>
-      ))}
+    <div className="flex flex-col gap-2">
+      {groups.map((g) => {
+        const key = `${dayKey}|${g.player ?? NO_PLAYER}`
+        const isOpen = forceOpen || !!open[key]
+        const clipCount = g.swings.reduce((n, s) => n + s.clips.length, 0)
+        const favCount = g.swings.reduce((n, s) => n + s.clips.filter((c) => favs.has(c.filePath.toLowerCase())).length, 0)
+        return (
+          <section key={key} className="flex flex-col rounded-xl bg-surface-800/60 border border-white/5">
+            <button
+              onClick={() => toggle(key)}
+              aria-expanded={isOpen}
+              disabled={forceOpen}
+              className="flex items-center gap-3 min-h-[52px] px-3 rounded-xl text-left hover:bg-white/[0.03] transition-colors disabled:cursor-default"
+            >
+              {isOpen ? <ChevronDown size={15} className="text-white/45" /> : <ChevronRight size={15} className="text-white/45" />}
+              {g.player ? <Avatar name={g.player} size={30} /> : <span className="w-[30px] h-[30px] rounded-full bg-white/10 flex items-center justify-center"><User size={15} className="text-white/50" /></span>}
+              <span className="text-sm font-semibold text-white/85 truncate">{g.player ?? 'Guest'}</span>
+              <span className="text-xs text-white/40 shrink-0">{plural(g.swings.length, 'swing')} · {plural(clipCount, 'clip')}</span>
+              {favCount > 0 && <span className="flex items-center gap-1 text-xs text-amber-300/80 shrink-0"><Star size={11} fill="currentColor" /> {favCount}</span>}
+              <span className="flex-1" />
+              <span className="text-xs text-white/35 shrink-0">last {timeLabel(g.swings[0].time)}</span>
+            </button>
+            {isOpen && (
+              <div className="flex gap-3 overflow-x-auto px-3 pb-3 pt-1 snap-x scroll-px-3 [scrollbar-width:thin]">
+                {g.swings.map((s) => (
+                  <SwingCard key={s.key} swing={s} onOpen={onOpen} favs={favs} className="w-[280px] shrink-0 snap-start" />
+                ))}
+              </div>
+            )}
+          </section>
+        )
+      })}
     </div>
   )
 }
@@ -303,6 +346,87 @@ function HomeHeader({ days, options }: { days: Day[]; options: string[] }) {
  * The three ways a session starts, always side by side across the full width:
  * Capture · Import from this PC (the whole page is also a drop zone) · From phone (QR).
  */
+/** Golfers in a day (Guest included when mixed with named players). */
+function dayGolfers(swings: Swing[]): string[] {
+  const names: string[] = []
+  let guest = false
+  for (const s of swings) {
+    if (!s.player) { guest = true; continue }
+    if (!names.some((n) => sameName(n, s.player))) names.push(s.player)
+  }
+  if (guest && names.length) names.push('Guest')
+  return names
+}
+
+function swingMatches(s: Swing, filter: string | null): boolean {
+  if (filter === null) return true
+  if (filter === NO_PLAYER) return s.player === null
+  return sameName(s.player, filter)
+}
+
+/** Session history filter: "All golfers" or one golfer picked from a dropdown. */
+function GolferFilter({ options, value, last, onChange }: {
+  options: Array<{ key: string; label: string }>
+  value: string | null
+  last: string | null
+  onChange: (v: string | null) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => { window.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey) }
+  }, [open])
+
+  const shownKey = value ?? last
+  const shown = options.find((o) => o.key === shownKey)
+  const label = shown?.label ?? 'Select golfer'
+  return (
+    <div ref={ref} role="group" aria-label="Show swings for" className="relative flex items-center h-9 rounded-full border border-white/10 bg-surface-800 p-0.5 text-sm">
+      <button
+        aria-pressed={value === null}
+        onClick={() => { onChange(null); setOpen(false) }}
+        className={cn('h-full px-3.5 rounded-full transition-colors', value === null ? 'bg-accent-500/15 text-white font-semibold' : 'text-white/55 hover:text-white/90')}
+      >
+        All golfers
+      </button>
+      <button
+        aria-pressed={value !== null}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className={cn('h-full flex items-center gap-1.5 pl-2 pr-2.5 rounded-full transition-colors', value !== null ? 'bg-accent-500/15 text-white font-semibold' : 'text-white/55 hover:text-white/90')}
+      >
+        {shown && shown.key !== NO_PLAYER ? <Avatar name={shown.label} size={20} /> : <User size={14} className="ml-1" />}
+        <span className="max-w-[140px] truncate">{label}</span>
+        <ChevronDown size={13} className="text-white/45" />
+      </button>
+      {open && (
+        <div role="listbox" className="absolute right-0 top-full mt-1.5 z-30 min-w-[200px] max-h-80 overflow-y-auto py-1 rounded-lg bg-surface-700 border border-white/10 shadow-xl">
+          {options.length === 0 && <p className="px-3 py-2 text-xs text-white/40">No golfers in your swings yet</p>}
+          {options.map((o) => (
+            <button
+              key={o.key}
+              role="option"
+              aria-selected={value === o.key}
+              onClick={() => { onChange(o.key); setOpen(false) }}
+              className={cn('w-full flex items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-white/10', value === o.key ? 'text-white' : 'text-white/75')}
+            >
+              {o.key === NO_PLAYER ? <span className="w-[22px] h-[22px] rounded-full bg-white/10 flex items-center justify-center"><User size={12} className="text-white/50" /></span> : <Avatar name={o.label} size={22} />}
+              <span className="flex-1 truncate">{o.label}</span>
+              {value === o.key && <Check size={13} className="text-accent-400" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function StartStrip({ dragOver, onImport, onTrimImport }: { dragOver: boolean; onImport: () => void; onTrimImport: () => void }) {
   const setRoute = useUiStore((s) => s.setRoute)
   const [phoneOpen, setPhoneOpen] = useState(false)
@@ -391,7 +515,9 @@ export function HomeView() {
   const reveal = useHomeLayoutStore((s) => s.reveal)
   const { files, days, loading, reload } = useRecordings()
   const [refreshKey, setRefreshKey] = useState(0)
-  const [playerFilter, setPlayerFilter] = useState<string>(ALL)
+  const storedFilter = useHomeLayoutStore((s) => s.golferFilter)
+  const lastGolfer = useHomeLayoutStore((s) => s.lastGolfer)
+  const setGolferFilter = useHomeLayoutStore((s) => s.setGolferFilter)
   const [openDays, setOpenDays] = useState<Set<string>>(new Set())
   const [dragOver, setDragOver] = useState(false)
   const dragDepth = useRef(0)
@@ -409,19 +535,29 @@ export function HomeView() {
   const stats = useMemo(() => computeStats(days), [days])
   const playerStats = useMemo(() => computeStats(days, activePlayer), [days, activePlayer])
 
-  // Player filter chips for today (only worth showing once players are in use)
-  const todayPlayers = useMemo(() => {
-    if (!today) return []
-    const counts = new Map<string, number>()
-    for (const s of today.swings) {
-      const k = s.player ?? NO_PLAYER
-      counts.set(k, (counts.get(k) ?? 0) + s.clips.length)
-    }
-    return [...counts.entries()]
-  }, [today])
-  const showChips = todayPlayers.some(([k]) => k !== NO_PLAYER)
-  const todaySwings = (today?.swings ?? []).filter((s) =>
-    playerFilter === ALL || (s.player ?? NO_PLAYER) === playerFilter
+  // Session history filter: all golfers, or one picked from the dropdown
+  const golferOptions = useMemo(() => {
+    const opts = playersInRecordings(days).map((n) => ({ key: n, label: n }))
+      .sort((a, b) => a.label.localeCompare(b.label))
+    if (days.some((d) => d.swings.some((s) => s.player === null))) opts.push({ key: NO_PLAYER, label: 'Guest' })
+    return opts
+  }, [days])
+  // A filter for a golfer who no longer has swings falls back to everyone
+  const golferFilter = storedFilter !== null && files !== null && !golferOptions.some((o) => o.key === NO_PLAYER ? storedFilter === NO_PLAYER : sameName(o.key, storedFilter))
+    ? null
+    : storedFilter
+  const filterLabel = golferFilter === NO_PLAYER ? 'Guest' : golferFilter
+  const filterDay = (d: Day): Day => {
+    if (golferFilter === null) return d
+    const swings = d.swings.filter((s) => swingMatches(s, golferFilter))
+    return { ...d, swings, clipCount: swings.reduce((n, s) => n + s.clips.length, 0) }
+  }
+  const todayShown = today ? filterDay(today) : undefined
+  const todaySwings = todayShown?.swings ?? []
+  const earlierShown = useMemo(
+    () => earlier.map(filterDay).filter((d) => d.swings.length > 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [earlier, golferFilter]
   )
 
   // Quick Import: every dropped/picked video is converted in a row; the first opens in Analyze
@@ -483,7 +619,12 @@ export function HomeView() {
       topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       return
     }
-    const idx = earlier.findIndex((d) => d.dayKey === key)
+    let idx = earlierShown.findIndex((d) => d.dayKey === key)
+    if (idx < 0 && golferFilter !== null) {
+      // That day has no swings for the golfer being shown: show everyone
+      idx = earlier.findIndex((d) => d.dayKey === key)
+      if (idx >= 0) setGolferFilter(null)
+    }
     if (idx < 0) return
     if (idx >= MAX_EARLIER_DAYS) {
       showToast('That day is older than the list here. Opening the recordings folder.')
@@ -519,9 +660,12 @@ export function HomeView() {
             <div ref={topRef} className="flex items-baseline gap-3 flex-wrap scroll-mt-6">
               <h2 className="text-2xl font-semibold text-white/90">Today</h2>
               <span className="text-sm text-white/45">
-                {todayDate}{today ? ` · ${plural(today.swings.length, 'swing')} · ${plural(today.clipCount, 'clip')}` : ''}
+                {todayDate}{todayShown && todayShown.swings.length ? ` · ${plural(todayShown.swings.length, 'swing')} · ${plural(todayShown.clipCount, 'clip')}` : ''}
               </span>
               <div className="flex-1" />
+              {golferOptions.length > 0 && (
+                <GolferFilter options={golferOptions} value={golferFilter} last={lastGolfer} onChange={setGolferFilter} />
+              )}
               <button
                 onClick={refresh}
                 disabled={loading}
@@ -538,35 +682,23 @@ export function HomeView() {
               <p className="px-4 py-6 rounded-xl border border-dashed border-white/10 text-sm text-white/40 text-center">
                 No swings yet today. Capture, import or send from a phone to get started.
               </p>
+            ) : todaySwings.length === 0 ? (
+              <p className="px-4 py-6 rounded-xl border border-dashed border-white/10 text-sm text-white/40 text-center">
+                No swings for {filterLabel} today.{' '}
+                <button onClick={() => setGolferFilter(null)} className="text-accent-400 hover:underline">Show all golfers</button>
+              </p>
             ) : null}
 
-            {showChips && (
-              <div role="group" aria-label="Filter by player" className="flex flex-wrap gap-2">
-                {[[ALL, today?.clipCount ?? 0] as [string, number], ...todayPlayers].map(([k, n]) => (
-                  <button
-                    key={k}
-                    aria-pressed={playerFilter === k}
-                    onClick={() => setPlayerFilter(k)}
-                    className={cn(
-                      'h-9 px-4 rounded-full border text-sm transition-colors',
-                      playerFilter === k
-                        ? 'border-accent-500 bg-accent-500/15 text-white font-semibold'
-                        : 'border-white/10 bg-surface-800 text-white/60 hover:text-white/90'
-                    )}
-                  >
-                    {k === ALL ? 'All' : k === NO_PLAYER ? 'Guest' : k} · {n}
-                  </button>
-                ))}
-              </div>
-            )}
+            {todaySwings.length > 0 && <GolferRows dayKey={todayKey} swings={todaySwings} onOpen={openSwing} forceOpen={golferFilter !== null} />}
 
-            {todaySwings.length > 0 && <PlayerGroups swings={todaySwings} onOpen={openSwing} />}
-
-            {earlier.length > 0 && (
+            {earlierShown.length > 0 && (
               <section className="flex flex-col gap-2 mt-2">
-                <h2 className="text-base font-semibold text-white/80 mb-1">Earlier</h2>
-                {earlier.slice(0, MAX_EARLIER_DAYS).map((d) => {
+                <h2 className="text-base font-semibold text-white/80 mb-1">
+                  Earlier{filterLabel && <span className="ml-2 text-sm font-normal text-white/40">· {filterLabel}</span>}
+                </h2>
+                {earlierShown.slice(0, MAX_EARLIER_DAYS).map((d) => {
                   const open = openDays.has(d.dayKey)
+                  const golfers = golferFilter === null ? dayGolfers(d.swings) : []
                   return (
                     <div key={d.dayKey} id={`home-day-${d.dayKey}`} className="flex flex-col gap-3 scroll-mt-6">
                       <button
@@ -575,14 +707,21 @@ export function HomeView() {
                         className="flex items-center gap-3 min-h-[48px] px-4 rounded-lg bg-surface-800/60 border border-white/5 hover:border-white/15 text-left transition-colors"
                       >
                         {open ? <ChevronDown size={15} className="text-white/45" /> : <ChevronRight size={15} className="text-white/45" />}
-                        <span className="flex-1 text-sm font-medium text-white/80">{dayLabel(d.date)}</span>
-                        <span className="text-xs text-white/40">{plural(d.swings.length, 'swing')} · {plural(d.clipCount, 'clip')}</span>
+                        <span className="text-sm font-medium text-white/80 shrink-0">{dayLabel(d.date)}</span>
+                        <span className="flex-1 min-w-0 flex items-center gap-1.5 overflow-hidden">
+                          {golfers.length >= 4 ? (
+                            <span className="px-2 py-0.5 rounded-full bg-white/[0.07] text-[11px] text-white/60 shrink-0" title={golfers.join(', ')}>4+ users</span>
+                          ) : golfers.map((g) => (
+                            <span key={g} className="px-2 py-0.5 rounded-full bg-white/[0.07] text-[11px] text-white/60 truncate max-w-[140px]">{g}</span>
+                          ))}
+                        </span>
+                        <span className="text-xs text-white/40 shrink-0">{plural(d.swings.length, 'swing')} · {plural(d.clipCount, 'clip')}</span>
                       </button>
-                      {open && <div className="pl-2 pb-2"><PlayerGroups swings={d.swings} onOpen={openSwing} /></div>}
+                      {open && <div className="pl-4 pb-2"><GolferRows dayKey={d.dayKey} swings={d.swings} onOpen={openSwing} forceOpen={golferFilter !== null} /></div>}
                     </div>
                   )
                 })}
-                {earlier.length > MAX_EARLIER_DAYS && (
+                {earlierShown.length > MAX_EARLIER_DAYS && (
                   <button
                     onClick={() => api()?.settings.openRecordingsDir()}
                     className="self-start flex items-center gap-1.5 mt-1 px-2 py-1.5 rounded text-xs text-white/45 hover:text-white/85 hover:bg-white/5 transition-colors"

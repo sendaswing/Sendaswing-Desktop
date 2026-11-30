@@ -102,7 +102,19 @@ const electronAPI = {
     chooseRoot: (): Promise<string | null> => ipcRenderer.invoke('swings:choose-root'),
     openRoot: (): Promise<void> => ipcRenderer.invoke('swings:open-root'),
     /** Everything in swing-index.json, keyed by path relative to the root. */
-    index: (): Promise<{ root: string; swings: Record<string, unknown> }> => ipcRenderer.invoke('swings:index')
+    index: (): Promise<{ root: string; swings: Record<string, unknown> }> => ipcRenderer.invoke('swings:index'),
+    /** Every clip in the Swing Database (Tour Library left out), names + index merged, newest first. */
+    list: (): Promise<unknown[]> => ipcRenderer.invoke('swings:list'),
+    /** Favorite/tags/notes for one file, or null if it isn't in the Swing Database. */
+    get: (path: string): Promise<{ favorite: boolean; tags: string[]; notes: string } | null> => ipcRenderer.invoke('swings:get', path),
+    /** Save favorite / tags / notes (index only; the file isn't touched). */
+    update: (path: string, patch: { favorite?: boolean; tags?: string[]; notes?: string }): Promise<unknown> =>
+      ipcRenderer.invoke('swings:update', path, patch),
+    /** Change angle / club / player: renames or moves the file (both angles for club/player). */
+    retag: (path: string, changes: { angle?: string; club?: string; player?: string | null }): Promise<unknown> =>
+      ipcRenderer.invoke('swings:retag', path, changes),
+    /** Rebuild/repair swing-index.json from the folders. */
+    rescan: (): Promise<{ total: number; added: number; removed: number }> => ipcRenderer.invoke('swings:rescan')
   },
   phone: {
     /** Open (or reuse) a phone upload code on the relay (any network). Closes itself after 15 quiet minutes. */

@@ -18,9 +18,17 @@ Core workflows the app supports:
   Settings → Start Screen can make Capture the start screen instead). Today's
   swings as cards from the recordings folder, FO + DL of the same swing number
   paired into one card; clicking a card opens it in Analyze (two angles side by
-  side via `pairedStart`, like a fresh buffered capture). Grouped by player
-  folder with filter chips once player folders exist; earlier days are listed
-  collapsed (last 30). Layout top to bottom: **player header** (who this
+  side via `pairedStart`, like a fresh buffered capture). Each day is a list of
+  collapsible **golfer rows** (`GolferRows` in HomeView: avatar, swings, ★
+  count, last time); opening a row shows that golfer's swings as a sideways-
+  scrolling strip. Rows start closed each app run (open state lives in a
+  non-saved store, so it survives a trip to Analyze). Today's rows show
+  straight away; earlier days are listed collapsed (last 30), each row tagged
+  with the golfers who hit that day ("4+ users" when 4 or more). Cards have a
+  favorite star top-left on each thumbnail and the angle/club tags under it,
+  next to the time. The **golfer filter**
+  (All golfers | one golfer from a dropdown, `GolferFilter` in HomeView,
+  remembered in `homeLayoutStore.golferFilter`) applies to Today and Earlier. Layout top to bottom: **player header** (who this
   session is for: avatar, name, HCP, working on, Switch menu with Guest and
   New player, today / this week / last seen for that player; amber when it's a
   Guest session), the **start strip** (Capture · Import · From phone, always
@@ -96,6 +104,16 @@ Core workflows the app supports:
   `usePlayerStore.activePlayer` (picker: `layout/ActivePlayerPicker.tsx`), sent
   to main with each capture/import. File names alone must stay enough to rebuild
   the index (a rescan).
+  **Editing (Nov 29 2026, stage 2):** `swings:list` (names + index merged),
+  `swings:update` (favorite/tags/notes, index only), `swings:retag`
+  (angle/club/player = rename/move: club and player move every angle of the
+  capture together, a player change takes the next free number in
+  `<Player>/<same date>/`, two-step rename via temp names, undone on failure,
+  index entries move with the file), `swings:rescan` (rebuild/repair the index
+  from the folders). Renderer side: `store/swingDbStore.ts` (bumps `version`
+  after every change; `useRecordings` and Analyze's star re-read on it;
+  `applyRenames` re-points open clips in clipStore / Analyze / the right
+  panel). Tags live only in `swing-index.json`, never in file names.
 - **Send from phone** (Nov 2026, `ipc/phoneUpload.ts` IPC + `ipc/phoneRelay.ts`
   client + `home/PhoneUploadCard.tsx`) — **Cloudflare relay only** (Brendan's
   call: no same-Wi-Fi server; if the relay is down the feature is simply off).
@@ -122,7 +140,29 @@ Core workflows the app supports:
   play/pause/speed, horizontal flip, and drawing tools (lines, etc.) over the
   video on a canvas overlay.
 - **Compare** — two clips side by side with sync controls.
-- **Library** — browse a chosen folder of existing swing videos with thumbnails.
+- **Library** — three tabs: **Favorites** (`library/FavoritesPane.tsx`: only
+  starred swings, incl. Tour Library ones; filters golfer / angle / club /
+  kind / tag / date range, search incl. notes, newest/oldest, tick two →
+  Compare, pencil → editor drawer for player/angle/club/tags/notes, Rescan),
+  **Pro Library**, and **My Folder** (any folder of videos). The settings key
+  is still `librarySource: 'mine'` for the Favorites tab. `MySwingsPane.tsx`
+  is an unused leftover (delete).
+- **Favorites** — a swing must be starred to appear in Library → Favorites.
+  Every swing thumbnail has the star top-left (`common/FavoriteStar.tsx`,
+  with `AngleClubTags` for the tags under a thumbnail): Home cards, Favorites
+  cards, Pro Library cards once saved, Analyze's clip panel; plus Analyze's
+  toolbar star and the **F** key (`useActiveFavorite` in AnalysisView). Star
+  state comes from `useFavoritePaths()` (swingDbStore). Only for files inside
+  the Swing Database (My Folder thumbnails have no star). Analyze's clip panel groups clips by day (today open,
+  past days collapsed, newest first); its angle/club buttons rename saved
+  swings through `swings:retag`.
+- **Scorecard** (beta frame, Nov 29 2026, `components/scorecard/ScorecardView.tsx`)
+  — shot list / full data set tiles / score panel. The scoring algorithm is
+  NOT installed: it plugs in as a `ScoringEngine` (`lib/scorecard/types.ts`)
+  registered in `lib/scorecard/engine.ts` (put the engine in
+  `lib/scorecard/engines/<name>.ts`). Shots can be entered by hand for now
+  (kept for the app run only); screen-scan capture of sim/launch-monitor
+  data tiles comes later.
 - **Settings** — recordings folder and library folder, stored in
   `settings.json` under Electron's userData path. Capture/replay preferences
   and hotkeys live in the renderer's persisted `settingsStore` (localStorage).
@@ -282,8 +322,8 @@ electron.vite.config.ts  Path aliases: @renderer @lib @store @hooks @components
   frame 0 until both are loaded, then play together at the replay speed.
   `recordingStore.lastSwingClips` holds every angle of the latest swing.
 - **Navigation** goes through `useUiStore().setRoute` (not local state) so
-  capture and hotkeys can switch screens. Routes: home, profile, capture,
-  analyze, library, sas, settings. The first route comes from `settingsStore.startScreen`
+  capture and hotkeys can switch screens. Routes (sidebar order): home,
+  capture, analyze, library, scorecard, sas, profile, settings. The first route comes from `settingsStore.startScreen`
   (persisted). Tab from Home goes to Capture. Forms where Tab should move
   between fields (e.g. the profile form, the launch screens) put `data-no-global-hotkeys` on a
   wrapper so `useGlobalHotkeys` leaves keys alone inside it.

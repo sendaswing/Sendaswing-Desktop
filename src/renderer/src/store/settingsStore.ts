@@ -9,7 +9,7 @@ export type CaptureMode = 'standard' | 'buffered'
 export type StartScreen = 'home' | 'capture'
 
 /** Where the Library tab shows swings from: the online Pro Library or a folder on this PC. */
-export type LibrarySource = 'pro' | 'folder'
+export type LibrarySource = 'mine' | 'pro' | 'folder'
 
 interface SettingsStore {
   recordingsDir: string
@@ -66,7 +66,7 @@ export const useSettingsStore = create<SettingsStore>()(
     immer((set) => ({
       recordingsDir: '',
       libraryDir: '',
-      librarySource: 'pro',
+      librarySource: 'mine',
       recordingDelay: 3,
       recordingDuration: 6,
 

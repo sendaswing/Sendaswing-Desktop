@@ -11,6 +11,7 @@ import { ImportQueuePanel } from '../import/ImportQueuePanel'
 import { SwingRootSetup } from './SwingRootSetup'
 import { LaunchGate } from './LaunchGate'
 import { ProfileView } from '../profile/ProfileView'
+import { ScorecardView } from '../scorecard/ScorecardView'
 import { useImportQueueStore } from '../../store/importQueueStore'
 import { useUiStore } from '../../store/uiStore'
 import { useGlobalHotkeys } from '../../hooks/useGlobalHotkeys'
@@ -76,6 +77,7 @@ export function AppShell() {
           {route === 'capture' && <CaptureView />}
           {route === 'analyze' && <AnalysisView />}
           {route === 'library' && <LibraryView onNavigate={setRoute} />}
+          {route === 'scorecard' && <ScorecardView />}
           {route === 'settings' && <SettingsView />}
           {sasMounted && (
             // visibility, not display:none — a webview reloads when un-hidden from display:none

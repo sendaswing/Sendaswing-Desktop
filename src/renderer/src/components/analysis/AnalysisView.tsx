@@ -1,5 +1,5 @@
-import React from 'react'
-import { Square, Columns, FlipHorizontal, Video, Loader2 } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { Square, Columns, FlipHorizontal, Video, Loader2, Star } from 'lucide-react'
 import { ClipBrowser } from './ClipBrowser'
 import { VideoPlayer } from './VideoPlayer'
 import { ToolPalette } from './ToolPalette'
@@ -13,6 +13,45 @@ import { useSettingsStore } from '../../store/settingsStore'
 import { useUiStore } from '../../store/uiStore'
 import { useComparisonStore } from '../../store/comparisonStore'
 import { keyLabel } from '../../hooks/useGlobalHotkeys'
+import { useSwingDbStore, toggleFavoriteWithToast } from '../../store/swingDbStore'
+
+/**
+ * Favorite state of the clip on screen (null = not in the Swing Database), and
+ * the F key to toggle it while scrubbing.
+ */
+function useActiveFavorite(filePath: string | null | undefined): [boolean | null, () => void] {
+  const version = useSwingDbStore((s) => s.version)
+  const [fav, setFav] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    if (!filePath) { setFav(null); return }
+    ;(window as any).electronAPI?.swings?.get?.(filePath)
+      .then((r: { favorite: boolean } | null) => { if (!cancelled) setFav(r ? r.favorite : null) })
+      .catch(() => { if (!cancelled) setFav(null) })
+    return () => { cancelled = true }
+  }, [filePath, version])
+
+  const toggle = (): void => {
+    void toggleFavoriteWithToast(filePath).then((v) => { if (v !== null) setFav(v) })
+  }
+
+  useEffect(() => {
+    if (!filePath) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.key.toLowerCase() !== 'f') return
+      const t = e.target as HTMLElement | null
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t?.isContentEditable) return
+      if (t?.closest?.('[data-hotkey-capture], [data-no-global-hotkeys]')) return
+      e.preventDefault()
+      void toggleFavoriteWithToast(filePath).then((v) => { if (v !== null) setFav(v) })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [filePath])
+
+  return [fav, toggle]
+}
 
 export function AnalysisView() {
   // Selectors, not the whole store: this view must NOT re-render on every frame.
@@ -27,6 +66,7 @@ export function AnalysisView() {
   const savingSwing = useRecordingStore((s) => s.bufferStatus === 'processing')
   const toggleLiveKey = useSettingsStore((s) => s.toggleLiveKey)
   const setRoute = useUiStore((s) => s.setRoute)
+  const [favorite, toggleFavorite] = useActiveFavorite(pendingImportPath ? null : activeClip?.filePath)
 
   // A newly opened/dropped raw file is trimmed and converted before analysis
   if (pendingImportPath) {
@@ -62,6 +102,17 @@ export function AnalysisView() {
           className={cn('p-1.5 rounded transition-colors', flipH ? 'bg-white/15 text-white' : 'text-white/30 hover:text-white/60 hover:bg-white/5')}
         >
           <FlipHorizontal size={13} />
+        </button>
+        <button
+          onClick={toggleFavorite}
+          disabled={!activeClip}
+          title={favorite === null ? 'Favorite (F) — for swings in your Swing Database' : favorite ? 'Remove from favorites (F)' : 'Add to favorites (F)'}
+          className={cn(
+            'p-1.5 rounded transition-colors disabled:opacity-20',
+            favorite ? 'text-amber-300 bg-amber-400/10' : 'text-white/30 hover:text-amber-200 hover:bg-white/5'
+          )}
+        >
+          <Star size={13} fill={favorite ? 'currentColor' : 'none'} />
         </button>
         <div className="flex-1" />
         {dualMode && <SyncControls />}
