@@ -10,9 +10,9 @@
 > **Last updated:** 2026-11-29 · **GitHub `main`:** `cfb2fc5` · **Version:** 1.0.0 (pre-release, not tagged) · **License:** MIT
 >
 > **🎯 Current goal: public BETA installer by Mon Dec 14, 2026.** Solidify what exists, tighten
-> the Library (connect the public Google Drive "Swing Database"), and add a **Send a Swing tab**
-> that uploads up to 2 swings + lesson notes to Google Drive. Payments, promotions and giveaways
-> are on hold.
+> the Library (connect the public Google Drive "Swing Database"), and package it. Online lessons
+> use the live sendaswing.com in the SaS tab; the in-app Send a Swing upload tab comes after v1.
+> Payments, promotions and giveaways are on hold.
 
 ---
 
@@ -65,7 +65,7 @@ parking lot (section 7).
 - 🟡 **Home v3 + Profile tab + launch flow** built Nov 29, waiting on Brendan's test: player header across the top, Capture · Import · From phone strip under it, session history + collapsible right panel (Ready check, player's practice, Activity). New **Profile** sidebar tab (inline editing, no popup). First launch = Swing Database folder → create your profile; later launches ask "Who's hitting today?" unless the player chose Stay signed in. Guest allowed.
 - 🟡 **SaS tab** (Nov 28) shows sendaswing.com in the app.
 - ✅ **Cameras** confirmed working after the Oct 29 crash fix (PRs #20, #21).
-- 🟡 Oct 20 import/folders/player plan: agreed, not built. **D1 decided Nov 24: dashes (`2026-12-01`)**, so it's unblocked.
+- ✅ Oct 20 import/folders/player plan: built as the **Swing Database** (Nov 28–29). **D1 = dashes (`2026-12-01`)** everywhere: captures, Quick Import and Trim & Import all write `<Player>\2026-12-01\…`. The only dot-date code left reads legacy pre-Nov-28 files (checked Nov 29).
 - ✅ Working in real use: buffered capture + trigger mic, `.mov` import/convert, Stream window.
 - ✅ Installer config is mostly ready: `electron-builder.yml` builds an NSIS installer and already unpacks ffmpeg/ffprobe. Missing: `build/icon.ico`, `author`, a test build.
 
@@ -80,7 +80,7 @@ parking lot (section 7).
 - [x] **Garage test on BEEF:** Camera Driver Mode (cameras open, Compatibility mode holds) + buffered capture re-check (~60 fps preview, pre-roll timing)
 - [x] Decide D1 (dashes), D2 (MIT), D8 (public Drive link), D10 (Send a Swing tab → Drive)
 - [x] Decide D9: home sim first, then Granite Links' 2 sim bays, then the semi-private location
-- [ ] Brendan sends the field list (or a screenshot) of his sendaswing.com lesson form, for the Send a Swing tab notes
+- ~~Brendan sends the lesson form field list~~ *(not needed for beta: Send a Swing tab moved after v1)*
 - [x] Brendan creates a free Google Cloud project + **API key** (Drive API, read-only) for the Pro Library. Key lives in a gitignored `.env` (`MAIN_VITE_GDRIVE_API_KEY`) on each PC; template in `.env.example`. Tested Nov 24: lists the Swing Database folder
 - [x] Submissions folder: Drive [`SaS-Desktop`](https://drive.google.com/drive/folders/1sjiCKkA-Mb2VdkQUU-wT2z1Zr5S0I_Ek) (private, owned by brendan@bbgolf.academy)
 - [x] Add MIT `LICENSE` file + `license` field in package.json
@@ -91,7 +91,7 @@ parking lot (section 7).
 - [x] **Quick Import** button: whole clip, downscaled to 1080 if larger, default quality, opens straight into Analyze *(Nov 28, needs testing)*
 - [x] **Trim & Import** button: today's trim screen (scissors button on Home and in Analyze's clip panel)
 - [x] Multi-file: Quick Import converts them all in a row (progress card bottom-right, first one opens). *(Trim & Import stepping through files "2 of 5" → after beta)*
-- [x] Imports named `import.01.mp4`, `import.02.mp4` … in that day's folder (`Recordings/2026-11-28/`). Trim & Import still uses the old flat `MM.DD.YYYY.FO.N` names
+- [x] Imports named `import.01.mp4`, `import.02.mp4` … in that day's folder (`<Player>\2026-11-28\`). Trim & Import uses the same folders and names (club-tagged: `Driver-FO-01.mp4`)
 - [x] Make Import obvious: Home's Today area is a drop zone (whole page accepts drops) with Capture + Import buttons *(Nov 28)*
 - [x] Home's drop zone and Import button use Quick Import (so do Analyze's drop and clip-panel Open)
 
@@ -108,6 +108,8 @@ parking lot (section 7).
 - [x] **Phone upload through the Cloudflare relay** (any network: Granite's wired bay PCs vs. guest Wi-Fi, or cellular): QR code → upload page on the phone → Quick Imported for the active player. Worker `sendaswing-relay` + R2 bucket `sendaswing-relay` on Brendan's free account (code in `relay/worker.js`). **Generate QR code** button (placeholder QR until clicked, so idle PCs never touch the relay); the code closes itself after **15 quiet minutes** (a phone opening it or sending restarts the clock) or with Close. Limits: **400 MB per code**, 40 videos per code, codes last 2 h max, 5 GB waiting on the relay in total, R2 deletes anything over 1 day old. While open, the PC checks every 3 s with one cheap R2 read (the waiting-file list lives in the session's own file, no bucket listing), downloads, deletes from the relay. **Relay only** (Brendan, Nov 28: the same-Wi-Fi server was removed; if Cloudflare is down, phone upload is just off). Needs `MAIN_VITE_RELAY_TOKEN` in `.env` on each PC. Monitor in the Cloudflare dashboard (Workers → sendaswing-relay → Metrics; R2 → sendaswing-relay)
 
 **Swing Database — stage 2 (built Nov 29, needs testing)**
+- [x] Home: From phone opens straight to a QR code; **System Check** (was Ready check) adds CPU / RAM / GPU usage *(Nov 29)*
+- [x] Club-tagged swings named `<Club>-<Angle>-NN` (captures, imports, trims); untagged keep `capture.`/`import.` names *(Nov 29)*
 - [x] **My Swings** in Library: filters (player, date range, angle, club, favorites, captures/imports, tags), search, sort; open one or pick two to compare
 - [x] ⭐ **Favorites**: star on cards, in Analyze's toolbar, **F** key while scrubbing
 - [x] Tag edits saved to the index; changing **angle/club/player** renames/moves the file (both angles of a swing together)
@@ -117,36 +119,38 @@ parking lot (section 7).
 - [x] Library **My Swings → Favorites** (only starred swings, incl. Tour Library); star top-left on every swing thumbnail; angle + club tags under the thumbnail next to the time *(Nov 29)*
 - [x] Home days as collapsible **golfer rows** with sideways-scrolling swings; rows start closed *(Nov 29)*
 - [x] Sidebar: Profile moved below SaS; **Scorecard** tab framed (engine not installed) *(Nov 29)*
-- [ ] Housekeeping: delete unused `library/MySwingsPane.tsx`, `home/PlayerCard.tsx`, `home/PlayerEditor.tsx`
+- [x] **Scorecard: Golf Skill Rating v2 installed** (golf-flight-rankings): live/final shot grades, warm-up baseline, Live/Test modes, per-club session grades, overall grade, Check-club flag *(Nov 29, needs real-session testing)*
+- [ ] Scorecard: tune the grade curves on real sessions (doc assumptions A1–A8, B1 — all in `TUNING` / `CLUB_TABLE`); decide the open questions in the Golf Skill Rating doc (club-check hold-out, 70/30 and 65/15/15/5 splits, target line, data source)
+- [x] **Scorecard onboarding + learning** *(Nov 29)*: first-launch intro popup + "3 swings with a 7 iron" calibration prompt; club picker tags every shot; personal `scorecard.json` in the golfer's folder + one per dated session folder, updated every shot; learns each golfer's numbers per club (known after 3 shots) and points out the numbers furthest from usual; small Scorecard widget on the Capture screen
+- [x] **Profile rework, part 1** *(Nov 29)*: form trimmed to basic info + handicap + coaching (working on, notes); new auto sections: **Scorecard** (sessions, grades, clubs known, per-club carry/ball speed/launch/spin + shot shape/miss) and **Swings** (clips, captured vs imported, favorites, club + angle mix). Old typed fields kept read-only under "Earlier notes"
+- [ ] 🎨 **Scorecard art:** Brendan to supply the illustration for the intro popup (placeholder SVG in `scorecard/ScorecardIntro.tsx`, marked `ART:`)
+- [ ] Scorecard: screen scan feeds the Capture widget automatically while the sim runs (cameras first: low priority, throttled, never opens cameras)
+- [ ] Scorecard: optional pop-out Scorecard window (like the Stream window) instead of the widget
+- [ ] Scorecard: **High-score test** — Brendan's custom repeatable test with a high-score board (button stubbed in the header)
+- [ ] Scorecard: expected numbers for **every club** — "Your numbers" table grows as clubs are hit; later use it to fill gaps (estimate unhit clubs) and flag gapping problems
+- [ ] Scorecard: auto-group shots by launch/spin/smash when no club is entered (doc Live mode; not built yet — club is required for now)
+- [ ] Scorecard: **Screen scan** — capture the sim window after each shot, OCR the tiles using `lib/scorecard/simLayouts.ts` (12 sim layouts researched Nov 29), one-time drag-to-calibrate per bay. GSPro first (garage)
+- [x] Housekeeping: delete unused `library/MySwingsPane.tsx`, `home/PlayerCard.tsx`, `home/PlayerEditor.tsx` *(Nov 29)*
 
 **Fixes that matter for beta testers**
 - [x] Flipped Standard-mode recordings drop frames at 120 fps (`FlipProxy`): flip in ffmpeg like Buffered mode *(done Nov 24, needs a garage test with a flipped camera)*
 - [x] Remove the leftover 5 s `setTimeout` in `ChunkDemuxer.load`
 - [x] `useKeyboardShortcuts` re-registers on every render
-- [ ] Library/ClipBrowser thumbnails via `sas-media://` instead of buffer copies (speed with big folders)
-- [ ] Confirm an iPhone HEVC `.mov` imports fine through ffmpeg. If so, **drop** the HEVC warning item
-- [ ] Housekeeping: fix the stale OneDrive path in CLAUDE.md *(stray files deleted Nov 24)*
+- [x] Library/ClipBrowser thumbnails via `sas-media://` instead of buffer copies (speed with big folders) *(Nov 29, Home too)*
+- [x] Confirm an iPhone HEVC `.mov` imports fine through ffmpeg. If so, **drop** the HEVC warning item *(converted fine, Nov 29: warning dropped)*
+- [x] Housekeeping: fix the stale OneDrive path in CLAUDE.md *(Nov 29)*
 - [x] Library clips (raw phone/tour video) glitch while scrubbing: display-order frame numbers + no skipped reference frames *(Nov 24)*
 
 ### Week 3 · Dec 8 – 13 — Library + lesson sharing + packaging
 **Tighten up the Library**
-- [ ] Library folders list (more than one folder): e.g. **My Swings**, **Tour / Pro Swings**, **Lessons**
+- ~~Library folders list (more than one folder)~~ *(dropped Nov 29: Favorites + Pro Library + one folder is enough)*
 - [x] *(built Nov 28, pulled forward from week 3; needs testing)* **Pro Library** from the public Drive folder [Swing Database](https://drive.google.com/drive/folders/1cfkXZyQq5o1KNRkCHqPYoGVVZrlWBQHN) (anyone-with-link, view): the app lists its subfolders/videos with the API key, downloads a clip only when opened, and caches it locally so it opens instantly next time. Brendan adds videos in Drive as usual; every install sees them
-- [ ] On Brendan's own PCs, a local folder (e.g. `G:\My Drive\Swing Database`) can still be added as a normal Library folder
-- [ ] Search by name, angle (FO/DL) and club; sort newest/oldest
-- [ ] Open from Library → Analyze, or send two clips to Compare
-- [ ] Empty states that explain what to do ("Pick a folder" / "Connect the Pro Library")
+- [x] On Brendan's own PCs, a local folder (e.g. `G:\My Drive\Swing Database`) can still be used as the My Folder folder
+- [x] Search by name, angle (FO/DL) and club; sort newest/oldest *(Favorites + My Folder, Nov 29)*
+- [x] Open from Library → Analyze, or send two clips to Compare *(Favorites + My Folder, Nov 29)*
+- [x] Empty states that explain what to do ("Pick a folder" / "Connect the Pro Library") *(Nov 29: Choose folder… in the tab, no-favorites help, filter misses)*
 
-**Send a Swing tab (beta online lessons)** — new sidebar tab
-- [ ] Pick a session (date folder), then select **up to 2 swings** from it (thumbnails; typically one FO + one DL)
-- [ ] **Lesson notes** form modeled on the sendaswing.com lesson form *(fields TBD — waiting on Brendan's list)*. Name + email remembered between sends
-- [ ] **Send** uploads straight to Brendan's Google Drive: a new folder per submission, e.g. `SaS-Desktop/2026-12-01 John Smith/` containing `FO.mp4`, `DL.mp4` and `notes.txt` (plus a Google Doc copy of the notes)
-- [ ] How the upload works: a small **Google Apps Script** web app running on Brendan's account creates the folder and hands the app a one-time upload link, so students **don't need a Google account** and no Drive password lives in the app. Handles large files (resumable upload, progress bar, retry)
-- [ ] Brendan gets an email for each new submission (from the Apps Script)
-- [ ] Student sees a confirmation ("Sent! Brendan will reply within …") and a "Sent" badge on those swings
-- [ ] Size guard: if a clip is huge, convert it to a lighter 1080 MP4 before uploading (scrubbing copies stay untouched)
-- [ ] Lives in the **SaS** tab (added Nov 28, currently the website only): add a "Send swings" panel next to the site
-- *No payments in beta — added later with the website overhaul*
+**Send a Swing tab** — ✂️ **moved after v1** (Brendan, Nov 29): for the beta, students use the real sendaswing.com in the **SaS** tab (it already works). The plan (up to 2 swings + lesson notes → Brendan's Drive via Apps Script, D10/D11/D12) waits for the post-v1 SaS rebuild; see section 5.
 
 **Package it**
 - [ ] `build/icon.ico` (Brendan supplies 256×256), `author` in package.json, move renderer-only deps to devDependencies
@@ -168,8 +172,10 @@ parking lot (section 7).
 - Coach/Student mode split, payments, launch offer and giveaways (→ v1.1)
 - Coach-side Export Lesson (annotated video + voice-over back to the student) (→ parking lot)
 - Students tab (→ v1.2)
+- Send a Swing upload tab: after v1, with the SaS rebuild (SaS tab shows the live website for beta)
+- Multi-folder Library (dropped)
 
-**If week 3 slips, cut in this order:** Google Doc copy of notes → multi-folder Library (keep one folder + Pro Library) → Send logs button → "Sent" badges. **Never cut:** Home commit, camera test, Quick Import, Send a Swing upload, installer test.
+**If week 3 slips, cut:** the Send logs button. **Never cut:** Home commit, camera test, Quick Import, installer test.
 
 ---
 
@@ -185,6 +191,7 @@ parking lot (section 7).
 - [ ] First-launch welcome screen: **"I'm a coach / I'm a student"** (changeable in Settings)
 - [ ] **Student mode:** Capture, Import, Analyze, SendaSwing tab. No Students tab
 - [ ] **Coach mode:** everything, free and open source for any instructor
+- [ ] **Send a Swing tab** (moved from beta): up to 2 swings + lesson notes → Brendan's Drive (Apps Script; D10–D12), built with the SaS rebuild
 - [ ] **Send a Swing tab, phase 2:** payment before upload (ties into the website overhaul); sendaswing.com account login. *(In-app view of the site already exists: SaS tab, Nov 28)*
 - [ ] Student onboarding: sendaswing.com registration → streamlined purchase (ties into the website overhaul)
 - [ ] *Maybe:* "Send to SendaSwing" button on a clip
@@ -225,7 +232,7 @@ parking lot (section 7).
 
 | # | Decision | Options | Leaning / notes |
 |---|---|---|---|
-| D11 | Lesson notes fields | Copy the sendaswing.com lesson form | Waiting on Brendan's field list |
+| D11 | Lesson notes fields | Copy the sendaswing.com lesson form | After v1 (Send a Swing tab moved) |
 | D12 | Submission subfolder name inside Drive `SaS-Desktop` | `2026-12-01 John Smith` vs `John Smith/2026-12-01` | `2026-12-01 John Smith` suggested (newest-first sorting in Drive) |
 | D3 | Launch offer size and deadline | 25 / 50 / 100 + end date | On hold until v1.1 |
 | D4 | Launch offer timing | With v1 or v1.1 | On hold — v1.1 |
@@ -253,6 +260,16 @@ parking lot (section 7).
 
 | Date | Change | Commit / PR |
 |---|---|---|
+| 2026-11-29 | **Profile rework, part 1:** analytics header kept. Profile form keeps only basic info (name, handed, email, phone, client since, home course), handicap (index, GHIN) and coaching (working on, coach notes). Ball flight, usual miss, goals, drills, equipment and typed numbers removed from the form (still in `players.json`, shown read-only under "Earlier notes"). New `profile/PlayerData.tsx` fills in on its own: **Scorecard** card (sessions, shots, latest/best grade, clubs known; per club usual carry, ball speed, launch, spin and tendency, e.g. "Fade · Misses right 9 yd", using handedness; recent session grades; follows live shots for the active golfer) and **Swings** card (clips, captured vs imported, favorites, most worked-on club, club + angle mix from the swing index) | not committed yet |
+| 2026-11-29 | **Dashes vs dots, settled:** checked every place the app writes a date. Captures (Standard + Buffered), Quick Import, Trim & Import, scorecards and the index all use `YYYY-MM-DD` (D1). Removed the last leftovers: unused `todayDateStr()` (MM.DD.YYYY) in `ipc/recording.ts`, and the dot-dated placeholder name Standard recordings sent to main (only its extension was used). Home still reads legacy `MM.DD.YYYY` files. Stale roadmap/CLAUDE.md lines fixed | not committed yet |
+| 2026-11-29 | **Scorecard onboarding, learning + files:** first-launch intro popup (art placeholder) → "Take 3 swings with a 7 iron" calibration prompt; calibration banner until the golfer's 7 iron has 3 shots. Club picker ("What club are you hitting?") tags every shot. Session moved to `store/scorecardStore.ts`; every shot saves `<DB>/<Player>/<date>/scorecard.json` and updates the golfer's `<DB>/<Player>/scorecard.json` (per-session summaries + learned numbers per club). Each shot lists the numbers furthest from that golfer's usual (once the club has 3 shots). "Your numbers" table per club (Known / Learning n/3). Small collapsible **Scorecard widget** on Capture (club, last grade, running grade, top deviations). High-score test button stubbed. New `ipc/scorecard.ts`, `lib/scorecard/profile.ts`, `useScorecard.ts`, `ClubPicker`, `ScorecardIntro`, `ScorecardWidget`. Learning math tested (merged sessions = all shots at once) | not committed yet |
+| 2026-11-29 | All thumbnails 4:5 portrait (Home cards, Favorites, My Folder, Pro Library, Analyze clip panel as a 2-wide grid); frame grabs keep the clip's own shape instead of squashing to 16:9. System Check RAM shows Sendaswing's % of total. Closing the phone QR folds the From phone panel | not committed yet |
+| 2026-11-29 | Stream window open/close removed from System Check and Settings (sidebar Stream button only; Settings keeps the OBS help + Show labels option) | not committed yet |
+| 2026-11-29 | **Home:** clicking **From phone** now makes the QR code right away (no greyed-out Generate step; New QR code button only after Close/error). **Ready check → System Check**, with live **CPU** (model, threads), **RAM** (used/total + Sendaswing's own share; "Memory almost full" verdict at 92%) and **GPU** usage (Windows GPU counters, same as Task Manager; card name) refreshed every 2 s while Home shows. New `ipc/systemStats.ts` + `system:stats` | not committed yet |
+| 2026-11-29 | **Club-tag file names:** once a swing has a club it's named `<Club>-<Angle>-NN.mp4` (`Driver-FO-01.mp4`; `Iron-01.mp4` with no angle) for captures, Quick Import and Trim & Import alike; NN counts that club's swings for the day (FO + DL share it). Untagged stay `capture.FO.01.mp4` / `import.01.mp4`. Tagging or untagging later (Analyze, Favorites editor) renames both angles; capture vs import kept in the index. Rescan converts older `capture.FO.01.Driver.mp4` names. Quick Import picks up a club from the source file name. Home cards read "Driver 01". Tested on a temp folder (tag, untag, move, rescan, favorites follow) | not committed yet |
+| 2026-11-29 | Fixed the 2 `typecheck:node` errors (`import.meta.env` read as unknown in `ipc/phoneRelay.ts` and `ipc/proLibrary.ts`, from Nov 28). Decisions: iPhone HEVC `.mov` converts fine (warning item dropped); Send a Swing tab moved after v1 (SaS tab = live website for beta); multi-folder Library dropped | not committed yet |
+| 2026-11-29 | **Library polish + faster thumbnails:** thumbnails on Home, Library and Analyze's clip panel go Windows thumbnail → frame grab streamed through `sas-media://` (CORS headers added to the protocol) → old whole-file copy only as a fallback (`lib/utils/videoThumb.ts`). **My Folder:** search by name/angle/club, angle + club filters, newest/oldest/name sort, tick two → Compare, angle/club tags + date under each thumbnail, Choose folder… / Refresh in the tab, clearer empty states. CLAUDE.md OneDrive note fixed; unused files deleted by Brendan | not committed yet |
+| 2026-11-29 | **Scorecard: Golf Skill Rating v2 (golf-flight-rankings) installed.** New `lib/scorecard/engines/golfSkillRating.ts` built from Brendan's Claude Doc spec: per-golfer target carry from their own ball speed, 3-shot warm-up, live + final (session-median) grades, 70/30 shot split, session 65/15/15/5, Test mode downside weighting + shank kept out of consistency, Live mode EWMA running grade (shank cut-off applied there too), Check-club flags (out of range / out of order), overall by club group with Provisional rules. Matches every worked example in the doc. `types.ts` gains `gradeSession`/`SessionGrade`; ScorecardView gets Live/Test switch, full club list, baseline/invalid states, session + overall panel. New `lib/scorecard/simLayouts.ts`: data-tile locations for 12 sim screens + label matcher + value parser (L/R, In-Out, Open/Closed, ft-in, units) | not committed yet |
 | 2026-11-29 | **Favorites + golfer rows + Scorecard frame:** Library tab renamed **Favorites** and shows only starred swings (Tour Library favorites too; Tour/kind filter). Small ★ top-left on every swing thumbnail (Home, Favorites, Pro Library once saved, Analyze clip panel) via `common/FavoriteStar.tsx`; angle + club tags moved under the thumbnail next to the time. **Home:** each day is a list of collapsible golfer rows (avatar, swings, ★ count, last time) that open into a sideways-scrolling strip; rows start closed each app run. **Sidebar:** Home, Capture, Analyze, Library, Scorecard, SaS, Profile, Settings. **Scorecard** tab (beta frame): shot list, data tiles, score panel, hand entry; `ScoringEngine` plug-in point in `lib/scorecard/` (not installed) | not committed yet |
 | 2026-11-29 | **Swing Database stage 2:** Library → **My Swings** tab (filters: golfer, angle, club, captures/imports, tag, date range, favorites; search incl. notes; newest/oldest; tick two → Compare; editor drawer for player/angle/club/tags/notes; Rescan). **Favorites:** star on cards, Analyze toolbar star, **F** key. Changing angle/club/player **renames/moves the file** (club + player move both angles together; player change → next free number in that golfer's same-date folder); tags/notes/favorites stay in `swing-index.json`. **Rescan** rebuilds the index from the folders. Analyze clip panel grouped by day (today open). **Home:** All golfers / golfer dropdown filter for Today + Earlier; golfer tags on Earlier rows ("4+ users"). New `store/swingDbStore.ts`, `library/MySwingsPane.tsx`; IPC `swings:list/get/update/retag/rescan`. Rename/move/rescan logic tested on a temp folder | not committed yet |
 | 2026-11-29 | **Home v3:** player header (avatar, HCP, working on, Switch menu with Guest/New, today · week · last seen) + full-width start strip (Capture · Import with Trim first · From phone QR panel) + session history + right panel of collapsible widgets (Ready check, player's practice, Activity; panel minimizes to an icon strip; remembered per PC). **Profile tab** in the sidebar: player list + profile edited in place (Save/Discard bar), stats, Make active. **Launch flow:** Step 1 Swing Database → Step 2 required profile; then "Who's hitting today?" each launch unless the active player has **Stay signed in** (new profile setting, also a switch on that screen). New profiles no longer take over the session by themselves. Old `home/PlayerCard.tsx` + `home/PlayerEditor.tsx` unused (delete) | not committed yet |
@@ -290,6 +307,9 @@ parking lot (section 7).
 
 | Date | Chat | Outcome |
 |---|---|---|
+| 2026-11-29 | Scorecard onboarding + learning | Intro + 7-iron calibration popups, club tagging, per-golfer scorecard files, learned numbers + furthest-from-usual, Capture widget |
+| 2026-11-29 | Roadmap sweep: Library + thumbnails | Streamed thumbnails, My Folder search/filters/sort/compare, empty states, housekeeping |
+| 2026-11-29 | Golf Skill Rating into Scorecard + sim tile research | Engine installed + verified against the doc; Live/Test UI; 12 sim data-tile layouts for screen scan |
 | 2026-11-29 | Favorites, golfer rows, Scorecard frame | Favorites-only Library tab, stars on thumbnails, golfer rows on Home, Profile below SaS, Scorecard tab scaffold |
 | 2026-11-29 | Swing Database stage 2 + Home golfer filter | My Swings, favorites, rename on retag, rescan, grouped clip panel, golfer filter/tags |
 | 2026-11-29 | Home v3 + Profile tab + launch flow | Header + strip + collapsible panel; Profile tab; required first profile; Who's hitting |

@@ -83,7 +83,7 @@ app.on('web-contents-created', (_e, contents) => {
 })
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'sas-media', privileges: { stream: true, supportFetchAPI: true, bypassCSP: true, secure: true } }
+  { scheme: 'sas-media', privileges: { stream: true, supportFetchAPI: true, bypassCSP: true, secure: true, corsEnabled: true } }
 ])
 
 function registerMediaProtocol(): void {
@@ -101,8 +101,14 @@ function registerMediaProtocol(): void {
       })
       if (!res.ok && res.status !== 206) {
         console.error('[sas-media] fetch failed', res.status, filePath)
+        return res
       }
-      return res
+      // CORS headers so thumbnails can read a frame onto a canvas
+      // (lib/utils/videoThumb.ts uses crossOrigin="anonymous")
+      const headers = new Headers(res.headers)
+      headers.set('Access-Control-Allow-Origin', '*')
+      headers.set('Cross-Origin-Resource-Policy', 'cross-origin')
+      return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
     } catch (err) {
       console.error('[sas-media] error serving', request.url, err)
       return new Response('Not found', { status: 404 })

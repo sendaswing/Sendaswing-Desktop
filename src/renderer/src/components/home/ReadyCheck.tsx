@@ -1,21 +1,69 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { CheckCircle2, AlertTriangle, XCircle, Camera, Mic, MonitorPlay, HardDrive, FolderOpen, Video } from 'lucide-react'
+import { CheckCircle2, AlertTriangle, XCircle, Camera, Mic, HardDrive, FolderOpen, Video, Cpu, Layers, Gauge } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
 import { useCameraStore } from '../../store/cameraStore'
 import { useSettingsStore } from '../../store/settingsStore'
 import { useRecordingStore } from '../../store/recordingStore'
 import { useUiStore } from '../../store/uiStore'
-import { toggleStreamWindow } from '../stream/streamWindow'
 
 /**
- * Home right rail: "can I record right now?" at a glance — cameras, capture
- * mode, trigger mic, stream window and space left for recordings. Made for the
- * simulator bays, where someone walks up and just wants to hit balls.
+ * Home right rail, "System Check": can I record right now, and is the PC
+ * keeping up? Cameras, capture mode, trigger mic, space left,
+ * plus live CPU / RAM / GPU usage (main: ipc/systemStats.ts, polled every 2 s
+ * while Home shows). Made for the simulator bays, where someone walks up and
+ * just wants to hit balls.
  */
 const api = () => (window as any).electronAPI
 
 /** Below this much free space the check turns amber. */
 const LOW_DISK_BYTES = 20 * 1024 ** 3
+/** Usage above this turns a row amber; RAM above HIGH_RAM_PCT also changes the verdict. */
+const BUSY_PCT = 85
+const HIGH_RAM_PCT = 92
+
+interface SystemStats {
+  cpuPct: number
+  cpuModel: string
+  cores: number
+  ramUsedBytes: number
+  ramTotalBytes: number
+  appRamBytes: number
+  gpuPct: number | null
+  gpuName: string | null
+}
+
+/** Live CPU / RAM / GPU, refreshed every 2 s while mounted. */
+function useSystemStats(): SystemStats | null {
+  const [stats, setStats] = useState<SystemStats | null>(null)
+  useEffect(() => {
+    let alive = true
+    const read = () => {
+      api()?.system?.stats?.().then((s: SystemStats) => { if (alive) setStats(s) }).catch(() => {})
+    }
+    read()
+    const t = setInterval(read, 2000)
+    return () => { alive = false; clearInterval(t) }
+  }, [])
+  return stats
+}
+
+/** Sendaswing's share of all RAM: one decimal under 10% ("4.3"), whole numbers above */
+function appRamPct(appBytes: number, totalBytes: number): string {
+  if (totalBytes <= 0) return '0'
+  const pct = (appBytes / totalBytes) * 100
+  return pct < 10 ? pct.toFixed(1) : String(Math.round(pct))
+}
+
+function UsageBar({ pct, tone }: { pct: number; tone: Tone }) {
+  return (
+    <div className="h-1.5 rounded-full bg-white/5 overflow-hidden mt-1.5 ml-6">
+      <div
+        className={cn('h-full transition-[width] duration-500', tone === 'warn' ? 'bg-amber-400' : tone === 'bad' ? 'bg-red-500' : 'bg-white/30')}
+        style={{ width: `${Math.max(0, Math.min(100, pct))}%` }}
+      />
+    </div>
+  )
+}
 
 function formatBytes(n: number): string {
   if (n < 0) return '—'
@@ -65,9 +113,12 @@ export function useReadyStatus(refreshKey = 0) {
   const postRollSec = useSettingsStore((s) => s.postRollSec)
   const triggerMicId = useSettingsStore((s) => s.triggerMicId)
   const micError = useRecordingStore((s) => s.micError)
-  const streamOpen = useUiStore((s) => s.streamWindowOpen)
   const setRoute = useUiStore((s) => s.setRoute)
   const [disk, setDisk] = useState<{ dir: string; freeBytes: number; totalBytes: number } | null>(null)
+
+  const sys = useSystemStats()
+  const ramPct = sys && sys.ramTotalBytes > 0 ? (sys.ramUsedBytes / sys.ramTotalBytes) * 100 : null
+  const ramFull = ramPct !== null && ramPct >= HIGH_RAM_PCT
 
   const loadDisk = useCallback(async () => {
     try { setDisk(await api()?.fs.diskSpace?.()) } catch { setDisk(null) }
@@ -97,11 +148,12 @@ export function useReadyStatus(refreshKey = 0) {
   if (failed.length) verdict = { tone: 'bad', text: 'Camera problem', sub: 'Unplug and replug the camera, then open Capture' }
   else if (assigned.length === 0) verdict = { tone: 'warn', text: 'No cameras set up', sub: 'Pick cameras on the Capture screen' }
   else if (lowDisk) verdict = { tone: 'warn', text: 'Running low on space', sub: `${formatBytes(disk!.freeBytes)} left for recordings` }
+  else if (ramFull) verdict = { tone: 'warn', text: 'Memory almost full', sub: 'Close other programs so capture and replay stay smooth' }
   else if (buffered && micError) verdict = { tone: 'warn', text: 'Trigger mic problem', sub: 'Swings still save with the hotkey' }
   else verdict = { tone: 'ok', text: 'Ready to record', sub: buffered ? `Buffered · ${preRollSec}s before, ${postRollSec}s after impact` : 'Standard capture' }
 
   return {
-    verdict, disk, lowDisk, assigned, buffered, camTone, camValue, micTone, micValue, streamOpen, setRoute
+    verdict, disk, lowDisk, assigned, buffered, camTone, camValue, micTone, micValue, setRoute, sys, ramPct
   }
 }
 
@@ -114,12 +166,17 @@ export function ToneDot({ tone }: { tone: Tone }) {
 
 /** Panel body; the Home widget around it supplies the frame and title. */
 export function ReadyCheck({ status }: { status: ReadyStatus }) {
-  const { verdict, disk, lowDisk, assigned, buffered, camTone, camValue, micTone, micValue, streamOpen, setRoute } = status
+  const { verdict, disk, lowDisk, assigned, buffered, camTone, camValue, micTone, micValue, setRoute, sys, ramPct } = status
+  const usageTone = (pct: number | null | undefined): Tone =>
+    pct === null || pct === undefined ? 'off' : pct >= 97 ? 'bad' : pct >= BUSY_PCT ? 'warn' : 'ok'
+  const cpuTone = usageTone(sys?.cpuPct)
+  const ramTone = usageTone(ramPct)
+  const gpuTone = usageTone(sys?.gpuPct)
   const VerdictIcon = verdict.tone === 'ok' ? CheckCircle2 : verdict.tone === 'bad' ? XCircle : AlertTriangle
   const usedPct = disk && disk.totalBytes > 0 && disk.freeBytes >= 0 ? 100 - (disk.freeBytes / disk.totalBytes) * 100 : 0
 
   return (
-    <div aria-label="Ready check" className="flex flex-col gap-2">
+    <div aria-label="System check" className="flex flex-col gap-2">
       <div className={cn(
         'flex items-center gap-3 p-3 rounded-lg',
         verdict.tone === 'ok' ? 'bg-accent-500/10' : verdict.tone === 'bad' ? 'bg-red-500/10' : 'bg-amber-500/10'
@@ -160,11 +217,35 @@ export function ReadyCheck({ status }: { status: ReadyStatus }) {
         </Row>
         <Row icon={Video} label="Capture mode" value={buffered ? 'Buffered' : 'Standard'} tone="ok" />
         <Row icon={Mic} label="Trigger mic" value={micValue} tone={micTone} />
-        <Row icon={MonitorPlay} label="Stream window" value={
-          <button onClick={toggleStreamWindow} className="hover:text-white underline-offset-2 hover:underline">
-            {streamOpen ? 'Open · close' : 'Closed · open'}
-          </button>
-        } tone={streamOpen ? 'ok' : 'off'} />
+        <Row icon={Cpu} label="CPU" value={sys ? `${Math.round(sys.cpuPct)}%` : '…'} tone={cpuTone}>
+          {sys && (
+            <>
+              <UsageBar pct={sys.cpuPct} tone={cpuTone} />
+              <span className="mt-1 ml-6 text-[11px] text-white/35 truncate" title={sys.cpuModel}>{sys.cpuModel || 'Processor'} · {sys.cores} threads</span>
+            </>
+          )}
+        </Row>
+        <Row
+          icon={Layers}
+          label="RAM"
+          value={sys ? `${formatBytes(sys.ramUsedBytes)} / ${formatBytes(sys.ramTotalBytes)}` : '…'}
+          tone={ramTone}
+        >
+          {sys && ramPct !== null && (
+            <>
+              <UsageBar pct={ramPct} tone={ramTone} />
+              <span className="mt-1 ml-6 text-[11px] text-white/35">
+                {Math.round(ramPct)}% used{sys.appRamBytes > 0
+                  ? ` · Sendaswing ${formatBytes(sys.appRamBytes)} (${appRamPct(sys.appRamBytes, sys.ramTotalBytes)}% of total)`
+                  : ''}
+              </span>
+            </>
+          )}
+        </Row>
+        <Row icon={Gauge} label="GPU" value={sys && sys.gpuPct !== null ? `${Math.round(sys.gpuPct)}%` : sys ? 'Reading…' : '…'} tone={gpuTone}>
+          {sys && sys.gpuPct !== null && <UsageBar pct={sys.gpuPct} tone={gpuTone} />}
+          {sys?.gpuName && <span className="mt-1 ml-6 text-[11px] text-white/35 truncate" title={sys.gpuName}>{sys.gpuName}</span>}
+        </Row>
         <Row
           icon={HardDrive}
           label="Free space"

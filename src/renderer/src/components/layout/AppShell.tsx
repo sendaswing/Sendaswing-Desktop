@@ -13,6 +13,8 @@ import { LaunchGate } from './LaunchGate'
 import { ProfileView } from '../profile/ProfileView'
 import { ScorecardView } from '../scorecard/ScorecardView'
 import { useImportQueueStore } from '../../store/importQueueStore'
+import { useScorecardStore } from '../../store/scorecardStore'
+import { usePlayerStore } from '../../store/playerStore'
 import { useUiStore } from '../../store/uiStore'
 import { useGlobalHotkeys } from '../../hooks/useGlobalHotkeys'
 import { useRestoreCameras } from '../../hooks/useRestoreCameras'
@@ -21,6 +23,9 @@ import { useCameraProfileStore } from '../../store/cameraProfileStore'
 import { cn } from '../../lib/utils/cn'
 
 export function AppShell() {
+  // Scorecard follows the active player: load their personal scorecard + today's session
+  const activePlayer = usePlayerStore((s) => s.activePlayer)
+  useEffect(() => { void useScorecardStore.getState().loadFor(activePlayer ?? null) }, [activePlayer])
   // Route lives in a store so capture and hotkeys can switch screens
   const route = useUiStore((s) => s.route)
   const setRoute = useUiStore((s) => s.setRoute)

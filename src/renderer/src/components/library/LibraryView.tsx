@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
-import { BookOpen, Search, Settings, Cloud, HardDrive, RefreshCw, CheckCircle2, X, WifiOff, Folder, Star } from 'lucide-react'
+import { BookOpen, Search, Settings, Cloud, HardDrive, RefreshCw, CheckCircle2, X, WifiOff, Folder, Star, Check, Columns } from 'lucide-react'
 import { FavoritesPane } from './FavoritesPane'
+import { videoThumbnail } from '../../lib/utils/videoThumb'
 import { FavoriteStar, AngleClubTags } from '../common/FavoriteStar'
 import { useFavoritePaths } from '../../store/swingDbStore'
 import { useSettingsStore, type LibrarySource } from '../../store/settingsStore'
 import { useAnalysisStore } from '../../store/analysisStore'
 import { useClipStore } from '../../store/clipStore'
-import { makeSemaphore } from '../../lib/utils/semaphore'
+import { cn } from '../../lib/utils/cn'
+import { openClips } from '../../lib/home/openSwing'
 import type { Clip, CameraAngle, ClubType } from '../../types/clip'
 import type { AppRoute } from '../layout/Sidebar'
 
@@ -17,6 +19,8 @@ interface LibraryViewProps {
 interface LibraryFile {
   name: string
   filePath: string
+  /** 0 if unknown (older main process) */
+  mtimeMs?: number
 }
 
 /** Mirrors ProItem / ProListResult in src/main/ipc/proLibrary.ts */
@@ -94,11 +98,13 @@ function useLazyThumbnail(filePath: string | null) {
 function VideoThumbnail({
   file,
   onClick,
-  semaphore
+  selected,
+  onSelect
 }: {
   file: LibraryFile
   onClick: () => void
-  semaphore: ReturnType<typeof makeSemaphore>
+  selected: boolean
+  onSelect: () => void
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [thumbUrl, setThumbUrl] = useState<string | null>(null)
@@ -108,47 +114,13 @@ function VideoThumbnail({
     if (thumbUrl || loading) return
     setLoading(true)
     try {
-      // Fast path: OS shell thumbnail cache (near-instant for MP4)
-      const dataUrl: string | null = await api().fs.getThumbnail(file.filePath)
-      if (dataUrl) { setThumbUrl(dataUrl); return }
-
-      // Fallback: seek video element
-      await semaphore.acquire()
-      let objectUrl = ''
-      try {
-        const buffer: ArrayBuffer = await api().fs.readFileAsBuffer(file.filePath)
-        const blob = new Blob([buffer])
-        objectUrl = URL.createObjectURL(blob)
-        const video = document.createElement('video')
-        video.src = objectUrl
-        video.muted = true
-        video.load()
-        await new Promise<void>((res) => {
-          video.onloadedmetadata = () => {
-            video.currentTime = isFinite(video.duration) && video.duration > 0
-              ? Math.min(1, video.duration * 0.1)
-              : 0.5
-          }
-          video.onseeked = () => res()
-          video.onerror = () => res()
-        })
-        const oc = new OffscreenCanvas(320, 180)
-        oc.getContext('2d')!.drawImage(video, 0, 0, 320, 180)
-        const imgBitmap = oc.transferToImageBitmap()
-        const canvas = document.createElement('canvas')
-        canvas.width = 320; canvas.height = 180
-        canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(imgBitmap)
-        setThumbUrl(canvas.toDataURL('image/jpeg', 0.7))
-      } catch {
-      } finally {
-        if (objectUrl) URL.revokeObjectURL(objectUrl)
-        semaphore.release()
-      }
+      const url = await videoThumbnail(file.filePath)
+      if (url) setThumbUrl(url)
     } catch {
     } finally {
       setLoading(false)
     }
-  }, [file.filePath, thumbUrl, loading, semaphore])
+  }, [file.filePath, thumbUrl, loading])
 
   useEffect(() => {
     const el = containerRef.current
@@ -161,33 +133,64 @@ function VideoThumbnail({
     return () => obs.disconnect()
   }, [loadThumbnail])
 
+  const { angle, club } = parseSwingName(file.name)
+  const when = file.mtimeMs ? new Date(file.mtimeMs) : null
   return (
-    <button
-      onClick={onClick}
-      className="group flex flex-col rounded-lg overflow-hidden bg-black/40 border border-white/5 hover:border-accent-500/40 transition-colors text-left"
+    <div
+      className={cn(
+        'group relative flex flex-col rounded-lg overflow-hidden bg-black/40 border transition-colors',
+        selected ? 'border-accent-500 ring-1 ring-accent-500/50' : 'border-white/5 hover:border-accent-500/40'
+      )}
     >
-      <div ref={containerRef} className="relative aspect-video bg-black">
-        {thumbUrl
-          ? <img src={thumbUrl} className="w-full h-full object-cover" alt="" />
-          : <div className="w-full h-full flex items-center justify-center text-white/10 text-xs">
-              {loading ? 'Loading…' : ''}
-            </div>
-        }
-      </div>
-      <div className="px-2 py-1.5">
+      <button onClick={onClick} title={`Open in Analyze: ${file.name}`} className="text-left">
+        <div ref={containerRef} className="relative aspect-[4/5] bg-black">
+          {thumbUrl
+            ? <img src={thumbUrl} className="w-full h-full object-cover" alt="" />
+            : <div className="w-full h-full flex items-center justify-center text-white/10 text-xs">
+                {loading ? 'Loading…' : ''}
+              </div>
+          }
+        </div>
+      </button>
+      <button
+        onClick={onSelect}
+        title={selected ? 'Unselect' : 'Select to compare'}
+        aria-pressed={selected}
+        className={cn(
+          'absolute top-1.5 right-1.5 w-6 h-6 rounded-full border flex items-center justify-center transition-opacity',
+          selected ? 'bg-accent-500 border-accent-500 text-black opacity-100' : 'bg-black/60 border-white/30 text-transparent opacity-0 group-hover:opacity-100'
+        )}
+      >
+        <Check size={13} strokeWidth={3} />
+      </button>
+      <div className="px-2 py-1.5 flex flex-col gap-1 min-w-0">
         <p className="text-xs text-white/60 group-hover:text-white/90 truncate transition-colors">{file.name}</p>
+        {(angle || club || when) && (
+          <div className="flex items-center gap-1.5 min-w-0">
+            <AngleClubTags angles={[angle]} club={club} />
+            {when && (
+              <span className="text-[11px] text-white/30 truncate">
+                {when.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: when.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })}
+              </span>
+            )}
+          </div>
+        )}
       </div>
-    </button>
+    </div>
   )
 }
+
+type FolderSort = 'newest' | 'oldest' | 'name'
 
 function FolderPane({ onOpen, onNavigate }: { onOpen: (clip: Clip) => void; onNavigate: (route: AppRoute) => void }) {
   const { libraryDir, setLibraryDir } = useSettingsStore()
   const [files, setFiles] = useState<LibraryFile[]>([])
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(false)
-  // Stable semaphore for this mount — recreated only when component remounts
-  const semaphoreRef = useRef(makeSemaphore(4))
+  const [angleFilter, setAngleFilter] = useState<string>('all')
+  const [clubFilter, setClubFilter] = useState<string>('all')
+  const [sort, setSort] = useState<FolderSort>('newest')
+  const [selected, setSelected] = useState<string[]>([])
 
   const scan = useCallback(async (dir: string) => {
     if (!dir) return
@@ -210,11 +213,12 @@ function FolderPane({ onOpen, onNavigate }: { onOpen: (clip: Clip) => void; onNa
 
   useEffect(() => {
     if (libraryDir) scan(libraryDir)
+    setSelected([])
   }, [libraryDir])
 
-  const open = (file: LibraryFile): void => {
+  const toClip = (file: LibraryFile): Clip => {
     const { angle, club } = parseSwingName(file.name)
-    onOpen({
+    return {
       // Same id as Analyze's Library tab, so a clip is only listed once
       id: `lib-${file.filePath}`,
       name: file.name,
@@ -229,27 +233,70 @@ function FolderPane({ onOpen, onNavigate }: { onOpen: (clip: Clip) => void; onNa
       club,
       tags: [],
       annotations: []
-    })
+    }
   }
+  const open = (file: LibraryFile): void => onOpen(toClip(file))
 
-  const filtered = query
-    ? files.filter((f) => f.name.toLowerCase().includes(query.toLowerCase()))
-    : files
+  // Angle/club come from the file name ("Tiger - FO - Driver.mp4", "capture.DL.03.Iron.mp4")
+  const parsed = useMemo(() => files.map((f) => ({ f, ...parseSwingName(f.name) })), [files])
+  const clubsInFolder = useMemo(() => [...new Set(parsed.map((p) => p.club).filter(Boolean))].sort(), [parsed])
+  const filtered = useMemo(() => {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+    const out = parsed.filter((p) => {
+      if (angleFilter !== 'all' && (p.angle || 'none') !== angleFilter) return false
+      if (clubFilter !== 'all' && (p.club || 'none') !== clubFilter) return false
+      if (words.length) {
+        const hay = `${p.f.name} ${p.angle} ${p.club} ${p.player}`.toLowerCase()
+        if (!words.every((w) => hay.includes(w))) return false
+      }
+      return true
+    })
+    out.sort((a, b) => {
+      if (sort === 'name') return a.f.name.localeCompare(b.f.name, undefined, { numeric: true })
+      const d = (a.f.mtimeMs ?? 0) - (b.f.mtimeMs ?? 0)
+      return sort === 'newest' ? -d : d
+    })
+    return out.map((p) => p.f)
+  }, [parsed, query, angleFilter, clubFilter, sort])
+  const filtersOn = !!query || angleFilter !== 'all' || clubFilter !== 'all'
+  const clearFilters = () => { setQuery(''); setAngleFilter('all'); setClubFilter('all') }
+
+  const toggleSelect = (path: string) =>
+    setSelected((prev) => (prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path].slice(-2)))
+  const compare = () => {
+    const [a, b] = selected.map((p) => files.find((f) => f.filePath === p))
+    if (a && b) openClips(toClip(a), toClip(b))
+  }
+  const chooseFolder = async () => {
+    const dir: string | null = await api()?.settings.setLibraryDir()
+    if (dir) setLibraryDir(dir)
+  }
 
   if (!libraryDir) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-4 text-white/30">
         <BookOpen size={40} strokeWidth={1} />
         <div className="text-center">
-          <p className="text-sm mb-1">No library folder on this PC</p>
-          <p className="text-xs text-white/20">Pick a folder in Settings, or switch to the Pro Library above</p>
+          <p className="text-sm mb-1 text-white/50">Pick a folder of swing videos</p>
+          <p className="text-xs text-white/30 max-w-sm">
+            Any folder on this PC or a drive (for example <span className="font-mono">G:\My Drive\Swing Database</span>).
+            Your own captures and imports show up in Favorites once you star them.
+          </p>
         </div>
-        <button
-          onClick={() => onNavigate('settings')}
-          className="flex items-center gap-1.5 px-4 py-2 rounded bg-white/5 hover:bg-white/10 text-sm text-white/50 hover:text-white/80 transition-colors"
-        >
-          <Settings size={14} /> Configure in Settings
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={chooseFolder}
+            className="flex items-center gap-1.5 px-4 py-2 rounded bg-accent-500 text-black text-sm font-semibold hover:bg-accent-400 transition-colors"
+          >
+            <Folder size={14} /> Choose folder…
+          </button>
+          <button
+            onClick={() => onNavigate('settings')}
+            className="flex items-center gap-1.5 px-4 py-2 rounded bg-white/5 hover:bg-white/10 text-sm text-white/50 hover:text-white/80 transition-colors"
+          >
+            <Settings size={14} /> Settings
+          </button>
+        </div>
       </div>
     )
   }
@@ -262,27 +309,85 @@ function FolderPane({ onOpen, onNavigate }: { onOpen: (clip: Clip) => void; onNa
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search clips…"
+          placeholder="Search by name, angle or club…"
           className="flex-1 bg-transparent text-sm text-white/80 placeholder:text-white/20 outline-none"
         />
         {loading && <span className="text-xs text-white/30">Loading…</span>}
-        <span className="text-[11px] text-white/25 font-mono truncate max-w-[40%]" title={libraryDir}>{libraryDir}</span>
+        <button
+          onClick={chooseFolder}
+          title={`Change folder (${libraryDir})`}
+          className="flex items-center gap-1.5 max-w-[40%] px-2 py-1 rounded text-[11px] text-white/35 hover:text-white/80 hover:bg-white/5"
+        >
+          <Folder size={12} className="shrink-0" /><span className="font-mono truncate">{libraryDir}</span>
+        </button>
+        <button onClick={() => scan(libraryDir)} title="Refresh" className="p-1.5 rounded text-white/40 hover:text-white/80 hover:bg-white/5">
+          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+        </button>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-white/5 shrink-0">
+        <div className="flex rounded overflow-hidden border border-white/10">
+          {['all', 'FO', 'DL', 'none'].map((a) => (
+            <button
+              key={a}
+              onClick={() => setAngleFilter(a)}
+              className={cn('h-8 px-2.5 text-[11px] transition-colors', angleFilter === a ? 'bg-white/15 text-white/90' : 'text-white/40 hover:text-white/70')}
+            >
+              {a === 'all' ? 'All angles' : a === 'none' ? 'No angle' : a}
+            </button>
+          ))}
+        </div>
+        <select value={clubFilter} onChange={(e) => setClubFilter(e.target.value)} className="h-8 px-2 rounded bg-white/5 border border-white/10 text-xs text-white/75 outline-none">
+          <option value="all">Any club</option>
+          {clubsInFolder.map((c) => <option key={c} value={c}>{c}</option>)}
+          <option value="none">No club</option>
+        </select>
+        <select value={sort} onChange={(e) => setSort(e.target.value as FolderSort)} className="h-8 px-2 rounded bg-white/5 border border-white/10 text-xs text-white/75 outline-none">
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="name">Name A–Z</option>
+        </select>
+        {filtersOn && (
+          <button onClick={clearFilters} className="h-8 px-2.5 rounded text-[11px] text-white/45 hover:text-white/85 hover:bg-white/5">Clear</button>
+        )}
+        <span className="ml-auto text-[11px] text-white/30">
+          {filtered.length === files.length ? `${files.length} videos` : `${filtered.length} of ${files.length} videos`}
+        </span>
+      </div>
+
+      {selected.length > 0 && (
+        <div className="flex items-center gap-3 px-4 py-2 border-b border-accent-500/20 bg-accent-500/[0.06] text-xs shrink-0">
+          <span className="text-white/70">{selected.length === 1 ? '1 video selected. Pick one more to compare.' : '2 videos selected'}</span>
+          <div className="flex-1" />
+          <button onClick={() => setSelected([])} className="px-2.5 py-1 rounded text-white/50 hover:text-white hover:bg-white/5">Clear</button>
+          <button
+            onClick={compare}
+            disabled={selected.length !== 2}
+            className="flex items-center gap-1.5 px-3 py-1 rounded bg-accent-500 text-black font-semibold hover:bg-accent-400 disabled:opacity-40"
+          >
+            <Columns size={13} /> Compare side by side
+          </button>
+        </div>
+      )}
+
       {filtered.length === 0 && !loading && (
-        <div className="flex-1 flex items-center justify-center text-white/20 text-sm">
-          {query ? 'No matches' : 'No video files found in folder'}
+        <div className="flex-1 flex flex-col items-center justify-center gap-2 text-white/30 text-sm">
+          {files.length ? 'No videos match these filters.' : 'No videos in this folder.'}
+          {files.length
+            ? <button onClick={clearFilters} className="text-xs text-accent-400 hover:underline">Clear filters</button>
+            : <button onClick={chooseFolder} className="text-xs text-accent-400 hover:underline">Choose a different folder</button>}
         </div>
       )}
 
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="grid grid-cols-3 gap-3 xl:grid-cols-4">
+        <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
           {filtered.map((file) => (
             <VideoThumbnail
               key={file.filePath}
               file={file}
               onClick={() => open(file)}
-              semaphore={semaphoreRef.current}
+              selected={selected.includes(file.filePath)}
+              onSelect={() => toggleSelect(file.filePath)}
             />
           ))}
         </div>
@@ -321,7 +426,7 @@ function ProCard({
         className="group w-full flex flex-col rounded-lg overflow-hidden bg-black/40 border border-white/5 hover:border-accent-500/40 disabled:hover:border-white/5 transition-colors text-left"
         title={item.name}
       >
-        <div ref={ref} className="relative aspect-video bg-black">
+        <div ref={ref} className="relative aspect-[4/5] bg-black">
           {url
             ? <img src={url} className="w-full h-full object-cover" alt="" />
             : (
@@ -564,7 +669,7 @@ function ProPane({ onOpen }: { onOpen: (clip: Clip) => void }) {
                 <Folder size={12} /> {g.folder || 'Swing Database'} <span className="text-white/20 normal-case tracking-normal">({g.list.length})</span>
               </h3>
             )}
-            <div className="grid grid-cols-3 gap-3 xl:grid-cols-4">
+            <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
               {g.list.map((it) => (
                 <ProCard
                   key={it.id}

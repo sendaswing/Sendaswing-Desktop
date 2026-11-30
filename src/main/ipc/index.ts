@@ -9,6 +9,8 @@ import { registerPlayerHandlers } from './players'
 import { registerProLibraryHandlers } from './proLibrary'
 import { registerSwingStoreHandlers } from './swingStore'
 import { registerPhoneUploadHandlers } from './phoneUpload'
+import { registerSystemStatsHandlers } from './systemStats'
+import { registerScorecardHandlers } from './scorecard'
 
 export function registerIpcHandlers(win: BrowserWindow): void {
   registerRecordingHandlers()
@@ -21,4 +23,6 @@ export function registerIpcHandlers(win: BrowserWindow): void {
   registerProLibraryHandlers(win)
   registerSwingStoreHandlers()
   registerPhoneUploadHandlers(win)
+  registerSystemStatsHandlers()
+  registerScorecardHandlers()
 }

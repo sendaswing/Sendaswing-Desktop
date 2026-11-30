@@ -36,19 +36,19 @@ type Renames = Array<{ from: string; to: string }>
 
 const api = (): any => (window as any).electronAPI
 
-const ANGLE_RE = /^(?:capture|import)\.(FO|DL|Other)\./i
-const CLUB_RE = /\.(Driver|FW|Hybrid|Iron|Wedge|Putt)\.[A-Za-z0-9]+$/i
+const ANGLE_RE = /^(?:capture|import)\.(FO|DL|Other)\.|^(?:Driver|FW|Hybrid|Iron|Wedge|Putt)-(FO|DL|Other)-/i
+const CLUB_RE = /\.(Driver|FW|Hybrid|Iron|Wedge|Putt)\.[A-Za-z0-9]+$|^(Driver|FW|Hybrid|Iron|Wedge|Putt)-/i
 
 function angleOfName(name: string): CameraAngle {
   const m = name.match(ANGLE_RE)
   if (!m) return ''
-  const up = m[1].toUpperCase()
+  const up = (m[1] ?? m[2]).toUpperCase()
   return up === 'FO' || up === 'DL' ? up : 'Other'
 }
 function clubOfName(name: string): ClubType {
   const m = name.match(CLUB_RE)
   if (!m) return ''
-  const c = m[1].toLowerCase()
+  const c = (m[1] ?? m[2]).toLowerCase()
   return (['Driver', 'FW', 'Hybrid', 'Iron', 'Wedge', 'Putt'] as ClubType[]).find((x) => x.toLowerCase() === c) ?? ''
 }
 
@@ -88,7 +88,7 @@ interface SwingDbStore {
   saveTagsNotes: (filePath: string, patch: { tags?: string[]; notes?: string }) => Promise<boolean>
   /** Angle / club / player. Returns an error message, or null when it worked. */
   retag: (filePath: string, changes: RetagChanges) => Promise<string | null>
-  rescan: () => Promise<{ total: number; added: number; removed: number } | null>
+  rescan: () => Promise<{ total: number; added: number; removed: number; renamed?: number } | null>
 }
 
 export const useSwingDbStore = create<SwingDbStore>()((set, get) => ({

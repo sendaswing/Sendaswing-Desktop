@@ -58,6 +58,8 @@ function timeOf(ms: number): string {
 
 function swingLabel(r: SwingRecord): string {
   const n = r.number !== null ? String(r.number).padStart(2, '0') : ''
+  // Tagged names (Driver-FO-01): the club and its number
+  if (r.club && r.number !== null && /^(Driver|FW|Hybrid|Iron|Wedge|Putt)-/i.test(r.name)) return `${r.club} ${n}`
   if (r.kind === 'capture') return `Swing ${r.number ?? ''}`.trim()
   if (r.kind === 'import') return `Import ${n}`.trim()
   return r.name.replace(/\.[^.]+$/, '')
@@ -119,7 +121,7 @@ function SwingCard({
         selected ? 'border-accent-500 ring-1 ring-accent-500/50' : 'border-white/5 hover:border-accent-500/40'
       )}
     >
-      <button onClick={onOpen} title={`Open in Analyze: ${r.name}`} className="relative aspect-video bg-black text-left">
+      <button onClick={onOpen} title={`Open in Analyze: ${r.name}`} className="relative aspect-[4/5] bg-black text-left">
         <Thumb filePath={r.filePath} />
       </button>
 
@@ -477,7 +479,7 @@ export function FavoritesPane() {
     setRescanning(true)
     try {
       const r = await rescan()
-      if (r) showToast(`Rescan done: ${r.total} videos${r.added ? `, ${r.added} added` : ''}${r.removed ? `, ${r.removed} missing removed` : ''}.`)
+      if (r) showToast(`Rescan done: ${r.total} videos${r.renamed ? `, ${r.renamed} renamed to Club-Angle-NN` : ''}${r.added ? `, ${r.added} added` : ''}${r.removed ? `, ${r.removed} missing removed` : ''}.`)
     } finally {
       setRescanning(false)
     }
@@ -614,7 +616,7 @@ export function FavoritesPane() {
                   <h3 className="mb-2 text-[11px] uppercase tracking-wider text-white/40">
                     {dateHeading(g.date)} <span className="text-white/20 normal-case tracking-normal">· {g.date}</span>
                   </h3>
-                  <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
+                  <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
                     {g.items.map((r) => (
                       <SwingCard
                         key={r.filePath}

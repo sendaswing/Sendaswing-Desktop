@@ -37,21 +37,36 @@ Core workflows the app supports:
   below the strip), then session history (left) and the **right panel**
   (right). Right panel widgets (`home/Widget.tsx`) collapse to their title
   bar with a one-line summary, and the whole panel minimizes to an icon strip;
-  both remembered in `store/homeLayoutStore.ts`. Widgets: **Ready check**
+  both remembered in `store/homeLayoutStore.ts`. Widgets: **System Check**
   (`useReadyStatus` + `ReadyCheck` in `home/ReadyCheck.tsx`: cameras, capture
-  mode, trigger mic, stream, free disk via `fs:disk-space`), **<Player>'s
+  mode, trigger mic, CPU / RAM / GPU usage via `system:stats`
+  (`ipc/systemStats.ts`: CPU from os.cpus deltas, RAM incl. the app's own
+  share, GPU from one hidden PowerShell reading the Windows "GPU Engine 3D"
+  counters every 2 s, started on first request and stopped after 15 s with no
+  requests), free disk via `fs:disk-space`), **<Player>'s
   practice** (`profile/PlayerStats.tsx`) and **Activity**
   (`home/ActivityCard.tsx` + `SessionMap.tsx`, everyone). Recordings load
   through `lib/home/useRecordings.ts`; opening swings goes through
   `lib/home/openSwing.ts`. All stats are computed live in `lib/home/stats.ts`
   (sessions = days with swings, weeks start Monday). Data comes from
   `fs:list-recordings` (main, two folders deep); grouping lives in
-  `lib/home/swings.ts` and understands both `MM.DD.YYYY.FO.3.mp4` names and the
-  planned `<date>/<Player>/FO.3.mp4` session folders.
+  `lib/home/swings.ts` and understands the Swing Database names (below); it
+  can still read legacy pre-Nov-28 `MM.DD.YYYY.FO.3.mp4` files, but nothing
+  writes dot dates any more — **all dates are YYYY-MM-DD (D1)**.
 - **Profile tab** (`components/profile/ProfileView.tsx`) — every player on the
   left (profiles A–Z, then player folders with no profile), the selected
-  profile on the right: stats + `ProfileForm`, edited in place (no popup; a
-  Save/Discard bar appears once something changed). Profiles live in
+  profile on the right: practice stats (`PlayerStats`), then **`PlayerData`**
+  (Nov 29: filled in automatically, no typing: Scorecard card from the
+  golfer's `scorecard.json` via `scorecard:load`, with sessions, grades, and
+  per-club usual numbers + tendency from spin axis/offline; Swings card from
+  the swing index, with club/angle mix, captures vs imports and favorites;
+  "Earlier notes", the old typed fields shown read-only), then `ProfileForm`
+  edited in place (no popup; a Save/Discard bar appears once something
+  changed). The form only keeps **basic info** (name, handed, email, phone,
+  client since, home course), **handicap** (index, GHIN) and **coaching**
+  (working on, coach notes). Ball flight, usual miss, goals, drills, equipment
+  and numbers are no longer edited, but stay in `players.json`; prefer adding
+  data the app can work out itself over new fill-in fields. Profiles live in
   `store/playerStore.ts`, saved to `players.json` in userData via
   `players:load`/`players:save`, matched to recordings by player folder name
   (case-insensitive; "Guest" is reserved). `activePlayer` (persisted) is whose
@@ -87,15 +102,24 @@ Core workflows the app supports:
   `Recordings/<YYYY-MM-DD>/import.NN.mp4`, first one opens in Analyze. Used by
   Home drop/Import, Analyze drop and the clip panel's Open button. **Trim &
   Import** (`convert:start`, `ImportView.tsx`, scissors buttons) — in/out points
-  and options, still saved flat as `MM.DD.YYYY.<Angle>.N.mp4`. Both go through
+  and options, saved through `importPath()` like Quick Import (same day
+  folder, same `import.NN` / `<Club>-<Angle>-NN` names). Both go through
   `encodeStudio()` in `ipc/convert.ts` — use it for any new studio-format
   encode. The **Pro Library** (`ipc/proLibrary.ts`) also runs downloads through
   it, so tour swings scrub like imports; if that fails it keeps the original.
 - **Swing Database** (Nov 2026, decision D13, `ipc/swingStore.ts`) — the one
   folder everything is saved in (settings `recordingsDir` + `swingRootChosen`;
   chosen on first launch by `layout/SwingRootSetup.tsx`):
-  `<DB>/<Player>/<YYYY-MM-DD>/capture.<FO|DL|Other>.NN[.<Club>].mp4`,
-  `import[.<Angle>].NN.mp4`; `Guest/` when no player; `Tour Library/<Drive
+  `<DB>/<Player>/<YYYY-MM-DD>/` with **untagged** `capture.<FO|DL|Other>.NN.mp4`
+  / `import[.<Angle>].NN.mp4`, and **club-tagged** `<Club>-<Angle>-NN.mp4`
+  (`Driver-FO-01.mp4`, `Iron-01.mp4` with no angle) for captures, Quick/Trim
+  imports alike (Brendan, Nov 29). Tagged NN counts that club's swings in the
+  folder (`nextNumber(dir, kind, club)`; FO + DL of one swing share it);
+  untagged NN counts that kind. Tagging/untagging later renames through
+  `swings:retag`; whether a tagged file was a capture or import is kept in the
+  index (`kind`). Rescan also converts older `capture.FO.01.Driver.mp4` names.
+  Quick Import tags a club found in the source name ("… 7 Iron.mov").
+  `Guest/` when no player; `Tour Library/<Drive
   subfolders>/<real name>.mp4` for Pro Library downloads; `swing-index.json` in
   the root (keyed by path relative to the root, forward slashes) holds what names
   can't: favorites, tags, notes, original import name, Drive id. ALWAYS build
@@ -119,8 +143,10 @@ Core workflows the app supports:
   call: no same-Wi-Fi server; if the relay is down the feature is simply off).
   Worker + R2 at `sendaswing-relay.brendan-e43.workers.dev`, source in
   `relay/worker.js` (paste into the Cloudflare dashboard editor to deploy).
-  Nothing talks to the relay until **Generate QR code** is clicked (keeps idle
-  PCs off the free tier). Then the PC opens a session (Bearer
+  Nothing talks to the relay until **From phone** is clicked on Home (keeps idle
+  PCs off the free tier): opening the card makes the code straight away (or
+  shows the one already open); after Close/an error a **New QR code** button
+  makes another. Then the PC opens a session (Bearer
   `MAIN_VITE_RELAY_TOKEN` = the Worker's `APP_TOKEN` secret); the QR is the
   session link; the code closes after 15 quiet minutes (`OPEN_WINDOW_MS`;
   the Worker stamps `activeAt` when the phone opens the link or starts a
@@ -144,9 +170,10 @@ Core workflows the app supports:
   starred swings, incl. Tour Library ones; filters golfer / angle / club /
   kind / tag / date range, search incl. notes, newest/oldest, tick two →
   Compare, pencil → editor drawer for player/angle/club/tags/notes, Rescan),
-  **Pro Library**, and **My Folder** (any folder of videos). The settings key
-  is still `librarySource: 'mine'` for the Favorites tab. `MySwingsPane.tsx`
-  is an unused leftover (delete).
+  **Pro Library**, and **My Folder** (any folder of videos: search by name /
+  angle / club, angle + club filters, newest / oldest / name sort, tick two →
+  Compare, Choose folder… straight from the tab). The settings key
+  is still `librarySource: 'mine'` for the Favorites tab.
 - **Favorites** — a swing must be starred to appear in Library → Favorites.
   Every swing thumbnail has the star top-left (`common/FavoriteStar.tsx`,
   with `AngleClubTags` for the tags under a thumbnail): Home cards, Favorites
@@ -156,18 +183,58 @@ Core workflows the app supports:
   the Swing Database (My Folder thumbnails have no star). Analyze's clip panel groups clips by day (today open,
   past days collapsed, newest first); its angle/club buttons rename saved
   swings through `swings:retag`.
-- **Scorecard** (beta frame, Nov 29 2026, `components/scorecard/ScorecardView.tsx`)
-  — shot list / full data set tiles / score panel. The scoring algorithm is
-  NOT installed: it plugs in as a `ScoringEngine` (`lib/scorecard/types.ts`)
-  registered in `lib/scorecard/engine.ts` (put the engine in
-  `lib/scorecard/engines/<name>.ts`). Shots can be entered by hand for now
-  (kept for the app run only); screen-scan capture of sim/launch-monitor
-  data tiles comes later.
+- **Scorecard** (beta, Nov 29 2026, `components/scorecard/ScorecardView.tsx`)
+  — shot list (live grade per shot) / data tiles + session grades / shot
+  grade panel. Engine installed: **Golf Skill Rating v2**
+  (`lib/scorecard/engines/golfSkillRating.ts`, Brendan's golf-flight-rankings
+  algorithm; spec = his Claude Doc "Golf Skill Rating v2", linked in the file
+  header). 100 = a perfect shot for THAT golfer: target carry comes from their
+  own ball speed (median of the session, first 3 shots per club = warm-up),
+  shot grade = 70% accuracy to that target + 30% strike/flight; per-club
+  session grade = 65% quality + 15% ball-speed CV + 15% smash SD + 5% distance
+  check; overall = club groups weighted 25/15/15/25/20. **Live** mode (running
+  grade, rolling 10-shot baseline) and **Test** mode (N shots per club,
+  downside-weighted). All tuning numbers live in `TUNING` / `CLUB_TABLE` at the
+  top of the engine — calibrate there, don't scatter constants. The engine
+  reproduces every worked example in the doc (A 94.2, B 83.1, shank 12.8,
+  15-shot test 86.3, wrong-club check 51) — re-check those after any change.
+  Engines may implement `gradeSession` (whole session) or the older `score`
+  (per shot); register in `lib/scorecard/engine.ts`. Shots are entered by hand
+  for now. **Session, learning, files** (Nov 29): the session lives in
+  `store/scorecardStore.ts` (shared by the Scorecard tab and the Capture
+  widget; AppShell calls `loadFor(activePlayer)` when the player changes).
+  Every shot is saved through `scorecard:save` (`ipc/scorecard.ts`) to
+  `<DB>/<Player>/<YYYY-MM-DD>/scorecard.json` (that day's shots + grades) and
+  folded into the golfer's personal `<DB>/<Player>/scorecard.json` (one
+  per-club metric summary per session date + combined `learned` numbers;
+  Welford count/mean/spread, so re-saving a session never double-counts).
+  Learning helpers in `lib/scorecard/profile.ts`, derived values in
+  `lib/scorecard/useScorecard.ts`. Each shot is tagged with the club from
+  `ClubPicker` ("What club are you hitting?"); a club's numbers are **known**
+  after 3 shots (`CALIBRATED_SHOTS`) and each new shot then lists up to 3
+  metrics furthest from usual (≥ 1.5 spreads, `FLAG_Z`, with `MIN_SPREAD`
+  floors). First launch (once per PC, `introSeen`/`calibrationSeen`):
+  `ScorecardIntro` = short intro (art placeholder, marked `ART:`) then
+  "Take 3 swings with a 7 iron" calibration prompt. **Capture widget**
+  (`scorecard/ScorecardWidget.tsx`, bottom-right over the camera grid,
+  collapsible/hideable): club, last shot grade, running grade, top
+  deviations. It only reads the scorecard store. Rule for screen scan and
+  anything else that runs beside Capture: cameras and capture/saving come
+  FIRST — never open a camera, never touch the capture buffers, run at low
+  priority and throttled, skip work while a buffered save/encode is running.
+  **Screen scan** (later):
+  `lib/scorecard/simLayouts.ts` has where 12 sim screens draw their data tiles
+  (GSPro, Trackman TPS/Range, FSX Play/Pro, E6 Connect, Uneekor Refine/View,
+  Awesome Golf, TGC 2019; normalised boxes, measured Nov 29) plus
+  `matchTileLabel()` and `parseTileValue()` — match tiles by their LABEL, never
+  by position (most sims let users reorder tiles).
 - **Settings** — recordings folder and library folder, stored in
   `settings.json` under Electron's userData path. Capture/replay preferences
   and hotkeys live in the renderer's persisted `settingsStore` (localStorage).
-- **Stream window** — a separate "SaS Stream" window (Sidebar → Stream, or
-  Settings → Stream Window) for OBS Window Capture. On Capture it shows the
+- **Stream window** — a separate "SaS Stream" window (opened/closed ONLY with
+  the Stream button at the bottom of the sidebar; Brendan, Nov 29: no toggle in
+  System Check or Settings — Settings keeps just the OBS help text and the
+  "Show labels on stream" option) for OBS Window Capture. On Capture it shows the
   live cameras laid out like the Capture grid (1 = full, 2 = side by side,
   3–4 = 2×2); on Analyze it replays the swing — every angle of the latest
   buffered swing, all starting together at the replay speed, looping, kept in
@@ -258,8 +325,8 @@ electron.vite.config.ts  Path aliases: @renderer @lib @store @hooks @components
   new native capability means touching all three places.
 - **Recording** streams MediaRecorder chunks over IPC (`recording:init` →
   `recording:chunk` → `recording:finalize`) into a write stream. Files are
-  named `MM.DD.YYYY.<Angle>.<N>.<mp4|webm>` and the swing number N auto-
-  increments per day (`recording:next-swing-number`).
+  named by `capturePath()` (Swing Database names above); the swing number comes
+  from `recording:next-swing-number(player, club)` — per club when tagged.
 - **Buffered capture** (`lib/recording/BufferedRecorder.ts`): ONE WebCodecs
   H.264 `VideoEncoder` per camera (hardware preferred) fed by
   `MediaStreamTrackProcessor` on a clone of the camera track. Encoded chunks go
@@ -350,14 +417,16 @@ electron.vite.config.ts  Path aliases: @renderer @lib @store @hooks @components
 
 ## Known gotchas
 
+- In main, read `import.meta.env` as `unknown` (it also holds booleans like
+  DEV/PROD): `(import.meta.env as unknown as Record<string, unknown>)[name]`.
+  Casting straight to `Record<string, string>` fails `typecheck:node`.
 - Node 24 breaks the build — use Node 20 via `nvm use 20`.
 - `npm install` fails without `--legacy-peer-deps`.
 - VS Code may warn "Git not found" if only GitHub Desktop is installed — that is
   a VS Code integration warning, not a project error.
-- The project folder on the second computer is inside OneDrive
-  (`OneDrive\Documents\GitHub\Sendaswing-Desktop`). OneDrive syncing
-  `node_modules` can be slow; if installs hang, pause OneDrive sync or move the
-  folder outside OneDrive.
+- Project folders: **bbgolf** (laptop) `C:\SaS-Desktop\Sendaswing-Desktop`;
+  **BEEF** (garage PC) has its own local clone. Keep the project out of
+  OneDrive/Google Drive folders: syncing `node_modules` makes installs crawl.
 
 ## Roadmap / open ideas
 
@@ -409,15 +478,19 @@ electron.vite.config.ts  Path aliases: @renderer @lib @store @hooks @components
 - [x] Native Explorer drag-and-drop uses `webUtils.getPathForFile` in preload
 - [x] `extractAvcC` in `ChunkDemuxer.ts` — implemented (serializes avcC/hvcC box)
 - [x] Async file reads (`fs.promises.readFile`) in `fs:read-file-as-buffer`
-- [ ] Import feature (Sep 2026): test on iPhone HEVC .mov, portrait video,
+- [ ] Import feature (Sep 2026): test on iPhone HEVC .mov (✓ Nov 29), portrait video,
       240 fps slo-mo, and a VFR screen recording; verify preview seeking works
       through `sas-media://` (Range requests) in the packaged build
 - [x] Opening/dropping a raw file in Analyze is converted first (Quick Import since Nov 2026)
 - [ ] Introductory / welcome screen on first launch (logo, maybe a quick tour
       of Capture / Import / Analyze). Idea floated Sep 2026 — decide at
       pre-release time.
-- [ ] Library/ClipBrowser thumbnails: switch to `sas-media://` URLs instead of
-      `readFileAsBuffer` copies
+- [x] Library/ClipBrowser/Home thumbnails stream through `sas-media://`
+      (`lib/utils/videoThumb.ts`: Windows thumbnail → frame grab via
+      sas-media with CORS headers → old whole-file copy only as a last resort).
+      Every thumbnail is shown **4:5 portrait** (`aspect-[4/5]` + object-cover;
+      Brendan, Nov 29: most swing clips are cropped to that). Frame grabs keep
+      the video's own shape; the card does the crop.
 - [ ] Packaging: `build/icon.ico`, `author` in package.json, move renderer-only
       deps (react, radix, lucide, mp4box, zustand, immer, tailwind-merge, clsx)
       to devDependencies so the installer doesn't ship them twice
@@ -427,8 +500,8 @@ electron.vite.config.ts  Path aliases: @renderer @lib @store @hooks @components
       do NOT reintroduce canvas redraws into any recording path
 - [x] `VideoFrameExtractor` allocates a new OffscreenCanvas per frame — reuse one
 - [x] `useKeyboardShortcuts` re-registers its listener on every render (handlers ref)
-- [ ] iPhone HEVC `.mov` files likely fail to decode on Windows without the HEVC
-      extension — show a clear message instead of hanging
+- [x] iPhone HEVC `.mov`: imports fine through ffmpeg (Brendan, Nov 29 2026),
+      so no warning needed — dropped
 - [ ] Buffered capture: real-world test with the range cameras + trigger mic —
       tune threshold, confirm pre-roll timing lines up (impact lands ~pre-roll
       seconds in), and time the save→replay delay. First test (Sep 25 2026,

@@ -6,12 +6,11 @@ import { useSettingsStore } from '../../store/settingsStore'
 import { useImportQueueStore } from '../../store/importQueueStore'
 import { useSwingDbStore, useFavoritePaths } from '../../store/swingDbStore'
 import { FavoriteStar, AngleClubTags } from '../common/FavoriteStar'
+import { videoThumbnail } from '../../lib/utils/videoThumb'
 import { useUiStore } from '../../store/uiStore'
 import { cn } from '../../lib/utils/cn'
-import { makeSemaphore } from '../../lib/utils/semaphore'
 import type { Clip, CameraAngle, ClubType } from '../../types/clip'
 
-const thumbSemaphore = makeSemaphore(3)
 
 const ANGLES: CameraAngle[] = ['FO', 'DL', 'Other']
 const CLUBS: ClubType[] = ['Driver', 'Iron', 'Wedge', 'FW', 'Hybrid', 'Putt']
@@ -233,9 +232,13 @@ export function ClipBrowser() {
                     <span className="flex-1 truncate">{dayTitle(g.day)}</span>
                     <span className="font-normal text-white/30">{g.clips.length}</span>
                   </button>
-                  {open && g.clips.map((clip) => (
-                    <ClipItem key={clip.id} clip={clip} isActive={activeClip?.id === clip.id} />
-                  ))}
+                  {open && (
+                    <div className="grid grid-cols-2 gap-1.5 p-1.5">
+                      {g.clips.map((clip) => (
+                        <ClipItem key={clip.id} clip={clip} isActive={activeClip?.id === clip.id} />
+                      ))}
+                    </div>
+                  )}
                 </div>
               )
             })
@@ -300,7 +303,7 @@ function LibraryPane({
   }
 
   return (
-    <>
+    <div className="grid grid-cols-2 gap-1.5 p-1.5">
       {files.map((f) => {
         const clip = toLibClip(f)
         return (
@@ -312,7 +315,7 @@ function LibraryPane({
           />
         )
       })}
-    </>
+    </div>
   )
 }
 
@@ -327,7 +330,7 @@ function TagEditor({ clipId }: { clipId: string }) {
   // angle/club stick; anything else only changes here, for this session.
   const change = async (meta: { cameraAngle?: CameraAngle; club?: ClubType }) => {
     if (busy) return
-    const named = /^(capture|import)\./i.test(clip.name) && !/[\\/]Tour Library[\\/]/i.test(clip.filePath)
+    const named = /^(capture|import)\.|^(Driver|FW|Hybrid|Iron|Wedge|Putt)-/i.test(clip.name) && !/[\\/]Tour Library[\\/]/i.test(clip.filePath)
     const inDb = named && (await (window as any).electronAPI?.swings?.get?.(clip.filePath)) != null
     if (!inDb) { updateClipMeta(clipId, meta); return }
     setBusy(true)
@@ -339,7 +342,7 @@ function TagEditor({ clipId }: { clipId: string }) {
     const toast = useUiStore.getState().showToast
     if (err) { toast(err, 'error'); return }
     useClipStore.getState().updateClipMeta(clipId, meta)
-    if (meta.club !== undefined && /^capture\./i.test(clip.name)) toast('Club saved (both angles of this swing renamed)')
+    if (meta.club !== undefined) toast(meta.club ? `Tagged ${meta.club}: renamed to ${meta.club}-${clip.cameraAngle ? clip.cameraAngle + '-' : ''}NN` : 'Club removed: renamed back to an untagged name')
   }
 
   return (
@@ -394,47 +397,8 @@ function ClipItem({ clip, isActive, onClick }: { clip: Clip; isActive: boolean; 
     let cancelled = false
 
     const load = async () => {
-      // Fast path: OS shell thumbnail cache (near-instant for MP4)
-      const dataUrl: string | null = await (window as any).electronAPI.fs.getThumbnail(clip.filePath)
-      if (cancelled) return
-      if (dataUrl) { setThumbSrc(dataUrl); return }
-
-      // Fallback: seek video element, gated by semaphore
-      await thumbSemaphore.acquire()
-      if (cancelled) { thumbSemaphore.release(); return }
-      let objectUrl = ''
-      try {
-        const buffer: ArrayBuffer = await (window as any).electronAPI.fs.readFileAsBuffer(clip.filePath)
-        if (cancelled) return
-        const blob = new Blob([buffer])
-        objectUrl = URL.createObjectURL(blob)
-        const video = document.createElement('video')
-        video.src = objectUrl
-        video.muted = true
-        video.preload = 'metadata'
-        video.load()
-        await new Promise<void>((res) => {
-          video.onloadedmetadata = () => {
-            video.currentTime = isFinite(video.duration) && video.duration > 0
-              ? Math.min(1, video.duration * 0.1)
-              : 0.5
-          }
-          video.onseeked = () => res()
-          video.onerror = () => res()
-        })
-        if (cancelled) return
-        const oc = new OffscreenCanvas(192, 108)
-        oc.getContext('2d')!.drawImage(video, 0, 0, 192, 108)
-        const imgBitmap = oc.transferToImageBitmap()
-        const canvas = document.createElement('canvas')
-        canvas.width = 192; canvas.height = 108
-        canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(imgBitmap)
-        if (!cancelled) setThumbSrc(canvas.toDataURL('image/jpeg', 0.7))
-      } catch {
-      } finally {
-        if (objectUrl) URL.revokeObjectURL(objectUrl)
-        thumbSemaphore.release()
-      }
+      const url = await videoThumbnail(clip.filePath, { width: 240, height: 240, isCancelled: () => cancelled })
+      if (url && !cancelled) setThumbSrc(url)
     }
 
     const obs = new IntersectionObserver(
@@ -454,12 +418,12 @@ function ClipItem({ clip, isActive, onClick }: { clip: Clip; isActive: boolean; 
       onClick={onClick}
       title={onClick ? 'Click to load, or drag to a player' : 'Drag to load into a player'}
       className={cn(
-        'w-full text-left border-b border-white/5 transition-colors overflow-hidden select-none',
+        'w-full min-w-0 text-left rounded-md border transition-colors overflow-hidden select-none',
         onClick ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing',
-        isActive ? 'bg-accent-500/15 border-l-2 border-l-accent-500' : 'hover:bg-white/5'
+        isActive ? 'bg-accent-500/15 border-accent-500' : 'border-white/5 hover:bg-white/5'
       )}
     >
-      <div className="relative w-full aspect-video bg-black/60">
+      <div className="relative w-full aspect-[4/5] bg-black/60">
         {thumbSrc
           ? <img src={thumbSrc} className="w-full h-full object-cover" alt="" />
           : <div className="absolute inset-0 flex items-center justify-center">
@@ -468,11 +432,11 @@ function ClipItem({ clip, isActive, onClick }: { clip: Clip; isActive: boolean; 
         }
         <FavoriteStar filePath={clip.filePath} favorite={favs.has(clip.filePath.toLowerCase())} size="xs" />
       </div>
-      <div className="px-2 py-1.5">
-        <p className="text-xs text-white/80 truncate font-medium">{clip.name}</p>
-        <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+      <div className="px-1.5 py-1">
+        <p className="text-[11px] text-white/80 truncate font-medium" title={clip.name}>{clip.name}</p>
+        <div className="flex items-center gap-1 mt-0.5 min-w-0">
           <AngleClubTags angles={[clip.cameraAngle]} club={clip.club} />
-          <span className="text-xs text-white/30 truncate">{clipTime(clip)}{clipTime(clip) && clip.cameraLabel ? ' · ' : ''}{clip.cameraLabel}</span>
+          <span className="text-[10px] text-white/30 truncate">{clipTime(clip) || clip.cameraLabel}</span>
         </div>
       </div>
     </div>

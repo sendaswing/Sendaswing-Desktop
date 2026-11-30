@@ -47,8 +47,9 @@ const handled = new Set<string>()
 const failures = new Map<string, number>()
 
 function env(name: string): string {
-  const e = import.meta.env as Record<string, string | undefined>
-  return (e[name] || process.env[name] || '').trim()
+  // import.meta.env also holds booleans (DEV, PROD), so read it as unknown
+  const v = (import.meta.env as unknown as Record<string, unknown>)[name]
+  return ((typeof v === 'string' && v) || process.env[name] || '').trim()
 }
 
 function relayUrl(): string {

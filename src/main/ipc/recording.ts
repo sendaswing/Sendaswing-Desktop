@@ -26,22 +26,14 @@ interface RecordingSession {
 
 const sessions = new Map<string, RecordingSession>()
 
-/** Today's date as MM.DD.YYYY — the prefix used by every recorded/imported clip. */
-export function todayDateStr(): string {
-  const now = new Date()
-  const mm = String(now.getMonth() + 1).padStart(2, '0')
-  const dd = String(now.getDate()).padStart(2, '0')
-  return `${mm}.${dd}.${now.getFullYear()}`
-}
-
 /**
- * Next swing number for today in this player's folder
- * (<Swing Database>/<Player>/<YYYY-MM-DD>/capture.<Angle>.NN…). Both cameras of
- * one swing share the number.
+ * Next swing number for today in this player's folder. Both cameras of one
+ * swing share it. With a club tag it counts that club's swings
+ * (Driver-FO-03 → 4); without one, capture.<Angle>.NN numbers.
  */
-export function nextSwingNumber(player?: string | null): number {
+export function nextSwingNumber(player?: string | null, club?: string | null): number {
   try {
-    return nextNumber(sessionDir(player), 'capture')
+    return nextNumber(sessionDir(player), 'capture', club ?? '')
   } catch {
     return 1
   }
@@ -93,17 +85,18 @@ function flipToStudio(src: string, dest: string, flipH: boolean, flipV: boolean,
 }
 
 export function registerRecordingHandlers(): void {
-  ipcMain.handle('recording:next-swing-number', (_e, player?: string | null) => nextSwingNumber(player))
+  ipcMain.handle('recording:next-swing-number', (_e, player?: string | null, club?: string | null) => nextSwingNumber(player, club))
 
   ipcMain.handle('recording:init', (_event, { filename, cameraLabel, cameraAngle, club, flipH, flipV, fps, player, swingNumber }: { filename: string; cameraLabel: string; cameraAngle: string; club: string; flipH?: boolean; flipV?: boolean; fps?: number; player?: string | null; swingNumber?: number }) => {
     const sessionId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
     const flip = !!(flipH || flipV)
 
-    // Saved as <Swing Database>/<Player>/<today>/capture.<Angle>.NN[.<Club>].<ext>.
+    // Saved as <Swing Database>/<Player>/<today>/capture.<Angle>.NN.<ext>, or
+    // <Club>-<Angle>-NN.<ext> when a club is tagged.
     // A flipped recording is written raw to a temp file first; finalize flips it
     // into place as an .mp4.
     const recordedExt = filename.match(/\.(webm|mp4)$/i)?.[1]?.toLowerCase() ?? 'webm'
-    const target = capturePath(player ?? null, cameraAngle ?? '', swingNumber ?? nextSwingNumber(player), club ?? '', flip ? 'mp4' : recordedExt)
+    const target = capturePath(player ?? null, cameraAngle ?? '', swingNumber ?? nextSwingNumber(player, club), club ?? '', flip ? 'mp4' : recordedExt)
     const finalPath = target.path
     const finalName = finalPath.split(/[\\/]/).pop()!
     let filePath = finalPath

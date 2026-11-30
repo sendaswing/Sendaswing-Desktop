@@ -1,13 +1,14 @@
 /**
- * Scoring engine registry. Nothing is installed yet, so the Scorecard tab
- * shows "not installed" and keeps shots unscored.
+ * Scoring engine registry. The Scorecard tab uses whichever engine is
+ * registered here.
  *
- * To install Brendan's algorithm (beta):
+ * To swap or add an engine:
  *   1. Put it in lib/scorecard/engines/<name>.ts, exporting a ScoringEngine
  *      (see types.ts).
  *   2. Import it below and call registerScoringEngine(thatEngine).
  */
 import type { ScoringEngine } from './types'
+import { golfSkillRating } from './engines/golfSkillRating'
 
 let engine: ScoringEngine | null = null
 
@@ -19,6 +20,6 @@ export function getScoringEngine(): ScoringEngine | null {
   return engine
 }
 
-// ── Installed engines (none yet) ─────────────────────────────────────────────
-// import { myEngine } from './engines/myEngine'
-// registerScoringEngine(myEngine)
+// ── Installed engine ─────────────────────────────────────────────────────────
+// Golf Skill Rating v2 (Brendan's golf-flight-rankings algorithm, beta)
+registerScoringEngine(golfSkillRating)

@@ -1,5 +1,5 @@
 import { ipcMain, app, dialog, nativeImage } from 'electron'
-import { mkdirSync, readdirSync } from 'fs'
+import { mkdirSync, readdirSync, statSync } from 'fs'
 import type { Dirent } from 'fs'
 import { readFile, readdir, stat, statfs } from 'fs/promises'
 import { join, extname } from 'path'
@@ -155,7 +155,12 @@ export function registerFilesystemHandlers(): void {
 
     const files = entries
       .filter((name) => VIDEO_EXTS.has(extname(name).toLowerCase()))
-      .map((name) => ({ name, filePath: join(dirPath, name) }))
+      .map((name) => {
+        const filePath = join(dirPath, name)
+        let mtimeMs = 0
+        try { mtimeMs = statSync(filePath).mtimeMs } catch { /* keep 0 */ }
+        return { name, filePath, mtimeMs }
+      })
 
     return { folderPath: dirPath, files }
   })

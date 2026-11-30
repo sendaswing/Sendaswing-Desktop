@@ -69,7 +69,9 @@ export function useRecorder() {
     }
 
     setIsRecordingAll(true)
-    const swingNumber: number = await (window as any).electronAPI.recording.nextSwingNumber(usePlayerStore.getState().activePlayer)
+    // Tagged swings are numbered per club (Driver-FO-01, Driver-FO-02 …)
+    const club = activeSlots.find((s) => s.club)?.club ?? ''
+    const swingNumber: number = await (window as any).electronAPI.recording.nextSwingNumber(usePlayerStore.getState().activePlayer, club)
     await Promise.all(activeSlots.map((s) => startRecording(s.index, s.stream, s.label, s.cameraAngle, s.club, swingNumber)))
 
     timerRef.current = setInterval(() => {

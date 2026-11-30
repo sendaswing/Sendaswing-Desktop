@@ -51,8 +51,9 @@ export type ProDownloadResult =
   | { ok: false; error: string; cancelled?: boolean }
 
 function apiKey(): string {
-  const env = import.meta.env as Record<string, string | undefined>
-  return (env.MAIN_VITE_GDRIVE_API_KEY || process.env.MAIN_VITE_GDRIVE_API_KEY || '').trim()
+  // import.meta.env also holds booleans (DEV, PROD), so read it as unknown
+  const v = (import.meta.env as unknown as Record<string, unknown>).MAIN_VITE_GDRIVE_API_KEY
+  return ((typeof v === 'string' && v) || process.env.MAIN_VITE_GDRIVE_API_KEY || '').trim()
 }
 
 function baseDir(): string {

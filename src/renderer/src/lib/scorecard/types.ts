@@ -24,7 +24,7 @@ export interface ShotMetrics {
   faceToPath?: number     // degrees
   dynamicLoft?: number    // degrees
   height?: number         // ft
-  landingAngle?: number   // degrees
+  landingAngle?: number   // degrees (descent angle)
   carry?: number          // yd
   total?: number          // yd
   offline?: number        // yd, + = right
@@ -60,9 +60,61 @@ export interface ScoringContext {
   history: Shot[]
 }
 
+/** Live = running grade as shots arrive; Test = a set number of shots per club. */
+export type ScoringMode = 'live' | 'test'
+
+export interface SessionOptions {
+  mode: ScoringMode
+  /** Test mode: shots per club in the test (e.g. 15) */
+  testShots?: number
+}
+
+/** What one shot shows in the shot list / score panel. */
+export interface ShotGrade {
+  /** 'graded' | 'baseline' (waiting for 3 shots) | 'invalid' (data error) | 'unscored' (club not graded, e.g. putter) */
+  status: 'graded' | 'baseline' | 'invalid' | 'unscored'
+  /** Grade the shot got when it landed (against the baseline at that moment) */
+  live?: ShotScore
+  /** Same shot regraded against the session's current/final baseline */
+  final?: ShotScore
+  /** Why it isn't graded, or extra info */
+  message?: string
+}
+
+export interface ClubSessionGrade {
+  club: string
+  group: string
+  /** Valid shots with this club */
+  shots: number
+  /** 0–100, undefined until there is at least one graded shot (or the test is finished) */
+  grade?: number
+  /** Fewer than 5 shots: grade is shot quality only */
+  provisional: boolean
+  /** ± band on the grade (90% interval) */
+  band?: number
+  breakdown: Array<{ label: string; value: number; weight: number; detail?: string }>
+  /** e.g. 'Check club' */
+  flags: string[]
+  /** Reference ball speed (mph) and expected carry (yd) used for targets */
+  vRef?: number
+  expectedCarry?: number
+  /** Live mode: running (recent-weighted) grade */
+  running?: number
+  /** Test mode progress */
+  test?: { done: number; total: number }
+}
+
+export interface SessionGrade {
+  shots: Record<string, ShotGrade>
+  clubs: ClubSessionGrade[]
+  overall?: { grade: number; provisional: boolean; groups: Array<{ group: string; weight: number; grade: number; shots: number }>; note?: string }
+}
+
 /**
  * The plug-in point for Brendan's scoring algorithm. Implement this in
  * lib/scorecard/engines/<name>.ts and register it in lib/scorecard/engine.ts.
+ * An engine provides `score` (each shot on its own) or `gradeSession` (the
+ * whole session at once: baselines, regrading, club and overall grades).
  */
 export interface ScoringEngine {
   id: string
@@ -70,7 +122,10 @@ export interface ScoringEngine {
   version: string
   /** Metrics the engine needs; the UI flags shots that are missing them */
   requires?: Array<keyof ShotMetrics>
-  score: (shot: Shot, ctx: ScoringContext) => ShotScore | Promise<ShotScore>
+  /** Clubs the engine knows, in bag order (the UI offers these) */
+  clubs?: string[]
+  score?: (shot: Shot, ctx: ScoringContext) => ShotScore | Promise<ShotScore>
+  gradeSession?: (shots: Shot[], opts: SessionOptions) => SessionGrade
 }
 
 /** Labels + units for the data tiles, in display order. */

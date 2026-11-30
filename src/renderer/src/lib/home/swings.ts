@@ -1,10 +1,13 @@
 /**
  * Turns the files in the Swing Database into days → swings for the Home screen.
  *
- *   now:     <Player>/<YYYY-MM-DD>/capture.FO.03.Driver.mp4   (Nov 2026 Swing Database)
- *            <Player>/<YYYY-MM-DD>/import.01.mp4 / import.FO.02.mp4
+ *   now:     <Player>/<YYYY-MM-DD>/capture.FO.03.mp4 / import.01.mp4   (no club tag)
+ *            <Player>/<YYYY-MM-DD>/Driver-FO-01.mp4                 (club tagged)
+ *            older Swing Database names: capture.FO.03.Driver.mp4
  *            Guest/…  = captured with no player picked
- *   older:   MM.DD.YYYY.FO.3.mp4 (flat), <date>/<Player>/FO.3.mp4
+ *   legacy (before Nov 28 2026, read only so old files still show):
+ *            MM.DD.YYYY.FO.3.mp4 (flat), <date>/<Player>/FO.3.mp4
+ *   Dates are always written with dashes, YYYY-MM-DD (decision D1, Nov 24).
  *
  * Every clip that shares a day, a player and a swing number is one swing (FO + DL
  * from a two-camera capture). Anything we can't parse becomes a swing of its own,
@@ -44,9 +47,13 @@ const OLD_NAME = /^(\d{2})\.(\d{2})\.(\d{4})\.([A-Za-z]+)\.(\d+)\.[A-Za-z0-9]+$/
 const NEW_NAME = /^([A-Za-z]+)\.(\d+)\.[A-Za-z0-9]+$/
 /** capture.FO.03.Driver.mp4, import.01.mp4, import.DL.02.mp4 */
 const DB_NAME = /^(capture|import)(?:\.(FO|DL|Other))?\.(\d+)(?:\.[A-Za-z]+)?\.[A-Za-z0-9]+$/i
+/** Driver-FO-01.mp4, Iron-01.mp4 (club tagged; FO + DL of one swing share the number) */
+const TAGGED_NAME = /^(Driver|FW|Hybrid|Iron|Wedge|Putt)(?:-(FO|DL|Other))?-(\d+)\.[A-Za-z0-9]+$/i
 const GUEST_FOLDER = 'guest'
 const ISO_FOLDER = /^(\d{4})-(\d{2})-(\d{2})$/
 const US_FOLDER = /^(\d{2})\.(\d{2})\.(\d{4})$/
+
+const CLUB_TYPES: ClubType[] = ['Driver', 'FW', 'Hybrid', 'Iron', 'Wedge', 'Putt']
 
 const ANGLE_ORDER: Record<string, number> = { FO: 0, DL: 1, Other: 2, '': 3 }
 
@@ -61,7 +68,7 @@ function validDate(y: number, m: number, d: number): Date | null {
   return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d ? date : null
 }
 
-/** A date folder in either format still being decided (ROADMAP D1). */
+/** A date folder: YYYY-MM-DD (D1), or a legacy MM.DD.YYYY folder from before Nov 28. */
 function parseDateFolder(name: string): Date | null {
   let m = name.match(ISO_FOLDER)
   if (m) return validDate(+m[1], +m[2], +m[3])
@@ -82,6 +89,8 @@ interface Parsed {
   angle: CameraAngle
   number: number | null
   isImport: boolean
+  /** Club from a tagged name (Driver-FO-01) */
+  club: ClubType
 }
 
 export function parseRecording(f: RecordingFile): Parsed {
@@ -90,9 +99,15 @@ export function parseRecording(f: RecordingFile): Parsed {
   let number: number | null = null
 
   let isImport = false
-  const db = f.name.match(DB_NAME)
-  const old = db ? null : f.name.match(OLD_NAME)
-  if (db) {
+  let club: ClubType = ''
+  const tagged = f.name.match(TAGGED_NAME)
+  const db = tagged ? null : f.name.match(DB_NAME)
+  const old = db || tagged ? null : f.name.match(OLD_NAME)
+  if (tagged) {
+    club = CLUB_TYPES.find((c) => c.toLowerCase() === tagged[1].toLowerCase()) ?? ''
+    angleRaw = tagged[2] ?? ''
+    number = parseInt(tagged[3], 10)
+  } else if (db) {
     isImport = db[1].toLowerCase() === 'import'
     angleRaw = db[2] ?? ''
     number = parseInt(db[3], 10)
@@ -116,21 +131,21 @@ export function parseRecording(f: RecordingFile): Parsed {
     else player = dir.toLowerCase() === GUEST_FOLDER ? null : dir
   }
 
-  if (!db) isImport = angleRaw.toLowerCase() === 'import'
+  if (!db && !tagged) isImport = angleRaw.toLowerCase() === 'import'
   return {
     date: date ?? new Date(f.mtimeMs),
     player,
     angle: isImport && !db ? '' : toAngle(angleRaw),
     number,
-    isImport
+    isImport,
+    club
   }
 }
 
 const CLUB_IN_NAME = /\.(Driver|FW|Hybrid|Iron|Wedge|Putt)\.[A-Za-z0-9]+$/i
-const CLUB_TYPES: ClubType[] = ['Driver', 'FW', 'Hybrid', 'Iron', 'Wedge', 'Putt']
 
 function clubOf(name: string): ClubType {
-  const m = name.match(CLUB_IN_NAME)
+  const m = name.match(TAGGED_NAME) ?? name.match(CLUB_IN_NAME)
   return m ? CLUB_TYPES.find((c) => c.toLowerCase() === m[1].toLowerCase()) ?? '' : ''
 }
 
@@ -166,11 +181,12 @@ export function groupDays(files: RecordingFile[]): Day[] {
     }
 
     const pairable = p.number !== null && !p.isImport
-    const key = pairable ? `${dayKey}|${p.player ?? ''}|${p.number}` : `${dayKey}|file|${f.filePath}`
+    const key = pairable ? `${dayKey}|${p.player ?? ''}|${p.club}|${p.number}` : `${dayKey}|file|${f.filePath}`
     let swing = swings.get(key)
     if (!swing) {
       const label =
-        p.isImport && p.number !== null ? `Import ${String(p.number).padStart(2, '0')}`
+        p.club && p.number !== null ? `${p.club} ${String(p.number).padStart(2, '0')}`
+        : p.isImport && p.number !== null ? `Import ${String(p.number).padStart(2, '0')}`
         : p.number !== null ? `Swing ${p.number}`
         : f.name.replace(/\.[^.]+$/, '')
       swing = { key, dayKey, player: p.player, label, clips: [], time: 0 }

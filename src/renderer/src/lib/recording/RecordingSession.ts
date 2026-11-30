@@ -30,11 +30,10 @@ export class RecordingSession {
       MediaRecorder.isTypeSupported('video/webm;codecs=vp9')        ? 'video/webm;codecs=vp9' :
       'video/webm'
 
-    const now = new Date()
-    const mm = String(now.getMonth() + 1).padStart(2, '0')
-    const dd = String(now.getDate()).padStart(2, '0')
+    // Only the extension matters: main names and places the file itself
+    // (Swing Database: <Player>/<YYYY-MM-DD>/capture.<Angle>.NN / <Club>-<Angle>-NN).
     const ext = mimeType.includes('mp4') ? 'mp4' : 'webm'
-    const filename = `${mm}.${dd}.${now.getFullYear()}.${this.cameraAngle}.${this.swingNumber}.${ext}`
+    const filename = `recording.${ext}`
 
     // Flips are applied by ffmpeg in the main process when the recording is
     // finalized (same as Buffered mode), so the raw camera stream is recorded

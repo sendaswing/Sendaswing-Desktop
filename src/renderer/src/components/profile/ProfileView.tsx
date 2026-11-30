@@ -6,6 +6,7 @@ import { useRecordings } from '../../lib/home/useRecordings'
 import { playersInRecordings } from '../../lib/home/stats'
 import { ProfileForm } from './ProfileForm'
 import { PlayerStats } from './PlayerStats'
+import { PlayerData } from './PlayerData'
 
 /**
  * Profile tab: every player on the left, the selected profile on the right
@@ -186,6 +187,9 @@ export function ProfileView() {
               <section className="p-4 rounded-xl bg-surface-800 border border-white/5">
                 <PlayerStats days={days} name={selectedName} clientSince={profile?.clientSince} weeks={26} />
               </section>
+
+              {/* Numbers + tendencies from their Scorecard and swings (no typing) */}
+              <PlayerData name={selectedName} profile={profile} />
 
               <ProfileForm
                 key={profile?.id ?? `folder:${selectedName}`}

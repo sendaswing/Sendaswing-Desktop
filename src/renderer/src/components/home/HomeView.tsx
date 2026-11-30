@@ -6,12 +6,12 @@ import {
 import { create } from 'zustand'
 import { useFavoritePaths } from '../../store/swingDbStore'
 import { FavoriteStar, AngleClubTags } from '../common/FavoriteStar'
+import { videoThumbnail } from '../../lib/utils/videoThumb'
 import { useUiStore } from '../../store/uiStore'
 import { useAnalysisStore } from '../../store/analysisStore'
 import { useImportQueueStore } from '../../store/importQueueStore'
 import { usePlayerStore, sameName, NEW_PROFILE } from '../../store/playerStore'
 import { useHomeLayoutStore } from '../../store/homeLayoutStore'
-import { makeSemaphore } from '../../lib/utils/semaphore'
 import { cn } from '../../lib/utils/cn'
 import { groupByPlayer, dayKeyOf, type Day, type Swing } from '../../lib/home/swings'
 import { computeStats, playersInRecordings, relativeDay } from '../../lib/home/stats'
@@ -30,7 +30,6 @@ const VIDEO_EXTS = /\.(mp4|mov|webm|m4v|avi|mkv)$/i
 const MAX_EARLIER_DAYS = 30
 const NO_PLAYER = '__none'
 
-const thumbSemaphore = makeSemaphore(3)
 
 function dayLabel(d: Date): string {
   const today = new Date()
@@ -63,43 +62,8 @@ function Thumb({ filePath, favorite }: { filePath: string; favorite: boolean }) 
     let cancelled = false
 
     const load = async () => {
-      const dataUrl: string | null = await api()?.fs.getThumbnail(filePath)
-      if (cancelled) return
-      if (dataUrl) { setSrc(dataUrl); return }
-
-      await thumbSemaphore.acquire()
-      if (cancelled) { thumbSemaphore.release(); return }
-      let objectUrl = ''
-      try {
-        const buffer: ArrayBuffer = await api().fs.readFileAsBuffer(filePath)
-        if (cancelled) return
-        objectUrl = URL.createObjectURL(new Blob([buffer]))
-        const video = document.createElement('video')
-        video.src = objectUrl
-        video.muted = true
-        video.preload = 'metadata'
-        video.load()
-        await new Promise<void>((res) => {
-          video.onloadedmetadata = () => {
-            video.currentTime = isFinite(video.duration) && video.duration > 0
-              ? Math.min(1, video.duration * 0.1)
-              : 0.5
-          }
-          video.onseeked = () => res()
-          video.onerror = () => res()
-        })
-        if (cancelled) return
-        const canvas = document.createElement('canvas')
-        canvas.width = 320
-        canvas.height = 180
-        canvas.getContext('2d')!.drawImage(video, 0, 0, 320, 180)
-        if (!cancelled) setSrc(canvas.toDataURL('image/jpeg', 0.7))
-      } catch {
-        // leave the placeholder
-      } finally {
-        if (objectUrl) URL.revokeObjectURL(objectUrl)
-        thumbSemaphore.release()
-      }
+      const url = await videoThumbnail(filePath, { isCancelled: () => cancelled })
+      if (url && !cancelled) setSrc(url)
     }
 
     const obs = new IntersectionObserver(
@@ -111,7 +75,7 @@ function Thumb({ filePath, favorite }: { filePath: string; favorite: boolean }) 
   }, [filePath])
 
   return (
-    <div ref={ref} className="relative h-36 rounded-lg overflow-hidden bg-black/60">
+    <div ref={ref} className="relative w-[136px] aspect-[4/5] rounded-lg overflow-hidden bg-black/60">
       {src
         ? <img src={src} className="w-full h-full object-cover" alt="" />
         : <div className="absolute inset-0 flex items-center justify-center"><Film size={20} className="text-white/15" /></div>}
@@ -135,16 +99,19 @@ function SwingCard({ swing, onOpen, favs, className }: { swing: Swing; onOpen: (
       title={`Open in Analyze: ${title}`}
       className={cn('group flex flex-col gap-2 p-2 rounded-xl bg-surface-800 border border-white/5 hover:border-accent-500/50 transition-colors text-left cursor-pointer', className)}
     >
-      <div className={cn('grid gap-1.5', shown.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
+      {/* 4:5 thumbnails (FO + DL side by side); the card is as wide as its thumbnails */}
+      <div className="flex gap-1.5">
         {shown.map((c) => <Thumb key={c.filePath} filePath={c.filePath} favorite={favs.has(c.filePath.toLowerCase())} />)}
       </div>
-      <div className="flex items-center gap-2 px-0.5 min-w-0">
+      <div className="flex flex-col gap-1 px-0.5 min-w-0">
         <span className="text-sm font-semibold text-white/85 group-hover:text-white truncate">
           {swing.label}{extra > 0 && <span className="ml-1.5 text-xs font-normal text-white/40">+{extra} more</span>}
         </span>
-        <AngleClubTags angles={angles} club={club} />
-        <span className="flex-1" />
-        <span className="text-xs text-white/40 shrink-0">{timeLabel(swing.time)}</span>
+        <span className="flex items-center gap-1.5 min-w-0">
+          <AngleClubTags angles={angles} club={club} />
+          <span className="flex-1" />
+          <span className="text-xs text-white/40 shrink-0">{timeLabel(swing.time)}</span>
+        </span>
       </div>
     </div>
   )
@@ -200,7 +167,7 @@ function GolferRows({ dayKey, swings, onOpen, forceOpen = false }: {
             {isOpen && (
               <div className="flex gap-3 overflow-x-auto px-3 pb-3 pt-1 snap-x scroll-px-3 [scrollbar-width:thin]">
                 {g.swings.map((s) => (
-                  <SwingCard key={s.key} swing={s} onOpen={onOpen} favs={favs} className="w-[280px] shrink-0 snap-start" />
+                  <SwingCard key={s.key} swing={s} onOpen={onOpen} favs={favs} className="w-max shrink-0 snap-start" />
                 ))}
               </div>
             )}
@@ -475,7 +442,7 @@ function StartStrip({ dragOver, onImport, onTrimImport }: { dragOver: boolean; o
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-base font-semibold text-white/90">From phone</span>
-            <span className="block text-xs text-white/50 truncate">{phoneOpen ? 'Scan the code below' : 'Show a QR code to scan'}</span>
+            <span className="block text-xs text-white/50 truncate">{phoneOpen ? 'Scan the code below' : 'Make a QR code to scan'}</span>
           </span>
           {phoneOpen ? <ChevronDown size={16} className="text-white/40 shrink-0" /> : <ChevronRight size={16} className="text-white/40 shrink-0" />}
         </button>
@@ -490,7 +457,7 @@ function StartStrip({ dragOver, onImport, onTrimImport }: { dragOver: boolean; o
           >
             <X size={15} />
           </button>
-          <PhoneUploadCard />
+          <PhoneUploadCard onClose={() => setPhoneOpen(false)} />
         </div>
       )}
     </div>
@@ -498,7 +465,7 @@ function StartStrip({ dragOver, onImport, onTrimImport }: { dragOver: boolean; o
 }
 
 const RAIL_WIDGETS = [
-  { id: 'ready', icon: CheckCircle2, title: 'Ready check' },
+  { id: 'ready', icon: CheckCircle2, title: 'System Check' },
   { id: 'player', icon: User, title: 'Player' },
   { id: 'activity', icon: Activity, title: 'Activity' }
 ] as const
@@ -767,7 +734,7 @@ export function HomeView() {
               <Widget
                 id="ready"
                 icon={CheckCircle2}
-                title="Ready check"
+                title="System Check"
                 summary={<><ToneDot tone={ready.verdict.tone} /> {ready.verdict.text}</>}
               >
                 <ReadyCheck status={ready} />

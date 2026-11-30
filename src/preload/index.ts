@@ -12,9 +12,25 @@ const electronAPI = {
       ipcRenderer.invoke('recording:chunk', { sessionId, chunk }),
     finalize: (sessionId: string) =>
       ipcRenderer.invoke('recording:finalize', { sessionId }),
-    /** Next swing number in today's folder for this player (null = Guest). */
-    nextSwingNumber: (player?: string | null): Promise<number> =>
-      ipcRenderer.invoke('recording:next-swing-number', player ?? null)
+    /** Next swing number in today's folder for this player (null = Guest); per club when a club is tagged. */
+    nextSwingNumber: (player?: string | null, club?: string | null): Promise<number> =>
+      ipcRenderer.invoke('recording:next-swing-number', player ?? null, club ?? null)
+  },
+  scorecard: {
+    /** The player's personal scorecard + today's session file (Swing Database). */
+    load: (player: string | null): Promise<{ date: string; profile: unknown; session: unknown; profilePath: string }> =>
+      ipcRenderer.invoke('scorecard:load', player ?? null),
+    /** Save today's session file and fold its summary into the personal scorecard. */
+    save: (req: { player: string | null; date: string; session: unknown; summary: unknown }): Promise<{ ok: boolean; profile?: unknown; error?: string }> =>
+      ipcRenderer.invoke('scorecard:save', req)
+  },
+  system: {
+    /** CPU / RAM / GPU usage for Home's System Check (GPU: Windows, may be null at first). */
+    stats: (): Promise<{
+      cpuPct: number; cpuModel: string; cores: number
+      ramUsedBytes: number; ramTotalBytes: number; appRamBytes: number
+      gpuPct: number | null; gpuName: string | null
+    }> => ipcRenderer.invoke('system:stats')
   },
   fs: {
     openVideo: (defaultPath?: string): Promise<string[]> => ipcRenderer.invoke('fs:open-video', defaultPath),
@@ -114,7 +130,7 @@ const electronAPI = {
     retag: (path: string, changes: { angle?: string; club?: string; player?: string | null }): Promise<unknown> =>
       ipcRenderer.invoke('swings:retag', path, changes),
     /** Rebuild/repair swing-index.json from the folders. */
-    rescan: (): Promise<{ total: number; added: number; removed: number }> => ipcRenderer.invoke('swings:rescan')
+    rescan: (): Promise<{ total: number; added: number; removed: number; renamed: number }> => ipcRenderer.invoke('swings:rescan')
   },
   phone: {
     /** Open (or reuse) a phone upload code on the relay (any network). Closes itself after 15 quiet minutes. */

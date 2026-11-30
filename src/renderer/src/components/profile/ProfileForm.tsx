@@ -7,14 +7,17 @@ import { emptyProfile, sameName, usePlayerStore, type PlayerProfile } from '../.
  * The player profile form, shown in place (Profile tab, first-launch setup,
  * "New player" on the Who's hitting screen). No popup.
  *
- *  - mode "full":  every section; Save/Discard bar appears once something changed
+ *  - mode "full":  basic info, handicap, coaching (working on + coach notes);
+ *                  Save/Discard bar appears once something changed. Swing
+ *                  tendencies, numbers and practice come from the player's
+ *                  data instead (PlayerData: Scorecard + Swing Database).
+ *                  Older typed fields (ball flight, usual miss, goals, drills,
+ *                  equipment, numbers) stay in players.json, shown read-only.
  *  - mode "setup": first launch / quick add: name, handed, email, handicap, GHIN
  *                  and Stay signed in only (the rest can be filled in later)
  *
  * Parents should pass key={profile id} so switching players resets the form.
  */
-const MISSES = ['Slice', 'Hook', 'Push', 'Pull', 'Fat', 'Thin', 'Topped', 'Shank', 'Pop-up', 'Toe strike', 'Heel strike']
-
 /** "12.4", "+1.2", "54", "0": WHS handicap index range is +10 to 54. */
 const HANDICAP_RE = /^\+?\d{1,2}(\.\d)?$/
 
@@ -117,8 +120,6 @@ export function ProfileForm({
   useEffect(() => { if (autoFocus) firstRef.current?.focus() }, [autoFocus])
 
   const set = <K extends keyof PlayerProfile>(k: K, v: PlayerProfile[K]) => setP((x) => ({ ...x, [k]: v }))
-  const setEq = (k: keyof PlayerProfile['equipment'], v: string) => setP((x) => ({ ...x, equipment: { ...x.equipment, [k]: v } }))
-  const setNum = (k: keyof PlayerProfile['numbers'], v: string) => setP((x) => ({ ...x, numbers: { ...x.numbers, [k]: v } }))
 
   const [baseline, setBaseline] = useState(() => JSON.stringify(start))
   const dirty = isNew || JSON.stringify(p) !== baseline
@@ -245,49 +246,12 @@ export function ProfileForm({
 
       {!setup && (
         <>
-          <Section title="Swing">
-            <Field label="Ball flight">
-              <select className={inputCls} value={p.ballFlight} onChange={(e) => set('ballFlight', e.target.value as PlayerProfile['ballFlight'])}>
-                <option value="">—</option>
-                <option value="Draw">Draw</option>
-                <option value="Straight">Straight</option>
-                <option value="Fade">Fade</option>
-              </select>
-            </Field>
-            <Field label="Usual miss">
-              <input className={inputCls} list="sas-misses" value={p.usualMiss} onChange={(e) => set('usualMiss', e.target.value)} placeholder="Slice" />
-              <datalist id="sas-misses">{MISSES.map((m) => <option key={m} value={m} />)}</datalist>
-            </Field>
+          <Section title="Coaching">
             <Field label="Working on" hint="Shows in the Home header" wide>
               <textarea className={areaCls} value={p.focus} onChange={(e) => set('focus', e.target.value)} placeholder="Shallowing the club in transition; keeping trail elbow in front" />
             </Field>
-            <Field label="Goals" wide>
-              <textarea className={areaCls} value={p.goals} onChange={(e) => set('goals', e.target.value)} placeholder="Break 80 by June; more consistent driver" />
-            </Field>
-            <Field label="Drills" hint="One per line" wide>
-              <textarea className={areaCls} value={p.drills} onChange={(e) => set('drills', e.target.value)} placeholder={'Pump drill, 3 × 10\nFeet-together 9-to-3 swings'} />
-            </Field>
-          </Section>
-
-          <Section title="Equipment">
-            <Field label="Driver"><input className={inputCls} value={p.equipment.driver} onChange={(e) => setEq('driver', e.target.value)} placeholder="TaylorMade Qi10, 10.5°, stiff" /></Field>
-            <Field label="Woods / hybrids"><input className={inputCls} value={p.equipment.woods} onChange={(e) => setEq('woods', e.target.value)} placeholder="3W 15°, 4H" /></Field>
-            <Field label="Irons"><input className={inputCls} value={p.equipment.irons} onChange={(e) => setEq('irons', e.target.value)} placeholder="Mizuno JPX 925, 5–PW" /></Field>
-            <Field label="Wedges"><input className={inputCls} value={p.equipment.wedges} onChange={(e) => setEq('wedges', e.target.value)} placeholder="50°, 54°, 58°" /></Field>
-            <Field label="Putter"><input className={inputCls} value={p.equipment.putter} onChange={(e) => setEq('putter', e.target.value)} placeholder="Odyssey 2-Ball, 34 in" /></Field>
-            <Field label="Ball"><input className={inputCls} value={p.equipment.ball} onChange={(e) => setEq('ball', e.target.value)} placeholder="Pro V1" /></Field>
-          </Section>
-
-          <Section title="Numbers" note={<p className="text-[11px] text-white/40 -mt-1">From the launch monitor, driver unless noted.</p>}>
-            <Field label="Club speed (mph)"><input className={inputCls} value={p.numbers.clubSpeed} onChange={(e) => setNum('clubSpeed', e.target.value)} placeholder="98" inputMode="decimal" /></Field>
-            <Field label="Ball speed (mph)"><input className={inputCls} value={p.numbers.ballSpeed} onChange={(e) => setNum('ballSpeed', e.target.value)} placeholder="142" inputMode="decimal" /></Field>
-            <Field label="Driver carry (yd)"><input className={inputCls} value={p.numbers.driverCarry} onChange={(e) => setNum('driverCarry', e.target.value)} placeholder="225" inputMode="decimal" /></Field>
-            <Field label="7-iron carry (yd)"><input className={inputCls} value={p.numbers.sevenIronCarry} onChange={(e) => setNum('sevenIronCarry', e.target.value)} placeholder="150" inputMode="decimal" /></Field>
-          </Section>
-
-          <Section title="Notes">
             <Field label="Coach notes" wide>
-              <textarea className={cn(areaCls, 'min-h-[96px]')} value={p.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Anything else worth remembering" />
+              <textarea className={cn(areaCls, 'min-h-[80px]')} value={p.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Anything else worth remembering" />
             </Field>
           </Section>
         </>

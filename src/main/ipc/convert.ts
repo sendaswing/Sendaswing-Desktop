@@ -252,6 +252,16 @@ function angleFromName(fileName: string): string {
   return m ? m[1].toUpperCase() : ''
 }
 
+/** "Tiger - FO - 7 Iron.mov" → Iron, so a named clip lands tagged (Iron-FO-01.mp4) */
+function clubFromName(fileName: string): string {
+  const map: Record<string, string> = { driver: 'Driver', iron: 'Iron', irons: 'Iron', wedge: 'Wedge', fw: 'FW', wood: 'FW', fairway: 'FW', hybrid: 'Hybrid', putt: 'Putt', putter: 'Putt' }
+  for (const w of fileName.replace(/\.[^.]+$/, '').split(/[^A-Za-z]+/)) {
+    const c = map[w.toLowerCase()]
+    if (c) return c
+  }
+  return ''
+}
+
 function newJobId(): string {
   return `job-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
@@ -337,7 +347,8 @@ export function registerConvertHandlers(win: BrowserWindow): void {
     const rawName = srcPath.split(/[\\/]/).pop() ?? ''
     const sourceName = fromPhone ? phoneOriginalName(rawName) : rawName
     const angle = angleFromName(sourceName)
-    const outPath = importPath(player ?? null, angle)
+    const club = clubFromName(sourceName)
+    const outPath = importPath(player ?? null, angle, club)
 
     const result = await encodeStudio({
       srcPath,
@@ -362,6 +373,7 @@ export function registerConvertHandlers(win: BrowserWindow): void {
       kind: 'import',
       player: player ?? null,
       angle,
+      club,
       originalName: sourceName,
       duration,
       fps

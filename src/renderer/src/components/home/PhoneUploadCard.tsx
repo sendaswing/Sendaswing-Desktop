@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Smartphone, RefreshCw, Loader2, QrCode, X } from 'lucide-react'
 import { makeQrMatrix, qrSvgPath } from '../../lib/qr/qrcode'
 import { cn } from '../../lib/utils/cn'
@@ -39,14 +39,19 @@ function QrSvg({ text, size, className }: { text: string; size: number; classNam
 }
 
 /**
- * "Send from phone". Shows a placeholder QR until Generate QR code is clicked;
- * only then does the PC open a code on the Sendaswing relay (Cloudflare) and
- * start checking it. The code closes itself after 15 quiet minutes (a phone
+ * "Send from phone". Opening this card (Home's From phone button) makes a code
+ * on the Sendaswing relay (Cloudflare) straight away, or shows the one that's
+ * already open; nothing talks to the relay until the card is opened. After
+ * Close (or an error) a "New QR code" button makes another. The code closes itself after 15 quiet minutes (a phone
  * opening it or sending a video restarts the clock), or with Close. Videos are
  * Quick Imported for the active player (AppShell listens for phone:received).
  * Up to 400 MB per code.
  */
-export function PhoneUploadCard({ compact = false }: { compact?: boolean }) {
+export function PhoneUploadCard({ compact = false, onClose }: {
+  compact?: boolean
+  /** Called after Close, so Home can fold the From phone panel away */
+  onClose?: () => void
+}) {
   const [open, setOpen] = useState<Open | null>(null)
   const [error, setError] = useState<{ code: string; error: string } | null>(null)
   const [usage, setUsage] = useState<Usage | null>(null)
@@ -88,10 +93,22 @@ export function PhoneUploadCard({ compact = false }: { compact?: boolean }) {
   const close = (): void => {
     void api()?.phone?.stop?.()
     setOpen(null)
+    onClose?.()
   }
 
+  // Opening the card is the click: show the open code, or make one right away
+  const autoStarted = useRef(false)
   useEffect(() => {
-    refreshStatus()
+    api()?.phone?.status?.().then((s: any) => {
+      if (s?.open) {
+        setOpen({ url: s.url, expiresAt: s.expiresAt, closesAt: s.closesAt })
+      } else if (!autoStarted.current) {
+        autoStarted.current = true
+        void generate()
+      }
+    }).catch(() => {
+      if (!autoStarted.current) { autoStarted.current = true; void generate() }
+    })
     const offClosed = api()?.phone?.onClosed?.(() => setOpen(null))
     const offActivity = api()?.phone?.onActivity?.((a: Activity) => {
       setActivity(a)
@@ -139,8 +156,7 @@ export function PhoneUploadCard({ compact = false }: { compact?: boolean }) {
           </p>
         </>
       ) : (
-        // Placeholder: a faded sample code with the Generate button on top. Nothing
-        // talks to the relay until it's clicked.
+        // After Close or an error: a faded sample code with a button to make a new one
         <button
           onClick={() => generate()}
           style={{ width: qrSize, height: qrSize }}
@@ -151,7 +167,7 @@ export function PhoneUploadCard({ compact = false }: { compact?: boolean }) {
           <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
             <QrCode size={22} className="text-white/80" />
             <span className="px-2.5 py-1 rounded-md bg-surface-800/90 border border-white/15 text-xs font-medium text-white/85 group-hover:border-white/35">
-              Generate QR code
+              {error ? 'Try again' : 'New QR code'}
             </span>
           </span>
         </button>
