@@ -3,6 +3,12 @@
 Read this first in every session. It is the shared memory for this project across
 chats and across Brendan's two computers.
 
+**Three docs (Nov 30 2026):** this file = code rules, architecture, gotchas.
+[`AI-NOTES.md`](AI-NOTES.md) = agent quickstart, where things stand, all
+decisions (D1–D18), change log, chat index. [`ROADMAP.md`](ROADMAP.md) =
+**Brendan's** short to-do list in plain language (test pass, installer, ship,
+ideas). Keep ROADMAP.md short and jargon-free; put detail in AI-NOTES.md.
+
 ## What this is
 
 Sendaswing Desktop is a golf swing video analysis studio for Windows (Mac/Linux
@@ -430,7 +436,8 @@ electron.vite.config.ts  Path aliases: @renderer @lib @store @hooks @components
 
 ## Roadmap / open ideas
 
-(Add items here as decisions are made so future chats don't re-propose them.)
+(Technical decisions and the pre-v1 engineering checklist. Product decisions
+live in AI-NOTES.md section 3; Brendan's to-do list is ROADMAP.md.)
 
 ### Decisions (Sep 2026)
 
@@ -454,7 +461,9 @@ electron.vite.config.ts  Path aliases: @renderer @lib @store @hooks @components
 - **Health check finding (Sep 2026):** `extractAvcC` was stubbed, so WebCodecs
   decoding had ALWAYS failed and every MP4 silently fell back to the slow
   HTML5 extractor path. Fixed — MP4s now decode through WebCodecs.
-- **App icon:** Brendan is supplying one. Goes in `build/icon.ico` (256×256).
+- **App icon (done Nov 30 2026):** green-and-gold Vitruvian golfer. `build/icon.ico`
+  (16–256 px) + `build/icon.png` (1024 px); electron-builder picks both up
+  from `buildResources: build`, no yml entry needed.
 - **Garage camera settings (Sep 25 2026, current lighting):** shutter 1/128 s
   (78.125), gain 176 (max), brightness 76, contrast 8, sharpness 25,
   saturation 48, white balance manual 5000K (matches the 5000K PAR38s). Dim
@@ -491,7 +500,7 @@ electron.vite.config.ts  Path aliases: @renderer @lib @store @hooks @components
       Every thumbnail is shown **4:5 portrait** (`aspect-[4/5]` + object-cover;
       Brendan, Nov 29: most swing clips are cropped to that). Frame grabs keep
       the video's own shape; the card does the crop.
-- [ ] Packaging: `build/icon.ico`, `author` in package.json, move renderer-only
+- [ ] Packaging: ~~`build/icon.ico`~~ (done), ~~`author`~~ (done), move renderer-only
       deps (react, radix, lucide, mp4box, zustand, immer, tailwind-merge, clsx)
       to devDependencies so the installer doesn't ship them twice
 - [x] `FlipProxy` dropped frames at 120 fps. Fixed Nov 2026: Standard mode now
