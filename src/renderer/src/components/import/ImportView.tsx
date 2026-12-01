@@ -468,7 +468,7 @@ export function ImportView({ initialPath, onClose }: ImportViewProps) {
             ))}
           </div>
           <div className="text-[10px] uppercase tracking-wider text-white/30 mb-2 mt-4">Club</div>
-          <ClubSelect value={club} onChange={setClub} bag={bag} player={activePlayer} size={32} caption="" prompt />
+          <ClubSelect value={club} onChange={setClub} bag={bag} player={activePlayer} size={32} caption="" prompt bagLink />
         </div>
 
         <div className="p-4 mt-auto">

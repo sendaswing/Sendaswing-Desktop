@@ -44,6 +44,7 @@ export function ClubPicker({ clubs, bag, player = null, value, onChange, learned
       alignRight={compact}
       caption=""
       prompt
+      bagLink={!compact}
     />
   )
   if (compact) return select

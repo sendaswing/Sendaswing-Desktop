@@ -23,6 +23,20 @@
  *                                                  same sessions / learned shape
  *
  * The day's session file still lists every shot (club '' for no club).
+ *
+ * Engine v3 memory (Brendan, Nov 30 2026; D20):
+ *
+ *   <DB>/<Player>/scorecard-memory.json          ← what Target Grade v3 has
+ *                                                  learned: per session date and
+ *                                                  club (incl. NOCLUB) the target
+ *                                                  learning numbers, the target
+ *                                                  at the end of the session
+ *                                                  (target tracking) and the
+ *                                                  session's main pattern
+ *                                                  ("clubface closed → left")
+ *
+ * One entry per date, replaced on every save, so nothing is counted twice.
+ * The renderer builds the entry (SessionGrade.memory); main only stores it.
  */
 import { ipcMain } from 'electron'
 import { existsSync, mkdirSync } from 'fs'
@@ -33,6 +47,8 @@ import { swingRoot, playerFolderName, todayFolderName } from './swingStore'
 import { toClubKey, NO_CLUB } from '../../shared/clubs'
 
 const FILE = 'scorecard.json'
+/** Engine v3 memory, beside the personal scorecard */
+const MEMORY_FILE = 'scorecard-memory.json'
 /** Beside swing-index.json in the Swing Database root */
 const NOCLUB_FILE = 'scorecard-noclub.json'
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -112,6 +128,23 @@ async function writeJson(path: string, data: unknown): Promise<void> {
   const tmp = `${path}.tmp`
   await writeFile(tmp, JSON.stringify(data, null, 2), 'utf-8')
   await rename(tmp, path)
+}
+
+interface MemoryFile {
+  version: 1
+  player: string | null
+  updatedAt: string
+  sessions: Record<string, unknown>
+}
+
+async function readMemory(dir: string, player: string | null): Promise<MemoryFile> {
+  const f = await readJson<MemoryFile>(join(dir, MEMORY_FILE))
+  return {
+    version: 1,
+    player,
+    updatedAt: f?.updatedAt ?? new Date().toISOString(),
+    sessions: f?.sessions && typeof f.sessions === 'object' ? f.sessions : {}
+  }
 }
 
 function emptyProfile(player: string | null): ProfileFile {
@@ -203,7 +236,8 @@ export function registerScorecardHandlers(): void {
     const profile = (await readJson<ProfileFile>(join(dir, FILE))) ?? emptyProfile(player ?? null)
     const session = await readJson<unknown>(join(dir, date, FILE))
     const noClub = (await readNoClub()).players[playerFolderName(player)] ?? emptyProfile(player ?? null)
-    return { date, profile, session, profilePath: join(dir, FILE), noClub, noClubPath: noClubPath() }
+    const memory = await readMemory(dir, player ?? null)
+    return { date, profile, session, profilePath: join(dir, FILE), noClub, noClubPath: noClubPath(), memory }
   })
 
   /**
@@ -216,6 +250,8 @@ export function registerScorecardHandlers(): void {
     date: string
     session: unknown
     summary: { shots: number; overall?: number; clubs: ClubAggs }
+    /** Engine v3: this session's memory entry (null/absent = remove the date) */
+    memory?: { pools?: Record<string, unknown> } | null
   }) => {
     try {
       const date = typeof req?.date === 'string' && ISO_DAY.test(req.date) ? req.date : todayFolderName()
@@ -240,7 +276,18 @@ export function registerScorecardHandlers(): void {
       profile.learned = learnedFrom(profile.sessions)
       profile.updatedAt = new Date().toISOString()
       await writeJson(join(dir, FILE), profile)
-      return { ok: true, profile, noClub }
+
+      // Engine v3 memory: replace this date's entry
+      let memory: MemoryFile | undefined
+      if ('memory' in (req ?? {})) {
+        memory = await readMemory(dir, req.player ?? null)
+        const entry = req.memory
+        if (entry && typeof entry === 'object' && entry.pools && Object.keys(entry.pools).length) memory.sessions[date] = { ...entry, date }
+        else delete memory.sessions[date]
+        memory.updatedAt = new Date().toISOString()
+        await writeJson(join(dir, MEMORY_FILE), memory)
+      }
+      return { ok: true, profile, noClub, memory }
     } catch (err: any) {
       log.warn('[scorecard] save failed:', err?.message ?? err)
       return { ok: false, error: String(err?.message ?? err) }

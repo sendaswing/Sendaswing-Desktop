@@ -1,13 +1,14 @@
 /**
  * Scorecard: shared shapes for shot data and the scoring engine.
  *
- * Shot data will come from a screen scan of the simulator / launch monitor
- * display (GSPro, Trackman, …; planned) or by hand. Every metric is optional:
+ * Shot data comes from a launch monitor connection (GSPro OpenConnect, Garmin
+ * R10, export files, web inbox: src/shared/launchMonitor.ts), by hand, or
+ * later a screen scan of the simulator display. Every metric is optional:
  * the scanner imports whatever tiles it can read.
  */
 
 /** Where a shot's numbers came from. */
-export type ShotSource = 'manual' | 'screen-scan' | 'import'
+export type ShotSource = 'manual' | 'screen-scan' | 'import' | 'launch-monitor'
 
 /** Known metrics (units in the comments). Anything else goes in `extra`. */
 export interface ShotMetrics {
@@ -69,6 +70,63 @@ export interface SessionOptions {
   mode: ScoringMode
   /** Test mode: shots per club in the test (e.g. 15) */
   testShots?: number
+  /**
+   * What the engine may know about the golfer (engine v3 uses it; v2 ignores
+   * it): handedness and the memory of earlier sessions (learned targets,
+   * target history, recurring causes). `date` = the session being graded, so
+   * its own earlier save isn't counted twice.
+   */
+  context?: {
+    hand?: 'R' | 'L'
+    memory?: unknown
+    date?: string
+  }
+}
+
+/** One thing that pushed a shot off its target (engine v3). */
+export interface ShotCause {
+  /** face = clubface to target (start line + the launch/spin it causes), path = face to path (curve), strike = smash, speed = swing speed, launchSpin = launch/spin not explained by the face, other = what's left */
+  key: 'face' | 'path' | 'strike' | 'speed' | 'launchSpin' | 'other'
+  /** The number behind it, e.g. 'faceAngle' */
+  metric?: keyof ShotMetrics
+  /** Golfer-relative value: + = open / slice side, or + = more than usual */
+  value?: number
+  /** Yards of miss it explains: side (+ = open side) and depth (+ = long) */
+  sideYd: number
+  depthYd: number
+  /** True when the number behind it was filled in (*), not read from the sim */
+  estimated?: boolean
+  text: string
+}
+
+/** Why a shot scored what it did (engine v3). */
+export interface ShotDiagnosis {
+  /** Biggest cause first */
+  causes: ShotCause[]
+  /** One or two sentences for the shot card */
+  summary: string
+  /** Miss vs target: + = long / open side (golfer-relative) */
+  depthYd: number
+  sideYd: number
+}
+
+/** A pattern across the session's low-scoring shots (engine v3). */
+export interface SessionPattern {
+  key: ShotCause['key']
+  /** Direction: +1 open / more, −1 closed / less */
+  sign: 1 | -1
+  /** Low-scoring shots it was the main cause of, out of `of` */
+  count: number
+  of: number
+  /** Average of the number behind it on those shots, golfer-relative */
+  avgValue?: number
+  metric?: keyof ShotMetrics
+  /** Average miss on those shots, golfer-relative */
+  avgSideYd: number
+  avgDepthYd: number
+  /** Earlier sessions where this was also the main pattern (from memory) */
+  recurring?: { sessions: number; of: number }
+  text: string
 }
 
 /** What one shot shows in the shot list / score panel. */
@@ -81,6 +139,17 @@ export interface ShotGrade {
   final?: ShotScore
   /** Why it isn't graded, or extra info */
   message?: string
+  /**
+   * Engine v3: the shot's numbers with any gaps filled in. `estimated` lists
+   * the ones that were NOT read from the sim (shown with *). The shot's own
+   * saved numbers are never changed.
+   */
+  filled?: ShotMetrics
+  estimated?: Array<keyof ShotMetrics>
+  /** Engine v3: what caused the miss */
+  diagnosis?: ShotDiagnosis
+  /** Engine v3: expected roll (supplementary, never graded) */
+  expectedRoll?: number
 }
 
 export interface ClubSessionGrade {
@@ -104,12 +173,21 @@ export interface ClubSessionGrade {
   running?: number
   /** Test mode progress */
   test?: { done: number; total: number }
+  /** Engine v3: session summary for this club / no club, and its main pattern */
+  summary?: string
+  pattern?: SessionPattern
+  /** Engine v3: the target now and how it has moved over time (oldest first) */
+  targetTrack?: Array<{ date: string; target: number; ballSpeed: number; shots: number }>
 }
 
 export interface SessionGrade {
   shots: Record<string, ShotGrade>
   clubs: ClubSessionGrade[]
   overall?: { grade: number; provisional: boolean; groups: Array<{ group: string; weight: number; grade: number; shots: number }>; note?: string }
+  /** Engine v3: the whole session in a few sentences + its main pattern */
+  summary?: { text: string; pattern?: SessionPattern }
+  /** Engine v3: what this session adds to the golfer's memory (saved by the store) */
+  memory?: unknown
 }
 
 /**

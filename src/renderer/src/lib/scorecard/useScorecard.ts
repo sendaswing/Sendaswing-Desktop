@@ -10,7 +10,8 @@ import {
   deviations, mergeAggs, savedAggs, summarize, type ClubAggs, type Deviation
 } from './profile'
 import type { SessionGrade, Shot } from './types'
-import { useBag } from '../../store/playerStore'
+import { useBag, usePlayerStore } from '../../store/playerStore'
+import { handFrom } from './physics/anatomy'
 
 /** Club picker before a player has set up a bag */
 const STARTER_CLUBS = ['DR', '3W', '4H', '5i', '7i', '9i', 'PW', 'SW']
@@ -28,7 +29,14 @@ export function useScorecard() {
   const bag = useBag(player)
   const clubs = bag.length ? bag : STARTER_CLUBS
 
-  const session = useMemo<SessionGrade | null>(() => gradeSessionNow(shots, mode, testShots), [shots, mode, testShots])
+  // Engine v3 context: handedness (Profile tab) + memory of earlier sessions
+  const memory = useScorecardStore((s) => s.memory)
+  const handedness = usePlayerStore((s) => s.byName(player)?.handedness)
+  const hand = handFrom(handedness)
+  const session = useMemo<SessionGrade | null>(
+    () => gradeSessionNow(shots, mode, testShots, { hand, memory, date: date || undefined }),
+    [shots, mode, testShots, hand, memory, date]
+  )
 
   const invalid = useMemo(
     () => new Set(Object.entries(session?.shots ?? {}).filter(([, g]) => g.status === 'invalid').map(([id]) => id)),
@@ -47,7 +55,7 @@ export function useScorecard() {
     return deviations(shot, mergeAggs(saved, summarize(before, invalid)))
   }
 
-  return { engine, clubs, bag, player, shots, session, learned, deviationsFor, invalid }
+  return { engine, clubs, bag, player, shots, session, learned, deviationsFor, invalid, hand }
 }
 
 export function gradeColor(v: number | undefined): string {

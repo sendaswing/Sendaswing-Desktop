@@ -189,14 +189,17 @@ export function ProfileView() {
                 <PlayerStats days={days} name={selectedName} clientSince={profile?.clientSince} weeks={26} />
               </section>
 
-              {/* Their clubs: badges for Capture's club popup and the Scorecard */}
-              <BagEditor key={profile?.id ?? `bag:${selectedName}`} profile={profile} />
+              {/* Their clubs: badges for Capture's club popup and the Scorecard.
+                  Keys must differ from the form's below: both used the profile id,
+                  and two siblings with one key left old bag cards stacked on the page
+                  when switching players (bug, Nov 30 2026). */}
+              <BagEditor key={`bag:${profile?.id ?? selectedName}`} profile={profile} />
 
               {/* Numbers + tendencies from their Scorecard and swings (no typing) */}
               <PlayerData name={selectedName} profile={profile} />
 
               <ProfileForm
-                key={profile?.id ?? `folder:${selectedName}`}
+                key={`form:${profile?.id ?? selectedName}`}
                 initial={profile ?? { newName: selectedName }}
                 recordingNames={recordingNames}
                 submitLabel={profile ? undefined : 'Create profile'}

@@ -2,20 +2,32 @@
  * The player's bag (Profile tab): pick the club badges they carry, any
  * number. Saved straight away to players.json (no Save button). Capture's
  * club popup and the Scorecard's club picker show these. Nov 30 2026 (D19).
+ * New golfers start with DEFAULT_BAG; "Reset to default" puts it back. The
+ * "Edit bag" link next to the club pickers opens this card (focusBag).
  */
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { ShoppingBag, ChevronDown, ChevronRight } from 'lucide-react'
 import { CLUBS, CLUB_GROUPS, clubName, sortClubs } from '../../../../shared/clubs'
 import { ClubBadgeButton } from '../common/ClubBadge'
-import { usePlayerStore, type PlayerProfile } from '../../store/playerStore'
+import { usePlayerStore, DEFAULT_BAG, type PlayerProfile } from '../../store/playerStore'
 import { cn } from '../../lib/utils/cn'
 
 export function BagEditor({ profile }: { profile: PlayerProfile | undefined }) {
-  const upsert = usePlayerStore((s) => s.upsert)
+  const setBag = usePlayerStore((s) => s.setBag)
   // Always edit the latest saved copy (the form below keeps its own draft)
   const latest = usePlayerStore((s) => (profile ? s.players.find((p) => p.id === profile.id) : undefined)) ?? profile
-  const [open, setOpen] = useState(() => !(profile?.bag.length))
+  const focusBag = usePlayerStore((s) => s.focusBag)
+  const [open, setOpen] = useState(() => !(profile?.bag.length) || usePlayerStore.getState().focusBag)
   const [error, setError] = useState<string | null>(null)
+  const ref = useRef<HTMLElement>(null)
+
+  // Came from an "Edit bag" link: open the editor and bring it into view
+  useEffect(() => {
+    if (!focusBag || !latest) return
+    setOpen(true)
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    usePlayerStore.getState().clearFocusBag()
+  }, [focusBag, latest])
 
   if (!latest) {
     return (
@@ -29,22 +41,31 @@ export function BagEditor({ profile }: { profile: PlayerProfile | undefined }) {
   const bag = latest.bag
   const inBag = new Set(bag)
   const save = async (next: string[]) => {
-    const ok = await upsert({ ...latest, bag: sortClubs([...new Set(next)]) })
+    const ok = await setBag(latest.id, sortClubs([...new Set(next)]))
     setError(ok ? null : 'Couldn’t save the bag on this PC. Try again.')
   }
-  const toggle = (club: string) => void save(inBag.has(club) ? bag.filter((c) => c !== club) : [...bag, club])
+  // Read the bag at click time, so quick clicks don't undo each other
+  const toggle = (club: string) => {
+    const cur = usePlayerStore.getState().players.find((p) => p.id === latest.id)?.bag ?? bag
+    void save(cur.includes(club) ? cur.filter((c) => c !== club) : [...cur, club])
+  }
+  const isDefault = bag.length === DEFAULT_BAG.length && DEFAULT_BAG.every((c) => inBag.has(c))
 
   return (
-    <section className="p-4 rounded-xl bg-surface-800 border border-white/5 flex flex-col gap-3">
+    <section ref={ref} className="p-4 rounded-xl bg-surface-800 border border-white/5 flex flex-col gap-3 scroll-mt-4">
       <div className="flex items-center gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-white/40 flex items-center gap-2">
           <ShoppingBag size={13} /> Bag
         </h3>
         <span className="text-xs text-white/35">{bag.length} club{bag.length === 1 ? '' : 's'}</span>
         <div className="flex-1" />
-        {bag.length > 0 && open && (
-          <button onClick={() => void save([])} className="px-2 py-1 rounded text-[11px] text-white/40 hover:text-red-300 hover:bg-white/5">
-            Clear bag
+        {open && !isDefault && (
+          <button
+            onClick={() => void save([...DEFAULT_BAG])}
+            title="Driver, 3W, 3H, 4–9 irons, PW, GW, SW, LW, Putter"
+            className="px-2 py-1 rounded text-[11px] text-white/40 hover:text-white hover:bg-white/5"
+          >
+            Reset to default bag
           </button>
         )}
         <button

@@ -18,14 +18,40 @@ const electronAPI = {
   },
   scorecard: {
     /** The player's personal scorecard + today's session file (Swing Database). */
-    load: (player: string | null): Promise<{ date: string; profile: unknown; session: unknown; profilePath: string }> =>
+    load: (player: string | null): Promise<{ date: string; profile: unknown; session: unknown; profilePath: string; noClub?: unknown; memory?: unknown }> =>
       ipcRenderer.invoke('scorecard:load', player ?? null),
-    /** Save today's session file and fold its summary into the personal scorecard. */
-    save: (req: { player: string | null; date: string; session: unknown; summary: unknown }): Promise<{ ok: boolean; profile?: unknown; error?: string }> =>
+    /** Save today's session file and fold its summary into the personal scorecard (+ engine v3 memory entry). */
+    save: (req: { player: string | null; date: string; session: unknown; summary: unknown; memory?: unknown }): Promise<{ ok: boolean; profile?: unknown; noClub?: unknown; memory?: unknown; error?: string }> =>
       ipcRenderer.invoke('scorecard:save', req),
     /** Every earlier day's session file for the player (shots), oldest first. */
     history: (player: string | null): Promise<Array<{ date: string; shots: unknown[] }>> =>
       ipcRenderer.invoke('scorecard:history', player ?? null)
+  },
+  launchMonitor: {
+    /** Settings, every connection's status, and this PC's network addresses. */
+    get: (): Promise<{ config: unknown; statuses: unknown[]; addresses: string[] }> => ipcRenderer.invoke('lm:get'),
+    /** Save + apply the settings (connections start/stop). Resolves the cleaned settings. */
+    setConfig: (config: unknown): Promise<unknown> => ipcRenderer.invoke('lm:set-config', config),
+    /** The club picked in Sendaswing + handedness (sent to GSPro-style monitors). */
+    setPlayer: (p: { club: string; handed: 'RH' | 'LH' }): Promise<boolean> => ipcRenderer.invoke('lm:set-player', p),
+    /** Folder dialog for the export folder. null if cancelled. */
+    chooseFolder: (): Promise<string | null> => ipcRenderer.invoke('lm:choose-folder'),
+    /** Pick a CSV export and read it. null if cancelled. */
+    readFile: (): Promise<unknown> => ipcRenderer.invoke('lm:read-file'),
+    /** Send a made-up shot through a connection (not saved). */
+    testShot: (id: string): Promise<boolean> => ipcRenderer.invoke('lm:test-shot', id),
+    /** A shot arrived from a launch monitor. Returns an unsubscribe function. */
+    onShot: (cb: (shot: unknown) => void): (() => void) => {
+      const handler = (_e: unknown, s: unknown) => cb(s)
+      ipcRenderer.on('lm:shot', handler)
+      return () => { ipcRenderer.removeListener('lm:shot', handler) }
+    },
+    /** Connection statuses changed (the whole list). Returns an unsubscribe function. */
+    onStatus: (cb: (statuses: unknown[]) => void): (() => void) => {
+      const handler = (_e: unknown, s: unknown[]) => cb(s)
+      ipcRenderer.on('lm:status', handler)
+      return () => { ipcRenderer.removeListener('lm:status', handler) }
+    }
   },
   system: {
     /** CPU / RAM / GPU usage for Home's System Check (GPU: Windows, may be null at first). */

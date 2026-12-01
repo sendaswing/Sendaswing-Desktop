@@ -55,6 +55,8 @@ export function ScorecardWidget() {
   const clubGrade = session?.clubs.find((c) => c.club === pool)
   const overall = session?.overall?.grade
   const dev = last ? deviationsFor(last)[0] : undefined
+  // Engine v3: the main cause of the last shot's miss (when it wasn't on target)
+  const cause = lastGrade?.diagnosis && !/^On target/.test(lastGrade.diagnosis.summary) ? lastGrade.diagnosis.causes[0] : undefined
   const lastText = lastGrade?.status === 'baseline' ? 'Setting baseline' : lastGrade?.message
 
   return (
@@ -73,7 +75,9 @@ export function ScorecardWidget() {
           />
           <Score label={clubLabel(pool)} value={clubGrade?.running ?? clubGrade?.grade} title={`Running grade: ${clubLabel(pool)}`} />
           <Score label="Session" value={overall} title={session?.overall?.note ?? 'Overall grade for the session'} />
-          {dev && <span className="text-[11px] text-amber-200/80 truncate min-w-0 max-w-[260px]" title={dev.text}>{dev.text}</span>}
+          {cause
+            ? <span className="text-[11px] text-amber-200/80 truncate min-w-0 max-w-[300px]" title={lastGrade?.diagnosis?.summary}>{cause.text}</span>
+            : dev && <span className="text-[11px] text-amber-200/80 truncate min-w-0 max-w-[260px]" title={dev.text}>{dev.text}</span>}
           <span className="text-[10px] text-white/30 shrink-0">{shots.length} shot{shots.length === 1 ? '' : 's'}</span>
         </>
       ) : (

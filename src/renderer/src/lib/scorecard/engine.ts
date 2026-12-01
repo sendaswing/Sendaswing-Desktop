@@ -9,6 +9,7 @@
  */
 import type { ScoringEngine } from './types'
 import { golfSkillRating } from './engines/golfSkillRating'
+import { targetGrade } from './engines/targetGrade'
 
 let engine: ScoringEngine | null = null
 
@@ -21,5 +22,8 @@ export function getScoringEngine(): ScoringEngine | null {
 }
 
 // ── Installed engine ─────────────────────────────────────────────────────────
-// Golf Skill Rating v2 (Brendan's golf-flight-rankings algorithm, beta)
-registerScoringEngine(golfSkillRating)
+// Target Grade v3 (Nov 30 2026, D20): learned per-golfer targets, filled-in
+// numbers (*), cause of each miss + session patterns, target tracking.
+// To go back to Golf Skill Rating v2, register golfSkillRating instead.
+registerScoringEngine(targetGrade)
+void golfSkillRating

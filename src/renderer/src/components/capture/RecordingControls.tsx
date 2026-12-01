@@ -87,6 +87,7 @@ export function RecordingControls() {
           up
           caption=""
           prompt
+          bagLink
         />
         </div>
         {/* Scorecard runs alongside Capture; it only reads scorecard data */}

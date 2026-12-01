@@ -3,6 +3,7 @@ import { FolderOpen, FolderInput, CheckCircle, Keyboard, MonitorPlay, Camera, Ro
 import { useSettingsStore } from '../../store/settingsStore'
 import { keyLabel } from '../../hooks/useGlobalHotkeys'
 import { cn } from '../../lib/utils/cn'
+import { LaunchMonitorSettings } from './LaunchMonitorSettings'
 
 /** Keys Analyze already uses — binding a hotkey to one of these would break playback controls. */
 const RESERVED_KEYS = new Set([' ', 'ArrowLeft', 'ArrowRight', ',', '.', 'j', 'k', 'l', 'Escape'])
@@ -130,6 +131,8 @@ export function SettingsView() {
             ))}
           </div>
         </section>
+
+        <LaunchMonitorSettings />
 
         <section className="space-y-3">
           <div>

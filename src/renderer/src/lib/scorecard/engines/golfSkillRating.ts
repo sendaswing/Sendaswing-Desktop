@@ -87,7 +87,7 @@ const BALL_CV_POINTS: Array<[number, number]> = [[0, 100], [1, 95], [2.5, 80], [
 const SMASH_SD_POINTS: Array<[number, number]> = [[0, 100], [0.01, 95], [0.025, 80], [0.05, 50], [0.1, 0]]
 
 // ── Club tables (B1: benchmark guesses, replace with your own data) ─────────
-interface ClubSpec {
+export interface ClubSpec {
   /** CLUB_TABLE: the doc's row name. From specFor: the club key (7i, 52deg). */
   name: string
   group: Group
@@ -103,7 +103,7 @@ interface ClubSpec {
   flight: { kind: 'driver' } | { kind: 'descent'; min: number }
 }
 
-type Group = 'Driver' | 'Woods & hybrids' | 'Long irons' | 'Mid irons' | 'Scoring'
+export type Group = 'Driver' | 'Woods & hybrids' | 'Long irons' | 'Mid irons' | 'Scoring'
 export const GROUP_WEIGHTS: Record<Group, number> = {
   Driver: 25, 'Woods & hybrids': 15, 'Long irons': 15, 'Mid irons': 25, Scoring: 20
 }
@@ -244,7 +244,7 @@ export function expectedCarry(club: ClubSpec, vRef: number): number {
   return vRef * (club.R - TUNING.carrySlopePerMph * (club.tourV - vRef))
 }
 
-function smashOf(shot: Shot): number | undefined {
+export function smashOf(shot: Shot): number | undefined {
   const m = shot.metrics
   if (m.smashFactor !== undefined) return m.smashFactor
   if (m.ballSpeed !== undefined && m.clubSpeed) return m.ballSpeed / m.clubSpeed
@@ -252,14 +252,14 @@ function smashOf(shot: Shot): number | undefined {
 }
 
 /** 3a. Strike: smash ÷ optimal smash */
-function strikePoints(club: ClubSpec, smash: number): number {
+export function strikePoints(club: ClubSpec, smash: number): number {
   const eff = smash / club.optimalSmash
   if (eff >= TUNING.strikeFull) return 100
   return clamp(((eff - TUNING.strikeZero) / (TUNING.strikeFull - TUNING.strikeZero)) * 100)
 }
 
 /** 3b. Flight window. Returns undefined when the needed data is missing. */
-function flightPoints(club: ClubSpec, shot: Shot): { value: number; detail: string } | undefined {
+export function flightPoints(club: ClubSpec, shot: Shot): { value: number; detail: string } | undefined {
   const m = shot.metrics
   if (club.flight.kind === 'driver') {
     if (m.launchAngle === undefined && m.spinRate === undefined) return undefined

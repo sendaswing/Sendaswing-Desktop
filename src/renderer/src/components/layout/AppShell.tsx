@@ -14,6 +14,8 @@ import { ProfileView } from '../profile/ProfileView'
 import { ScorecardView } from '../scorecard/ScorecardView'
 import { useImportQueueStore } from '../../store/importQueueStore'
 import { useScorecardStore } from '../../store/scorecardStore'
+import { useLaunchMonitorStore } from '../../store/launchMonitorStore'
+import { handFrom } from '../../lib/scorecard/physics/anatomy'
 import { usePlayerStore } from '../../store/playerStore'
 import { useUiStore } from '../../store/uiStore'
 import { useGlobalHotkeys } from '../../hooks/useGlobalHotkeys'
@@ -26,6 +28,14 @@ export function AppShell() {
   // Scorecard follows the active player: load their personal scorecard + today's session
   const activePlayer = usePlayerStore((s) => s.activePlayer)
   useEffect(() => { void useScorecardStore.getState().loadFor(activePlayer ?? null) }, [activePlayer])
+  // Launch monitor connections: shots arrive from main and go into the Scorecard
+  useEffect(() => useLaunchMonitorStore.getState().init(), [])
+  // GSPro-style monitors are told the club picked here and the golfer's handedness
+  const currentClub = useScorecardStore((s) => s.currentClub)
+  const handedness = usePlayerStore((s) => s.byName(activePlayer ?? null)?.handedness)
+  useEffect(() => {
+    void (window as any).electronAPI?.launchMonitor?.setPlayer?.({ club: currentClub, handed: handFrom(handedness) === 'L' ? 'LH' : 'RH' })
+  }, [currentClub, handedness])
   // Route lives in a store so capture and hotkeys can switch screens
   const route = useUiStore((s) => s.route)
   const setRoute = useUiStore((s) => s.setRoute)

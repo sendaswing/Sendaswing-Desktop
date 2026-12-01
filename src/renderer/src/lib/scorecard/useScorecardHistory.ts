@@ -6,7 +6,7 @@
  * day changes; today's shots come from the live session instead.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { useScorecardStore } from '../../store/scorecardStore'
+import { useScorecardStore, scoringContext } from '../../store/scorecardStore'
 import { getScoringEngine } from './engine'
 import { canonicalClub } from './profile'
 import { missPoint, type MissPoint } from './analysis'
@@ -24,6 +24,7 @@ export function useScorecardHistory(): { points: MissPoint[]; days: number; load
   const player = useScorecardStore((s) => s.player)
   const date = useScorecardStore((s) => s.date)
   const loaded = useScorecardStore((s) => s.loaded)
+  const memory = useScorecardStore((s) => s.memory)
   const [days, setDays] = useState<HistoryDay[]>([])
   const [loading, setLoading] = useState(false)
 
@@ -51,7 +52,8 @@ export function useScorecardHistory(): { points: MissPoint[]; days: number; load
     for (const d of days) {
       let grades: SessionGrade | null = null
       try {
-        grades = engine?.gradeSession?.(d.shots, { mode: 'live' }) ?? null
+        // Regraded with what the engine knows now (D20); that day's own memory entry is left out
+        grades = engine?.gradeSession?.(d.shots, { mode: 'live', context: scoringContext(player, memory, d.date) }) ?? null
       } catch {
         grades = null
       }
@@ -62,7 +64,7 @@ export function useScorecardHistory(): { points: MissPoint[]; days: number; load
       }
     }
     return out
-  }, [days])
+  }, [days, player, memory])
 
   return { points, days: days.length, loading }
 }

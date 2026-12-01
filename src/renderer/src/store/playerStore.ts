@@ -72,6 +72,12 @@ export interface PlayerProfile {
   updatedAt: string
 }
 
+/**
+ * Every new golfer starts with this bag (Brendan, Nov 30 2026): Driver, 3W,
+ * 3H, 4–9 irons, PW, GW, SW, LW, Putter. Change it any time on the Profile tab.
+ */
+export const DEFAULT_BAG: readonly string[] = ['DR', '3W', '3H', '4i', '5i', '6i', '7i', '8i', '9i', 'PW', 'GW', 'SW', 'LW', 'PT']
+
 export function emptyProfile(name = ''): PlayerProfile {
   const now = new Date().toISOString()
   return {
@@ -90,7 +96,7 @@ export function emptyProfile(name = ''): PlayerProfile {
     focus: '',
     goals: '',
     drills: '',
-    bag: [],
+    bag: [...DEFAULT_BAG],
     equipment: { driver: '', woods: '', irons: '', wedges: '', putter: '', ball: '' },
     numbers: { clubSpeed: '', ballSpeed: '', driverCarry: '', sevenIronCarry: '' },
     notes: '',
@@ -117,13 +123,38 @@ function normalize(raw: any): PlayerProfile | null {
   for (const k of Object.keys(base.equipment) as Array<keyof PlayerProfile['equipment']>) {
     p.equipment[k] = str(raw.equipment?.[k], '')
   }
-  p.bag = cleanBag(raw.bag)
+  // No bag saved yet (older profiles, or an empty one) → the default bag
+  const bag = cleanBag(raw.bag)
+  p.bag = bag.length ? bag : [...DEFAULT_BAG]
+  if (!bag.length) defaultBagged.add(p)
   p.numbers = { ...base.numbers }
   for (const k of Object.keys(base.numbers) as Array<keyof PlayerProfile['numbers']>) {
     p.numbers[k] = str(raw.numbers?.[k], '')
   }
   return p
 }
+
+/**
+ * One profile per name (case-insensitive) and per id. Two "Brendan" entries in
+ * players.json made the Profile list, the bag and the club pickers show twice
+ * and drift while switching players (bug, Nov 30 2026). Keeps the most
+ * recently updated copy of each.
+ */
+function dedupeProfiles(list: PlayerProfile[]): PlayerProfile[] {
+  const out: PlayerProfile[] = []
+  for (const p of list) {
+    const i = out.findIndex((x) => x.id === p.id || sameName(x.name, p.name))
+    if (i < 0) { out.push(p); continue }
+    const [newer, older] = (p.updatedAt || '') > (out[i].updatedAt || '') ? [p, out[i]] : [out[i], p]
+    // A bag someone actually picked beats one filled in by default
+    const bag = defaultBagged.has(newer) && !defaultBagged.has(older) ? older.bag : newer.bag
+    out[i] = { ...newer, bag }
+  }
+  return out
+}
+
+/** Profiles whose bag was filled with DEFAULT_BAG on load (none was saved) */
+const defaultBagged = new WeakSet<PlayerProfile>()
 
 /** Club keys only (older names like "7 Iron" become 7i), no repeats, longest club first. */
 export function cleanBag(raw: unknown): string[] {
@@ -154,11 +185,16 @@ interface PlayerStore {
   load: () => Promise<void>
   /** Add or replace a profile (by id). Resolves false if saving to disk failed. */
   upsert: (p: PlayerProfile) => Promise<boolean>
+  /** Change one player's bag from the latest saved copy (Profile tab's bag editor). */
+  setBag: (id: string, bag: string[]) => Promise<boolean>
   remove: (id: string) => Promise<boolean>
   setActivePlayer: (name: string | null) => void
   /** Which profile the Profile tab shows: a name, NEW_PROFILE, or null (= the active player). Not saved. */
   profileTarget: string | null
-  openProfile: (target: string | null) => void
+  /** Open the Profile tab's bag editor when it next shows (the "Edit bag" link by the club pickers). Not saved. */
+  focusBag: boolean
+  openProfile: (target: string | null, opts?: { bag?: boolean }) => void
+  clearFocusBag: () => void
   byName: (name: string | null | undefined) => PlayerProfile | undefined
 }
 
@@ -182,8 +218,11 @@ export const usePlayerStore = create<PlayerStore>()(
         load: async () => {
           try {
             const raw: unknown[] = (await api()?.players?.load()) ?? []
-            const players = raw.map(normalize).filter((p): p is PlayerProfile => !!p)
+            const all = raw.map(normalize).filter((p): p is PlayerProfile => !!p)
+            const players = dedupeProfiles(all)
             set({ players, loaded: true })
+            // Write the cleaned list back so the duplicates are gone for good
+            if (players.length !== all.length) void writeAll(players)
           } catch {
             set({ loaded: true })
           }
@@ -192,13 +231,26 @@ export const usePlayerStore = create<PlayerStore>()(
         upsert: async (p) => {
           const next = { ...p, name: p.name.trim(), updatedAt: new Date().toISOString() }
           const list = get().players
-          const i = list.findIndex((x) => x.id === next.id)
+          let i = list.findIndex((x) => x.id === next.id)
+          // A "new" profile with a name that already exists replaces that one (keeps its id) instead of duplicating it
+          if (i < 0) {
+            const same = list.findIndex((x) => sameName(x.name, next.name))
+            if (same >= 0) { next.id = list[same].id; next.createdAt = list[same].createdAt; i = same }
+          }
           const players = i >= 0 ? list.map((x, j) => (j === i ? next : x)) : [...list, next]
           // Follow a rename of the active player. New profiles don't take over the
           // session on their own; callers pick (first launch, Who's hitting, Profile tab).
           const prev = i >= 0 ? list[i] : null
           if (prev && sameName(get().activePlayer, prev.name)) set({ activePlayer: next.name })
           return writeAll(players)
+        },
+
+        setBag: async (id, bag) => {
+          const list = get().players
+          const cur = list.find((x) => x.id === id)
+          if (!cur) return false
+          const next = { ...cur, bag: cleanBag(bag), updatedAt: new Date().toISOString() }
+          return writeAll(list.map((x) => (x.id === id ? next : x)))
         },
 
         remove: async (id) => {
@@ -210,7 +262,9 @@ export const usePlayerStore = create<PlayerStore>()(
         setActivePlayer: (activePlayer) => set({ activePlayer }),
 
         profileTarget: null,
-        openProfile: (profileTarget) => set({ profileTarget }),
+        focusBag: false,
+        openProfile: (profileTarget, opts) => set({ profileTarget, focusBag: !!opts?.bag }),
+        clearFocusBag: () => set({ focusBag: false }),
 
         byName: (name) => get().players.find((p) => sameName(p.name, name))
       }

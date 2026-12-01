@@ -2,13 +2,21 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { getScoringEngine } from '../lib/scorecard/engine'
 import { canonicalClub, summarize, type ScorecardProfile } from '../lib/scorecard/profile'
-import type { ScoringMode, SessionGrade, Shot } from '../lib/scorecard/types'
+import type { ScoringMode, SessionGrade, SessionOptions, Shot } from '../lib/scorecard/types'
+import { asMemory, type ScorecardMemory } from '../lib/scorecard/v3/memory'
+import { handFrom } from '../lib/scorecard/physics/anatomy'
+import { usePlayerStore } from './playerStore'
 
 /**
  * The Scorecard session, shared by the Scorecard tab and the small Scorecard
  * widget on the Capture screen. Shots belong to the active player; every
  * change is saved to <DB>/<Player>/<today>/scorecard.json and folded into the
  * golfer's personal <DB>/<Player>/scorecard.json (main: ipc/scorecard.ts).
+ *
+ * Engine v3 (Nov 30 2026): the golfer's memory (<DB>/<Player>/scorecard-memory.json:
+ * learned targets, target history, recurring patterns) is loaded with the
+ * session and passed to the engine with the golfer's handedness; the entry the
+ * engine returns for today (SessionGrade.memory) is saved with every shot.
  *
  * Kept on this PC only (localStorage): whether the intro was seen, and
  * whether the Scorecard strip shows in Capture's footer. The club is NOT kept:
@@ -42,6 +50,8 @@ interface ScorecardStore {
   profilePath: string
   /** The golfer's no-club pattern (<DB>/scorecard-noclub.json), kept apart from the clubs */
   noClubProfile: ScorecardProfile | null
+  /** Engine v3 memory (<DB>/<Player>/scorecard-memory.json) */
+  memory: ScorecardMemory | null
   mode: ScoringMode
   testShots: number
   /** Club for new shots; '' = no club (optional; graded in the no-club pool) */
@@ -56,6 +66,8 @@ interface ScorecardStore {
 
   loadFor: (player: string | null) => Promise<void>
   addShot: (partial: Omit<Shot, 'id' | 'at' | 'player'>) => Promise<Shot>
+  /** Several shots at once (CSV import): one save at the end */
+  addShots: (partials: Array<Omit<Shot, 'id' | 'at' | 'player'>>) => Promise<number>
   removeShot: (id: string) => Promise<void>
   setClub: (club: string) => void
   setMode: (mode: ScoringMode) => void
@@ -65,12 +77,18 @@ interface ScorecardStore {
   setWidgetCollapsed: (v: boolean) => void
 }
 
+/** What the engine may know about the golfer: handedness (Profile tab), memory, the session date. */
+export function scoringContext(player: string | null, memory: ScorecardMemory | null, date: string): NonNullable<SessionOptions['context']> {
+  const handedness = usePlayerStore.getState().byName(player)?.handedness
+  return { hand: handFrom(handedness), memory, date: date || undefined }
+}
+
 /** Grade the session with the installed engine (null if it has no whole-session grading). */
-export function gradeSessionNow(shots: Shot[], mode: ScoringMode, testShots: number): SessionGrade | null {
+export function gradeSessionNow(shots: Shot[], mode: ScoringMode, testShots: number, context?: SessionOptions['context']): SessionGrade | null {
   const engine = getScoringEngine()
   if (!engine?.gradeSession) return null
   try {
-    return engine.gradeSession(shots, { mode, testShots })
+    return engine.gradeSession(shots, { mode, testShots, context })
   } catch (e) {
     console.error('[Scorecard] engine failed', e)
     return null
@@ -84,10 +102,10 @@ export const useScorecardStore = create<ScorecardStore>()(
     (set, get) => {
       /** Write the session file + personal summary. */
       const save = async (): Promise<void> => {
-        const { player, date, shots, mode, testShots } = get()
+        const { player, date, shots, mode, testShots, memory } = get()
         if (!date) return
         const engine = getScoringEngine()
-        const grade = gradeSessionNow(shots, mode, testShots)
+        const grade = gradeSessionNow(shots, mode, testShots, scoringContext(player, memory, date))
         const invalid = new Set(Object.entries(grade?.shots ?? {}).filter(([, g]) => g.status === 'invalid').map(([id]) => id))
         const doc: SessionFile = {
           version: 1,
@@ -111,9 +129,18 @@ export const useScorecardStore = create<ScorecardStore>()(
             player,
             date,
             session: doc,
-            summary: { shots: shots.length - invalid.size, overall: grade?.overall?.grade, clubs: summarize(shots, invalid) }
+            summary: { shots: shots.length - invalid.size, overall: grade?.overall?.grade, clubs: summarize(shots, invalid) },
+            // Engine v3 memory for today (sent only when the engine gives one, or to clear an emptied session)
+            ...(grade?.memory !== undefined || !shots.length ? { memory: grade?.memory ?? null } : {})
           })
-          if (r?.ok) set({ profile: r.profile as ScorecardProfile, noClubProfile: (r.noClub as ScorecardProfile) ?? get().noClubProfile, saveError: null })
+          if (r?.ok) {
+            set({
+              profile: r.profile as ScorecardProfile,
+              noClubProfile: (r.noClub as ScorecardProfile) ?? get().noClubProfile,
+              memory: asMemory(r.memory) ?? get().memory,
+              saveError: null
+            })
+          }
           else if (r) set({ saveError: r.error ?? 'Couldn’t save the scorecard.' })
         } finally {
           set({ saving: false })
@@ -128,6 +155,7 @@ export const useScorecardStore = create<ScorecardStore>()(
         profile: null,
         profilePath: '',
         noClubProfile: null,
+        memory: null,
         mode: 'live',
         testShots: 15,
         currentClub: '',
@@ -150,6 +178,7 @@ export const useScorecardStore = create<ScorecardStore>()(
             profile: (r?.profile as ScorecardProfile) ?? null,
             profilePath: r?.profilePath ?? '',
             noClubProfile: (r?.noClub as ScorecardProfile) ?? null,
+            memory: asMemory(r?.memory),
             // Older sessions said "7 Iron"; shots use club keys (7i) now
             shots: Array.isArray(session?.shots) ? session!.shots.map((x) => ({ ...x, club: x.club ? canonicalClub(x.club) : x.club })) : [],
             mode: session?.mode === 'test' ? 'test' : 'live',
@@ -170,6 +199,22 @@ export const useScorecardStore = create<ScorecardStore>()(
           set((s) => ({ shots: [...s.shots, shot], currentClub: shot.club || s.currentClub }))
           await save()
           return shot
+        },
+
+        addShots: async (partials) => {
+          const { player } = get()
+          const now = Date.now()
+          const shots: Shot[] = partials.map((partial, i) => ({
+            ...partial,
+            club: partial.club ? canonicalClub(partial.club) : partial.club,
+            player,
+            id: `shot-${now}-${i}-${Math.random().toString(36).slice(2)}`,
+            at: new Date(now + i).toISOString()
+          }))
+          if (!shots.length) return 0
+          set((s) => ({ shots: [...s.shots, ...shots] }))
+          await save()
+          return shots.length
         },
 
         removeShot: async (id) => {

@@ -7,8 +7,10 @@
  *   main     — shots today (left) · shot plot with history + analysis and the
  *              shot's numbers (middle) · the shot's grade (right)
  *   below    — session grades per club, then "Your numbers" per club
- * Scoring comes from the registered engine (lib/scorecard/engine.ts — Golf
- * Skill Rating v2). Engines with `gradeSession` grade the whole session at
+ * Scoring comes from the registered engine (lib/scorecard/engine.ts — Target
+ * Grade v3 since Nov 30 2026: numbers filled in by the engine show with *,
+ * "What happened" names the cause of each miss, the session panel shows the
+ * session's pattern and each club's target over time). Engines with `gradeSession` grade the whole session at
  * once; older per-shot engines (`score`) still work.
  *
  * The session lives in store/scorecardStore.ts (shared with Capture's strip)
@@ -189,19 +191,32 @@ const HEADLINE: Array<{ key: keyof ShotMetrics; icon: string }> = [
   { key: 'spinRate', icon: scSpin }
 ]
 
-function MetricTiles({ shot, devs, requires }: { shot: Shot | null; devs: Deviation[]; requires?: Array<keyof ShotMetrics> }) {
+function MetricTiles({ shot, devs, requires, filled, estimated, expectedRoll }: {
+  shot: Shot | null
+  devs: Deviation[]
+  requires?: Array<keyof ShotMetrics>
+  /** Engine v3: the shot's numbers with gaps filled in; `estimated` = the filled ones (shown with *) */
+  filled?: ShotMetrics
+  estimated?: Array<keyof ShotMetrics>
+  /** Engine v3: expected roll on a level fairway (supplementary) */
+  expectedRoll?: number
+}) {
   const [more, setMore] = useState(false)
+  const anyEstimated = !!shot && !!estimated?.some((k) => shot.metrics[k] === undefined)
   const tile = (key: keyof ShotMetrics, icon?: string, small = false) => {
     const f = METRIC_FIELDS.find((x) => x.key === key)
     if (!f) return null
-    const v = shot?.metrics[key]
+    const read = shot?.metrics[key]
+    // Read from the sim, or filled in (*) by the engine — never replaced
+    const isEst = read === undefined && !!estimated?.includes(key) && filled?.[key] !== undefined
+    const v = read ?? (isEst ? filled![key] : undefined)
     const missing = !!shot && !!requires?.includes(key) && v === undefined
     const d = devs.find((x) => x.metric === key)
     const diff = d ? d.value - d.usual : 0
     return (
       <div
         key={key}
-        title={d?.text}
+        title={isEst ? 'Filled in by the Scorecard (not read from the sim)' : d?.text}
         className={cn(
           'grid grid-cols-[auto_1fr] items-center gap-x-3 rounded-xl bg-forest-950/70 border px-3 py-2.5 min-w-0',
           missing ? 'border-amber-400/50' : d ? 'border-amber-300/30' : 'border-white/[0.07]'
@@ -211,6 +226,7 @@ function MetricTiles({ shot, devs, requires }: { shot: Shot | null; devs: Deviat
         <span className="text-[11px] text-white/45 truncate">{f.label}</span>
         <span className={cn('font-serif font-semibold leading-tight truncate', small ? 'text-base' : 'text-xl', v === undefined ? 'text-white/20' : 'text-white/90')}>
           {v === undefined ? '—' : fmt(v, '').replace(/ $/, '')}
+          {isEst && <span className="text-gold-400">*</span>}
           {v !== undefined && f.unit && <small className="ml-1 font-sans text-xs font-normal text-white/40">{f.unit}</small>}
         </span>
         <span className="text-[11px] text-amber-300/90 truncate min-h-[14px]">
@@ -225,9 +241,18 @@ function MetricTiles({ shot, devs, requires }: { shot: Shot | null; devs: Deviat
       <div className="grid gap-2 grid-cols-[repeat(auto-fill,minmax(150px,1fr))]">
         {HEADLINE.map((h) => tile(h.key, h.icon))}
       </div>
-      <button onClick={() => setMore(!more)} className="self-start flex items-center gap-1 text-[11px] text-white/45 hover:text-white">
-        {more ? <ChevronDown size={12} /> : <ChevronRight size={12} />} More numbers
-      </button>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <button onClick={() => setMore(!more)} className="flex items-center gap-1 text-[11px] text-white/45 hover:text-white">
+          {more ? <ChevronDown size={12} /> : <ChevronRight size={12} />} More numbers
+        </button>
+        {anyEstimated && <span className="text-[11px] text-white/40"><span className="text-gold-400">*</span> filled in by the Scorecard, not read from the sim</span>}
+        {expectedRoll !== undefined && (
+          <span className="text-[11px] text-white/35" title="Supplementary only: roll never counts in a grade">
+            Roll: expected {Math.round(expectedRoll)} yd on a level fairway
+            {shot?.metrics.total !== undefined && shot.metrics.carry !== undefined ? ` · sim ${Math.round(shot.metrics.total - shot.metrics.carry)} yd` : ''}
+          </span>
+        )}
+      </div>
       {more && (
         <div className="grid gap-2 grid-cols-[repeat(auto-fill,minmax(130px,1fr))]">
           {rest.map((f) => tile(f.key, undefined, true))}
@@ -281,9 +306,13 @@ function ClubCard({ c }: { c: ClubSessionGrade }) {
       )}
       {c.vRef !== undefined && (
         <p className="text-[11px] text-white/40">
-          Baseline {c.vRef.toFixed(1).replace(/\.0$/, '')} mph → target {Math.round(c.expectedCarry ?? 0)} yd
+          {c.summary ? 'Target' : 'Baseline'} {c.summary ? `${Math.round(c.expectedCarry ?? 0)} yd at ${c.vRef.toFixed(1).replace(/\.0$/, '')} mph` : `${c.vRef.toFixed(1).replace(/\.0$/, '')} mph → target ${Math.round(c.expectedCarry ?? 0)} yd`}
           {c.running !== undefined && <> · running <span className="text-white/70">{Math.round(c.running)}</span></>}
         </p>
+      )}
+      {c.targetTrack && c.targetTrack.length >= 2 && <TargetTrack track={c.targetTrack} />}
+      {c.summary && (
+        <p className={cn('text-[11px] leading-snug', c.pattern ? 'text-amber-100/85' : 'text-white/55')}>{c.summary}</p>
       )}
       {c.club === NO_CLUB && c.running !== undefined && <p className="text-[11px] text-white/40">Running <span className="text-white/70">{Math.round(c.running)}</span> · graded by ball flight</p>}
       {!waiting && c.breakdown.length > 0 && (
@@ -302,11 +331,37 @@ function ClubCard({ c }: { c: ClubSessionGrade }) {
   )
 }
 
+/** Target over time for one club (engine v3): a small line + first → now. */
+function TargetTrack({ track }: { track: NonNullable<ClubSessionGrade['targetTrack']> }) {
+  const pts = track.slice(-12)
+  const vals = pts.map((p) => p.target)
+  const lo = Math.min(...vals)
+  const hi = Math.max(...vals)
+  const span = Math.max(1, hi - lo)
+  const W = 120
+  const H = 22
+  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${(i / Math.max(1, pts.length - 1)) * W},${H - 2 - ((p.target - lo) / span) * (H - 4)}`).join(' ')
+  const first = pts[0]
+  const last = pts[pts.length - 1]
+  return (
+    <div className="flex items-center gap-2 text-[11px] text-white/45" title={pts.map((p) => `${p.date}: ${Math.round(p.target)} yd at ${p.ballSpeed} mph (${p.shots} shots)`).join('\n')}>
+      <svg width={W} height={H} className="shrink-0"><path d={path} fill="none" stroke={GOLD} strokeWidth={1.5} /></svg>
+      <span>Target {Math.round(first.target)} → {Math.round(last.target)} yd over {pts.length} sessions</span>
+    </div>
+  )
+}
+
 function SessionPanel({ session }: { session: SessionGrade }) {
   if (session.clubs.length === 0) return null
   const o = session.overall
   return (
-    <Card title="Session grades" icon={scTarget} right={<span className="text-[11px] text-white/35">Every shot regraded against the session baseline</span>}>
+    <Card title="Session grades" icon={scTarget} right={<span className="text-[11px] text-white/35">{session.summary ? 'Each shot graded against its target when it was hit' : 'Every shot regraded against the session baseline'}</span>}>
+      {session.summary && (
+        <div className={cn('mb-3 rounded-xl border px-3 py-2.5', session.summary.pattern ? 'bg-amber-400/[0.07] border-amber-400/30' : 'bg-forest-950/70 border-white/[0.07]')}>
+          <p className="text-[10px] uppercase tracking-wider font-semibold text-amber-200/75 mb-0.5">Session summary</p>
+          <p className="text-xs text-white/85 leading-snug">{session.summary.text}</p>
+        </div>
+      )}
       {o && (
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mb-3 text-[11px] text-white/50">
           <span>Overall <span className={cn('font-serif text-lg font-bold', gradeColor(o.grade))}>{Math.round(o.grade)}</span>{o.provisional && <span className="ml-1.5 text-[10px] uppercase tracking-wider text-amber-300/70">Provisional</span>}</span>
@@ -587,7 +642,9 @@ export function ScorecardView() {
                       <span className="flex-1 min-w-0">
                         <span className="block text-[13px] font-medium text-white/85 truncate">{clubLabel(s.club) || 'No club'}</span>
                         <span className="block text-[11px] text-white/40 truncate">
-                          {s.metrics.carry !== undefined ? `${fmt(s.metrics.carry, 'yd')}` : 'no carry'}
+                          {s.metrics.carry !== undefined
+                            ? `${fmt(s.metrics.carry, 'yd')}`
+                            : session?.shots[s.id]?.filled?.carry !== undefined ? `${fmt(session.shots[s.id].filled!.carry, 'yd')}*` : 'no carry'}
                           {s.metrics.offline !== undefined ? ` · ${Math.abs(Math.round(s.metrics.offline))} ${s.metrics.offline >= 0 ? 'R' : 'L'}` : ''}
                           {st === 'baseline' && ' · baseline'}
                           {st === 'invalid' && ' · not graded'}
@@ -634,7 +691,7 @@ export function ScorecardView() {
                 icon={scCarry}
                 right={selected?.target ? <span className="text-[11px] text-white/40">Target {selected.target} yd</span> : undefined}
               >
-                <MetricTiles shot={selected} devs={devs} requires={engine?.requires} />
+                <MetricTiles shot={selected} devs={devs} requires={engine?.requires} filled={sg?.filled} estimated={sg?.estimated} expectedRoll={sg?.expectedRoll} />
               </Card>
             </div>
 
@@ -656,6 +713,21 @@ export function ScorecardView() {
                   <p className="text-xs text-white/40">
                     {sg?.message ?? (engine ? (selected ? 'Scoring…' : 'Hit or enter a shot to see its grade.') : 'Grades show here once a scoring engine is installed.')}
                   </p>
+                )}
+                {sg?.diagnosis && (
+                  <div className={cn('flex flex-col gap-1.5 rounded-xl border px-3 py-2.5', /^On target/.test(sg.diagnosis.summary) ? 'bg-emerald-500/[0.06] border-emerald-400/25' : 'bg-amber-400/[0.07] border-amber-400/30')}>
+                    <span className="text-[10px] uppercase tracking-wider font-semibold text-amber-200/75">What happened</span>
+                    <span className="text-xs text-white/85 leading-snug">{sg.diagnosis.summary}</span>
+                    {sg.diagnosis.causes.length > 1 && !/^On target/.test(sg.diagnosis.summary) && (
+                      <ul className="flex flex-col gap-0.5 mt-0.5">
+                        {sg.diagnosis.causes.slice(0, 4).map((c, i) => (
+                          <li key={i} className="text-[11px] text-white/50 leading-snug">
+                            <span className="text-white/70 tabular-nums">{Math.round(Math.hypot(c.sideYd, c.depthYd))} yd</span> · {c.text}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 )}
                 {strike && (
                   <div className="flex items-center gap-3 rounded-xl bg-forest-950/70 border border-white/[0.07] p-2">

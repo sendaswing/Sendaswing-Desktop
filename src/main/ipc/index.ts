@@ -11,6 +11,7 @@ import { registerSwingStoreHandlers } from './swingStore'
 import { registerPhoneUploadHandlers } from './phoneUpload'
 import { registerSystemStatsHandlers } from './systemStats'
 import { registerScorecardHandlers } from './scorecard'
+import { registerLaunchMonitorHandlers } from './launchMonitor'
 
 export function registerIpcHandlers(win: BrowserWindow): void {
   registerRecordingHandlers()
@@ -25,4 +26,5 @@ export function registerIpcHandlers(win: BrowserWindow): void {
   registerPhoneUploadHandlers(win)
   registerSystemStatsHandlers()
   registerScorecardHandlers()
+  registerLaunchMonitorHandlers(win)
 }

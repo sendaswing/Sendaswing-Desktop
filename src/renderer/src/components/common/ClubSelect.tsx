@@ -39,11 +39,13 @@ export interface ClubSelectProps {
   dots?: Set<string>
   /** No club yet: say "Select Club" in a small gold box (Capture, Scorecard, Import) */
   prompt?: boolean
+  /** Show an "Edit bag" link next to the picker that opens the player's bag on the Profile tab */
+  bagLink?: boolean
   className?: string
 }
 
 export function ClubSelect({
-  value, onChange, bag, player = null, allowNone = true, disabled, size = 32, up, alignRight, caption, dots, prompt = false, className
+  value, onChange, bag, player = null, allowNone = true, disabled, size = 32, up, alignRight, caption, dots, prompt = false, bagLink = false, className
 }: ClubSelectProps) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<'bag' | 'all'>('bag')
@@ -79,6 +81,13 @@ export function ClubSelect({
     setOpen((o) => !o)
   }
   const pick = (club: string) => { onChange(club); setOpen(false) }
+  /** The player's bag on the Profile tab (a folder with no profile yet opens "New player") */
+  const editBag = () => {
+    if (!player) return
+    openProfile(hasProfile ? player : NEW_PROFILE, { bag: true })
+    setRoute('profile')
+    setOpen(false)
+  }
 
   const groups = useMemo(() => CLUB_GROUPS.map((g) => ({ group: g, clubs: CLUBS.filter((c) => c.group === g).map((c) => c.key) })), [])
   const known = getClub(value)
@@ -109,6 +118,16 @@ export function ClubSelect({
           <span className="text-xs text-white/60 whitespace-nowrap">{caption || (known ? clubName(value) : 'No club')}</span>
         )}
       </button>
+      {bagLink && player && (
+        <button
+          type="button"
+          onClick={editBag}
+          title={`Change the clubs in ${player}’s bag (Profile tab)`}
+          className="ml-1 flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-white/45 hover:text-white hover:bg-white/5 whitespace-nowrap"
+        >
+          <ShoppingBag size={12} /> Edit bag
+        </button>
+      )}
 
       {open && (
         <div
@@ -175,7 +194,7 @@ export function ClubSelect({
             <div className="flex-1" />
             {player && (
               <button
-                onClick={() => { openProfile(hasProfile ? player : NEW_PROFILE); setRoute('profile'); setOpen(false) }}
+                onClick={editBag}
                 className="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs text-white/60 hover:text-white hover:bg-white/10"
                 title="Choose the clubs in this player's bag (Profile tab)"
               >

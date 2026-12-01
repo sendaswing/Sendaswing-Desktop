@@ -3,7 +3,7 @@
 **Goal: Beta 1 installer on Mon Dec 14, 2026.** Everything planned for the beta is built. What's
 left: test it, fix what breaks, build the installer, install it at the bays.
 
-*Updated Nov 30 2026. This is Brendan's list. Claude's notes, decisions and change log are in
+*Updated Nov 30 2026. Done items are removed (history is in AI-NOTES). This is Brendan's list. Claude's notes, decisions and change log are in
 [`AI-NOTES.md`](AI-NOTES.md); code rules are in [`CLAUDE.md`](CLAUDE.md).*
 
 ---
@@ -11,20 +11,18 @@ left: test it, fix what breaks, build the installer, install it at the bays.
 ## 1. Test what's built · Dec 1–7
 
 Before testing, in VS Code: `npm run typecheck:node`, `npm run typecheck:web`, then `npm run dev`.
-Tick each line when it works. Anything broken goes in **Bugs found** below.
+When something works, tell Claude and it comes off the list. Anything broken goes in **Bugs found** below.
 
-- [ ] **First launch:** asks for the Swing Database folder, then your profile. Next launch asks "Who's hitting today?" (unless Stay signed in is on)
-- [ ] **Home:** golfer rows open and scroll sideways · All golfers filter · System Check shows CPU / RAM / GPU · drop a video on the page → it imports
-- [ ] **From phone:** QR shows right away → send a video from your phone → it lands in the golfer's folder · Close folds the panel
-- [ ] **Capture at the garage (BEEF):** Buffered swing saves both angles and replays · Standard mode with a flipped camera records smoothly at full frame rate
-- [ ] **Import:** Quick Import and Trim & Import both save to `<Golfer>\<date>\`
-- [ ] **Bag:** Profile tab → Edit bag → click badges in and out (any number) · it saves without a Save button
-- [ ] **Club tags:** on Capture, click the club badge → your bag pops up → pick 7i → the swing saves as `7i-FO-01` (both angles) · Scorecard shows the same club · change it in Analyze → file renames · remove it → back to `capture.FO.01` · Library → Rescan turns old `Driver-FO-01` files into `DR-FO-01`
-- [ ] **Library:** star a swing → it's in Favorites · Pro Library downloads and scrubs · My Folder search + compare two
-- [ ] **Scorecard:** intro popup, then the 7-iron popup · enter 3 shots → "Your numbers" fills in · Scorecard panel shows on Capture · club picker shows your bag's badges · a 52° or a 4H gets graded too
-- [ ] **Profile:** Scorecard and Swings sections fill in · only basic info / handicap / coaching to type
-- [ ] **SaS tab:** sign in, restart the app, still signed in
+- [ ] **Capture at the garage (BEEF):** Buffered swing saves both angles and replays · Standard mode with a flipped camera records smoothly at full frame rate *(cameras known to work — test on BEEF with the installer)*
+- [ ] **Scorecard:** both popups work — maybe edit their wording/art later · enter 3 shots → "Your numbers" fills in · Scorecard panel shows on Capture · club picker shows your bag's badges · a 52° or a 4H gets graded too
+- [ ] **Profile:** Scorecard and Swings sections fill in · only basic info / handicap / coaching to type *(more work wanted — see Profile + scoring below)*
+- [ ] *Optional, new:* **Launch monitors** (Settings → Launch Monitors, everything starts off). At BEEF: turn on **Garmin R10**, in the Garmin Golf app pick E6 Connect with the IP/port shown → hit a few → shots appear in the Scorecard under the R10's club. Then try **GSPro OpenConnect → In front of GSPro** (set your connector's port to 9921) and check GSPro still plays every shot. Press **Test** on each to check the link
 - [ ] Commit + push in GitHub Desktop, then pull on BEEF
+
+### Changes wanted from testing
+
+- [ ] **Home theme:** update Home to the new look (forest green + gold, like the Scorecard)
+- [ ] **Profile + scoring** *(next, once the test list above is done)*: use the Scorecard to summarize each session and the golfer's whole profile · keep **records**: fastest ball speed, longest carry, highest score, number of 100s (per club and overall)
 
 ### Bugs found
 *(write them here as you test: what you did, what happened)*
@@ -36,10 +34,10 @@ Tick each line when it works. Anything broken goes in **Bugs found** below.
 ## 2. Build the installer · Dec 8–13
 
 **You**
-- [x] App icon *(done Nov 30)*
-- [ ] Installer side picture (`build\installerSidebar.bmp`), if you want one *(in progress)*
 - [ ] Look at the Granite Links bay PCs: Windows version, can you install programs (admin), cameras plugged in, internet access
 - [ ] *Optional:* art for the Scorecard intro popup (a placeholder is there now)
+
+- [ ] ⚠️ **Before building the installer:** wipe the test data (or point the app at a fresh Swing Database folder) so the first-launch screens and intro popups show again — test them once more before compiling
 
 **Claude**
 - [ ] Version `1.0.0-beta.1`, "Beta 1" shown in the title bar
@@ -65,7 +63,9 @@ Tick each line when it works. Anything broken goes in **Bugs found** below.
 
 - [ ] Fix what testers report
 - [ ] Scorecard: tune the grades on real sessions
-- [ ] Scorecard: read the numbers off the sim screen automatically (GSPro first)
+- [ ] Scorecard: try the new grading — enter a few 7-irons (some pulled with a closed face) and check: each shot's "What happened" names the cause, numbers the sim didn't give show with *, the session summary names the pattern, the club card shows the target. Next day: it remembers
+- [ ] Scorecard: hit a baseline test session (every club) so the app has your scratch numbers to start from
+- [ ] Scorecard: read the numbers off the sim screen automatically (for monitors with no open connection — listed in Settings as "Coming soon")
 - [ ] Stream window: real OBS test with GSPro fullscreen
 - [ ] Trim & Import several files in a row ("2 of 5")
 - [ ] Release **v1.0**

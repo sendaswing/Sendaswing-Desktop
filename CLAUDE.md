@@ -165,7 +165,17 @@ Core workflows the app supports:
   clip it). **Bag:** `PlayerProfile.bag` (keys, any number, longest first,
   `cleanBag`) edited on the Profile tab (`profile/BagEditor.tsx`, saves
   straight away; ProfileForm keeps the latest bag when it saves);
-  `useBag(name)` reads it. **One club per session:** `lib/clubSelection.ts`
+  `useBag(name)` reads it. **Default bag** (Nov 30 2026): new golfers, and
+  any profile saved with no bag, get `DEFAULT_BAG` (DR 3W 3H 4–9i PW GW SW LW
+  PT); the bag editor's "Reset to default bag" replaces "Clear bag". Bag
+  changes go through `setBag(id, bag)` (reads the latest bag, so quick clicks
+  don't undo each other). One profile per name: `load` merges same-name /
+  same-id copies (newest fields, a real bag beats a default one) and writes
+  the cleaned list back; `upsert` of a new profile with an existing name
+  updates that one (duplicate profiles made the Profile list, bag and club
+  pickers show twice). **Edit bag link** next to the club pickers
+  (`ClubSelect bagLink`: Capture, Scorecard, Import) opens the Profile tab
+  with the bag editor open (`openProfile(name, { bag: true })` → `focusBag`). **One club per session:** `lib/clubSelection.ts`
   `selectClub()` sets both Capture's `pendingClub` and the Scorecard's
   `currentClub`.
   **No club** (Nov 30 2026): picking a club is optional. Every app run
@@ -262,7 +272,31 @@ Core workflows the app supports:
   reproduces every worked example in the doc (A 94.2, B 83.1, shank 12.8,
   15-shot test 86.3, wrong-club check 51) — re-check those after any change.
   Engines may implement `gradeSession` (whole session) or the older `score`
-  (per shot); register in `lib/scorecard/engine.ts`. Shots are entered by hand
+  (per shot); register in `lib/scorecard/engine.ts`.
+  **Engine v3 (in progress, D20, Nov 30 2026):** physics in
+  `lib/scorecard/physics/` — `flight.ts` (birdies-unity ball flight + spin
+  axis/curve), `tourTable.ts` (TrackMan tour rows, every club by loft,
+  `idealFlight` = target carry for a ball speed), `rollout.ts` (level-ground
+  roll, SUPPLEMENTARY: never graded), `anatomy.ts` (handedness: world signs
+  in, `…Open` = golfer-relative out; start line, curve, face read, face rule).
+  Run `npx tsx src/renderer/src/lib/scorecard/physics/checks.ts` after any
+  change there (28 checks). **Target Grade v3 is the installed engine**
+  (`engines/targetGrade.ts`; v2 kept, swap the line in `engine.ts`). It
+  reads the shot, works out the TARGET (club: usual ball speed × ideal
+  launch/spin × learned ratio, prior fades fast; no club: the shot's own
+  speed/launch/spin), grades the real carry against it. Sim numbers are
+  NEVER replaced; missing ones are filled in (`v3/fillIn.ts`) and shown with
+  \* — listed in `ShotGrade.estimated`, never saved into the shot.
+  `v3/diagnose.ts` names the number behind each miss and the session
+  pattern; `v3/memory.ts` + `<DB>/<Player>/scorecard-memory.json` remember
+  learned targets, target history and patterns (one entry per date; the
+  engine returns it as `SessionGrade.memory`, the store saves it). The engine
+  gets handedness + memory through `SessionOptions.context`
+  (`scoringContext()` in scorecardStore). Run
+  `npx tsx src/renderer/src/lib/scorecard/v3/checks.ts` after changes.
+  Rules: grades on carry; learning moves the TARGET,
+  never the strictness (zones stay on the scratch baseline); progress charts
+  regrade history with the current model. Shots are entered by hand
   for now. **Every club is graded** (Nov 30, D19): `specFor(key)` uses the
   13 CLUB_TABLE rows exactly (Driver = DR, 7 Iron = 7i …) and works out every
   other club along the wood line (woods/hybrids) or the iron line (irons,
@@ -301,6 +335,33 @@ Core workflows the app supports:
   Awesome Golf, TGC 2019; normalised boxes, measured Nov 29) plus
   `matchTileLabel()` and `parseTileValue()` — match tiles by their LABEL, never
   by position (most sims let users reorder tiles).
+- **Launch monitors** (Nov 30 2026, `src/shared/launchMonitor.ts` +
+  `src/main/ipc/launchMonitor/` + `store/launchMonitorStore.ts` +
+  `settings/LaunchMonitorSettings.tsx`): every way shot numbers reach the
+  Scorecard, each switched on in Settings → Launch Monitors (all OFF by
+  default; nothing listens until switched on). Settings in
+  `<userData>/launch-monitors.json`. **GSPro OpenConnect v1**
+  (`openConnect.ts`): *receive* = stand in for GSPro on 921 (answers
+  `{"Code":200}` to every message, sends the Sendaswing club as a 201 player
+  message); *relay* = listen on 9921 IN FRONT of GSPro, pass every byte both
+  ways untouched, read shots on the way past, file them under GSPro's 201 club.
+  **Garmin R10** (`garminE6.ts`): the Garmin Golf app's E6 Connect protocol on
+  2483 (Handshake → Challenge → Authentication, Ping every 10 s, ACK every Set*,
+  SendShot → ACK/ShotComplete/Disarm/Arm; R10 spin axis 0–360 flipped like the
+  open-source connectors), optional forward to GSPro (`gsproClient.ts`).
+  **Web inbox** (`httpInbox.ts`, 2485, localhost unless allowLan; JSON
+  content type required, no CORS, so browser pages can't post). **Export
+  folder** (`folderWatch.ts`: files present at start are history; a file is
+  read only after its size holds for one 3 s pass) and **one-off CSV import**
+  (`readCsv`: header aliases + units row + L/R signs; Trackman, Garmin, Rapsodo,
+  FS Golf, Foresight, Uneekor, SkyTrak). **Screen reading** is listed as
+  "Coming soon" (uses `simLayouts.ts` later). Renderer: club = the monitor's
+  (and it becomes the session club via `selectClub`) or Sendaswing's, per
+  `clubFrom`; optional `triggerCapture` saves a Buffered swing at
+  `now − triggerLatencyMs`; Test shots (`extra.test`) are never saved.
+  Directions everywhere: + = right of target. Checks:
+  `npx tsx src/shared/launchMonitorChecks.ts` (52) and
+  `npx tsx src/main/ipc/launchMonitor/checks.ts` (25, real sockets, no Electron).
 - **Settings** — recordings folder and library folder, stored in
   `settings.json` under Electron's userData path. Capture/replay preferences
   and hotkeys live in the renderer's persisted `settingsStore` (localStorage).
