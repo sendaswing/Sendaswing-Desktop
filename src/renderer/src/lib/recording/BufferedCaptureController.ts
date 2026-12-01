@@ -133,7 +133,7 @@ class Controller {
 
     let swingNumber = 1
     try {
-      // Tagged swings are numbered per club (Driver-FO-01, Driver-FO-02 …)
+      // Tagged swings are numbered per club (7i-FO-01, 7i-FO-02 …)
       swingNumber = await api().recording.nextSwingNumber(player, club)
     } catch { /* fall back to 1; main bumps it past existing files */ }
 

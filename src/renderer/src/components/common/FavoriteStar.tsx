@@ -5,6 +5,7 @@
 import React from 'react'
 import { Star } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
+import { clubLabel, clubName } from '../../../../shared/clubs'
 import { toggleFavoriteWithToast } from '../../store/swingDbStore'
 
 export function FavoriteStar({
@@ -38,7 +39,7 @@ export function FavoriteStar({
   )
 }
 
-/** "FO" "Driver" chips for under a thumbnail (nothing for a missing value). */
+/** "FO" "7i" chips for under a thumbnail (nothing for a missing value). */
 export function AngleClubTags({ angles, club, className }: { angles: string[]; club?: string; className?: string }) {
   const list = angles.filter(Boolean)
   if (!list.length && !club) return null
@@ -47,7 +48,7 @@ export function AngleClubTags({ angles, club, className }: { angles: string[]; c
       {list.map((a) => (
         <span key={a} className="px-1.5 py-0.5 rounded bg-accent-500/85 text-black text-[10px] font-bold font-mono leading-none">{a}</span>
       ))}
-      {club && <span className="px-1.5 py-0.5 rounded bg-white/10 text-white/75 text-[10px] leading-none">{club}</span>}
+      {club && <span className="px-1.5 py-0.5 rounded bg-white/10 text-white/75 text-[10px] leading-none" title={clubName(club)}>{clubLabel(club)}</span>}
     </span>
   )
 }

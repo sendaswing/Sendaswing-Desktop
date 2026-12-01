@@ -18,9 +18,10 @@ Tick each line when it works. Anything broken goes in **Bugs found** below.
 - [ ] **From phone:** QR shows right away → send a video from your phone → it lands in the golfer's folder · Close folds the panel
 - [ ] **Capture at the garage (BEEF):** Buffered swing saves both angles and replays · Standard mode with a flipped camera records smoothly at full frame rate
 - [ ] **Import:** Quick Import and Trim & Import both save to `<Golfer>\<date>\`
-- [ ] **Club tags:** tag a swing Driver → file becomes `Driver-FO-01` (both angles) · remove the tag → back to `capture.FO.01`
+- [ ] **Bag:** Profile tab → Edit bag → click badges in and out (any number) · it saves without a Save button
+- [ ] **Club tags:** on Capture, click the club badge → your bag pops up → pick 7i → the swing saves as `7i-FO-01` (both angles) · Scorecard shows the same club · change it in Analyze → file renames · remove it → back to `capture.FO.01` · Library → Rescan turns old `Driver-FO-01` files into `DR-FO-01`
 - [ ] **Library:** star a swing → it's in Favorites · Pro Library downloads and scrubs · My Folder search + compare two
-- [ ] **Scorecard:** intro popup, then the 7-iron popup · enter 3 shots → "Your numbers" fills in · Scorecard panel shows on Capture
+- [ ] **Scorecard:** intro popup, then the 7-iron popup · enter 3 shots → "Your numbers" fills in · Scorecard panel shows on Capture · club picker shows your bag's badges · a 52° or a 4H gets graded too
 - [ ] **Profile:** Scorecard and Swings sections fill in · only basic info / handicap / coaching to type
 - [ ] **SaS tab:** sign in, restart the app, still signed in
 - [ ] Commit + push in GitHub Desktop, then pull on BEEF
@@ -97,7 +98,7 @@ Tick each line when it works. Anything broken goes in **Bugs found** below.
 
 ## Already decided (don't revisit)
 
-Dates in folders use dashes (`2026-12-01`) · MIT open-source license · Swing Database: one folder, Golfer → Date · Pro Library reads your public Drive folder · Phone upload goes through the Cloudflare relay only · Library keeps Favorites + Pro Library + one folder · SaS tab shows the live website until after v1 · Beta order: home sim → Granite Links → semi-private
+Dates in folders use dashes (`2026-12-01`) · Clubs are the badge set: each player has a bag (any number of clubs), files are named by the exact club (`7i-FO-01`), every club gets graded and learns on its own · MIT open-source license · Swing Database: one folder, Golfer → Date · Pro Library reads your public Drive folder · Phone upload goes through the Cloudflare relay only · Library keeps Favorites + Pro Library + one folder · SaS tab shows the live website until after v1 · Beta order: home sim → Granite Links → semi-private
 
 ---
 

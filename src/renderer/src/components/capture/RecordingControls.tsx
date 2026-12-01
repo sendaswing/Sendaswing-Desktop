@@ -8,7 +8,11 @@ import { registerStandardRecordToggle, keyLabel } from '../../hooks/useGlobalHot
 import { bufferedCapture } from '../../lib/recording/BufferedCaptureController'
 import { TriggerMicControls } from './TriggerMicControls'
 import { ActivePlayerPicker } from '../layout/ActivePlayerPicker'
+import { ClubSelect } from '../common/ClubSelect'
+import { usePlayerStore, useBag } from '../../store/playerStore'
+import { selectClub } from '../../lib/clubSelection'
 import { cn } from '../../lib/utils/cn'
+import { ScorecardWidget } from '../scorecard/ScorecardWidget'
 import type { GridLayout } from '../../types/camera'
 
 const LAYOUTS: Array<{ layout: GridLayout; icon: React.ComponentType<any>; label: string }> = [
@@ -17,11 +21,11 @@ const LAYOUTS: Array<{ layout: GridLayout; icon: React.ComponentType<any>; label
   { layout: '2x2', icon: LayoutDashboard, label: '4 cam' }
 ]
 
-const CLUBS = ['Driver', 'Iron', 'Wedge', 'FW', 'Hybrid', 'Putt'] as const
-
 export function RecordingControls() {
   const { slots, gridLayout, setGridLayout } = useCameraStore()
-  const { isRecordingAll, pendingClub, countdown, setPendingClub, slotRecordings } = useRecordingStore()
+  const { isRecordingAll, pendingClub, countdown, slotRecordings } = useRecordingStore()
+  const activePlayer = usePlayerStore((s) => s.activePlayer)
+  const bag = useBag(activePlayer)
   const { recordingDuration, captureMode, setCaptureMode, preRollSec, postRollSec, saveSwingKey, toggleLiveKey } = useSettingsStore()
   const bufferStatus = useRecordingStore((s) => s.bufferStatus)
   const bufferedSec = useRecordingStore((s) => s.bufferedSec)
@@ -69,28 +73,29 @@ export function RecordingControls() {
 
   return (
     <div className="flex flex-col gap-1.5 px-4 py-2 bg-surface-800 border-t border-white/5 shrink-0">
-      <div className="flex items-center gap-1.5">
-        <span className="text-xs text-white/30 shrink-0">Club:</span>
-        <div className="flex flex-wrap gap-1">
-          {CLUBS.map((club) => (
-            <button
-              key={club}
-              onClick={() => setPendingClub(pendingClub === club ? '' : club)}
-              disabled={busy}
-              className={cn(
-                'px-2 py-0.5 rounded text-xs transition-colors',
-                pendingClub === club
-                  ? 'bg-accent-500/80 text-black font-semibold'
-                  : 'bg-white/5 text-white/35 hover:text-white/70 hover:bg-white/10',
-                busy && 'opacity-40 cursor-not-allowed'
-              )}
-            >
-              {club}
-            </button>
-          ))}
+      {/* Club (left) · Scorecard strip (center) · player (right) */}
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+        {/* Club for the next swing: badges from the player's bag (also the Scorecard's club) */}
+        <div className="flex items-center min-w-0">
+        <ClubSelect
+          value={pendingClub}
+          onChange={selectClub}
+          bag={bag}
+          player={activePlayer}
+          disabled={busy}
+          size={30}
+          up
+          caption=""
+          prompt
+        />
         </div>
-        <div className="flex-1" />
-        <ActivePlayerPicker />
+        {/* Scorecard runs alongside Capture; it only reads scorecard data */}
+        <div className="flex justify-center min-w-0">
+          <ScorecardWidget />
+        </div>
+        <div className="flex justify-end min-w-0">
+          <ActivePlayerPicker />
+        </div>
       </div>
 
       <div className="flex items-center gap-3">

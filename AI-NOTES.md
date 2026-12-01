@@ -88,6 +88,7 @@ hand-edit code.
 | D16 | Club-tagged file names | `<Club>-<Angle>-NN.mp4` once tagged (captures, Quick Import, Trim & Import); untagged keep `capture.`/`import.` | Nov 29 |
 | D17 | Stream window | Opened only from the sidebar button (no toggles in Settings / System Check) | Nov 29 |
 | D18 | Profile fields | Type in only basic info, handicap, coaching; everything else comes from app data (Scorecard, Swing Database) | Nov 29 |
+| D19 | Clubs = the badge set | Club Badges V4 catalog (`src/shared/clubs.ts`). Each player has a **bag** (any number of clubs). Files are named by the exact club key (`7i-FO-01`, `52deg-DL-02`). Capture's club is a badge popup of the bag and is the same club as the Scorecard's. **Every club is graded** and learns on its own (loft badges mostly used for wedges); reporting stays consistent per club per profile | Nov 30 |
 
 ---
 
@@ -97,6 +98,7 @@ hand-edit code.
 
 | Date | Change | Commit / PR |
 |---|---|---|
+| 2026-11-30 | **Clubs, bags and badges (D19):** new shared catalog `src/shared/clubs.ts` (75 badges from Club Badges V4 + old broad tags FW/Hybrid/Iron/Wedge; keys, labels, lofts, `toClubKey`, file-name parsing). Badges drawn in code (`common/ClubBadge.tsx` + `clubBadgePaths.ts`, lettering from the pack's SVGs; ring thickens below 64 px). One picker `common/ClubSelect.tsx` (bag tab + All clubs). **Bag** on profiles (`PlayerProfile.bag`, `profile/BagEditor.tsx`, saves straight away). **Capture** club row → badge popup of the active player's bag; picking a club also sets the Scorecard's club (`lib/clubSelection.ts`). **File names** use the exact key (`7i-FO-01.mp4`); old `Driver-…`/`Putt-…` still read (rescan renames to DR/PUTT); Quick Import finds "7 Iron" in a name → 7i. **Scoring:** `specFor()` gives every club numbers — the 13 table rows exactly, others along the wood/iron lines by loft; putters/CHIP/OTHER logged not graded; old saved "7 Iron" data folds into 7i. Checked: 19,000 random shots on the original clubs grade identically to before; parsing tests pass; both typechecks clean (run here against staged type definitions). Analyze, Favorites editor, Import, Library filters, Home/Stream labels use badges/labels | not committed yet |
 | 2026-11-30 | **Roadmap split in two:** `ROADMAP.md` is now Brendan's short plain-language list (test pass, installer steps, ship, after-beta, ideas, decisions in one line each). Agent material moved to `AI-NOTES.md`: quickstart, full decisions table, change log, chat index. CLAUDE.md points to both. Noted: app icon + `author` done Nov 30 (another chat) | not committed yet |
 | 2026-11-29 | **Profile rework, part 1:** analytics header kept. Profile form keeps only basic info (name, handed, email, phone, client since, home course), handicap (index, GHIN) and coaching (working on, coach notes). Ball flight, usual miss, goals, drills, equipment and typed numbers removed from the form (still in `players.json`, shown read-only under "Earlier notes"). New `profile/PlayerData.tsx` fills in on its own: **Scorecard** card (sessions, shots, latest/best grade, clubs known; per club usual carry, ball speed, launch, spin and tendency, e.g. "Fade · Misses right 9 yd", using handedness; recent session grades; follows live shots for the active golfer) and **Swings** card (clips, captured vs imported, favorites, most worked-on club, club + angle mix from the swing index) | not committed yet |
 | 2026-11-29 | **Dashes vs dots, settled:** checked every place the app writes a date. Captures (Standard + Buffered), Quick Import, Trim & Import, scorecards and the index all use `YYYY-MM-DD` (D1). Removed the last leftovers: unused `todayDateStr()` (MM.DD.YYYY) in `ipc/recording.ts`, and the dot-dated placeholder name Standard recordings sent to main (only its extension was used). Home still reads legacy `MM.DD.YYYY` files. Stale roadmap/CLAUDE.md lines fixed | not committed yet |
@@ -145,6 +147,7 @@ hand-edit code.
 
 | Date | Chat | Outcome |
 |---|---|---|
+| 2026-11-30 | App art gallery + club badges | ChatGPT art sorted (picks in Drive `Images/AI Generated/SendASwing Art - Picks`); club badges → bags, exact-club file names, every club graded (D19) |
 | 2026-11-30 | Roadmap cleanup | Split into Brendan's ROADMAP.md + AI-NOTES.md |
 | 2026-11-29 | Dashes vs dots + Profile rework | Dot-date leftovers removed; Profile form trimmed, Scorecard + Swings sections |
 | 2026-11-29 | Scorecard onboarding + learning | Intro + 7-iron calibration popups, club tagging, per-golfer scorecard files, learned numbers + furthest-from-usual, Capture widget |

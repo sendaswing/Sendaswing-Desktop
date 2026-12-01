@@ -53,6 +53,8 @@ export interface ShotScore {
   /** e.g. [{ label: 'Distance control', value: 82 }, …] */
   breakdown: Array<{ label: string; value: number; detail?: string }>
   notes?: string
+  /** The carry (yd) this shot was aimed at, if the engine sets one (plots: long/short of target) */
+  target?: number
 }
 
 export interface ScoringContext {

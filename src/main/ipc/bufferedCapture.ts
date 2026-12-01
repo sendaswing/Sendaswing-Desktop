@@ -8,7 +8,8 @@
  *   2. cut [pre-roll .. post-roll] around the trigger with ffmpeg, apply the
  *      camera's flip, and encode it straight to the studio format (all-intra
  *      H.264, CFR, no audio) so the clip scrubs instantly in Analyze,
- *   3. save it in the Swing Database as <Player>/<YYYY-MM-DD>/capture.<Angle>.NN[.<Club>].mp4
+ *   3. save it in the Swing Database as <Player>/<YYYY-MM-DD>/capture.<Angle>.NN.mp4,
+ *      or <ClubKey>-<Angle>-NN.mp4 when a club is picked (7i-FO-01.mp4)
  *      and record it in swing-index.json,
  *   4. delete the temp file and return a Clip.
  */

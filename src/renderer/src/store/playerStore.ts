@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { getClub, sortClubs, toClubKey } from '../../../shared/clubs'
 
 /**
  * Player profiles for the Home screen player card.
@@ -36,6 +37,13 @@ export interface PlayerProfile {
   focus: string
   goals: string
   drills: string
+
+  /**
+   * The clubs in this player's bag: club keys from shared/clubs.ts (DR, 7i,
+   * 52deg …), any number, longest first. Capture's club popup and the
+   * Scorecard's club picker show these badges. Nov 30 2026 (D19).
+   */
+  bag: string[]
 
   equipment: {
     driver: string
@@ -82,6 +90,7 @@ export function emptyProfile(name = ''): PlayerProfile {
     focus: '',
     goals: '',
     drills: '',
+    bag: [],
     equipment: { driver: '', woods: '', irons: '', wedges: '', putter: '', ball: '' },
     numbers: { clubSpeed: '', ballSpeed: '', driverCarry: '', sevenIronCarry: '' },
     notes: '',
@@ -98,7 +107,7 @@ function normalize(raw: any): PlayerProfile | null {
   const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d)
   const p: PlayerProfile = { ...base }
   for (const k of Object.keys(base) as Array<keyof PlayerProfile>) {
-    if (k === 'equipment' || k === 'numbers' || k === 'staySignedIn') continue
+    if (k === 'equipment' || k === 'numbers' || k === 'staySignedIn' || k === 'bag') continue
     ;(p as any)[k] = str(raw[k], base[k] as string)
   }
   p.name = p.name.trim()
@@ -108,12 +117,26 @@ function normalize(raw: any): PlayerProfile | null {
   for (const k of Object.keys(base.equipment) as Array<keyof PlayerProfile['equipment']>) {
     p.equipment[k] = str(raw.equipment?.[k], '')
   }
+  p.bag = cleanBag(raw.bag)
   p.numbers = { ...base.numbers }
   for (const k of Object.keys(base.numbers) as Array<keyof PlayerProfile['numbers']>) {
     p.numbers[k] = str(raw.numbers?.[k], '')
   }
   return p
 }
+
+/** Club keys only (older names like "7 Iron" become 7i), no repeats, longest club first. */
+export function cleanBag(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const keys = raw.map((c) => toClubKey(typeof c === 'string' ? c : '')).filter((k) => !!k && !!getClub(k))
+  return sortClubs([...new Set(keys)])
+}
+
+/** The bag of a player by name ([] for Guest, unknown players or an empty bag). */
+export function useBag(name: string | null | undefined): string[] {
+  return usePlayerStore((s) => s.players.find((p) => sameName(p.name, name))?.bag ?? NO_CLUBS)
+}
+const NO_CLUBS: string[] = []
 
 /** profileTarget value that opens a blank "New player" form. */
 export const NEW_PROFILE = '__new__'

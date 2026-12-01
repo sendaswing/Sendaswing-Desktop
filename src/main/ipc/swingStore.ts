@@ -9,18 +9,21 @@
  *         capture.FO.01.mp4            ← swing 1, face-on, no club tag yet
  *         capture.DL.01.mp4            ← same swing, down-the-line
  *         import.01.mp4                ← Quick Import (no club tag)
- *         Driver-FO-01.mp4             ← tagged with a club: <Club>-<Angle>-NN
- *         Driver-DL-01.mp4               (NN counts that club's swings for the
- *         Iron-FO-01.mp4                  day; FO + DL of one swing share it)
+ *         DR-FO-01.mp4                 ← tagged with a club: <ClubKey>-<Angle>-NN
+ *         DR-DL-01.mp4                   (NN counts that club's swings for the
+ *         7i-FO-01.mp4                    day; FO + DL of one swing share it)
+ *         52deg-DL-01.mp4              ← club keys come from shared/clubs.ts
  *     Guest\…                          ← no player picked
  *     Tour Library\                    ← Pro Library downloads, real names,
  *       Tiger Woods - FO - Driver - 2014.mp4   mirroring the Drive subfolders
  *
  * Once a swing has a club tag (at capture, at import, or later) it's named
- * <Club>-<Angle>-NN, whatever made it. File names carry the important facts
- * (angle, number, club), so a lost or damaged index can be rebuilt from the
- * folders by a rescan; whether a tagged swing was a capture or an import lives
- * in the index. The index
+ * <ClubKey>-<Angle>-NN, whatever made it (club keys: shared/clubs.ts, one
+ * per badge; files from before Nov 30 2026 may still say Driver/FW/Hybrid/
+ * Iron/Wedge/Putt; a rescan renames Driver → DR and Putt → PUTT). File
+ * names carry the important facts (angle, number, club), so a lost or
+ * damaged index can be rebuilt from the folders by a rescan; whether a tagged
+ * swing was a capture or an import lives in the index. The index
  * (swing-index.json, plain text like V1's) holds what names can't: favorites,
  * tags, notes, the original name of an import, Drive ids of tour swings.
  */
@@ -31,6 +34,7 @@ import { readFile, writeFile, rename, readdir, stat, copyFile, unlink } from 'fs
 import { join, relative, sep, dirname, basename, extname, isAbsolute } from 'path'
 import log from 'electron-log/main'
 import { getRecordingsDir, isSwingRootChosen, setSwingRoot } from './settings'
+import { clubFromText, clubKeyFromNamePart } from '../../shared/clubs'
 
 export const TOUR_FOLDER = 'Tour Library'
 export const GUEST_FOLDER = 'Guest'
@@ -74,11 +78,13 @@ export function sessionDir(player?: string | null): string {
 
 // ── File names ───────────────────────────────────────────────────────────────
 
-const CLUB_NAMES = ['Driver', 'FW', 'Hybrid', 'Iron', 'Wedge', 'Putt']
 /** Untagged: capture.FO.01.mp4, import.01.mp4 (older files may end .Driver.mp4) */
 const NAME_RE = /^(capture|import)(?:\.(FO|DL|Other))?\.(\d+)(?:\.([A-Za-z]+))?\.([A-Za-z0-9]+)$/i
-/** Tagged with a club: Driver-FO-01.mp4, Iron-01.mp4 (no angle) */
-const TAGGED_RE = /^(Driver|FW|Hybrid|Iron|Wedge|Putt)(?:-(FO|DL|Other))?-(\d+)\.([A-Za-z0-9]+)$/i
+/**
+ * Tagged with a club: 7i-FO-01.mp4, DR-DL-03.mp4, 52deg-01.mp4 (no angle).
+ * The first part must be a club (shared/clubs.ts), so IMG-0001.mp4 isn't one.
+ */
+const TAGGED_RE = /^([A-Za-z0-9]+)(?:-(FO|DL|Other))?-(\d+)\.([A-Za-z0-9]+)$/i
 
 export interface ParsedName {
   /** 'tagged' = <Club>-<Angle>-NN (capture or import; the index knows which) */
@@ -86,6 +92,8 @@ export interface ParsedName {
   angle: string
   number: number
   club: string
+  /** The club as written in the name (Driver, 7I …) when it isn't the key */
+  rawClub?: string
   ext: string
 }
 
@@ -95,15 +103,15 @@ function normAngle(a?: string | null): string {
   return up === 'OTHER' ? 'Other' : ''
 }
 
+/** Club key for a name part or a requested tag: 7i, DR, 52deg (Driver → DR); '' if not a club. */
 function normClub(c?: string | null): string {
-  const hit = CLUB_NAMES.find((x) => x.toLowerCase() === (c ?? '').toLowerCase())
-  return hit ?? ''
+  return clubKeyFromNamePart(c)
 }
 
 const pad = (n: number): string => String(Math.max(1, n)).padStart(2, '0')
 
 /**
- * With a club: Driver-FO-01.mp4 (Driver-01.mp4 with no angle), for captures and
+ * With a club: 7i-FO-01.mp4 (7i-01.mp4 with no angle), for captures and
  * imports alike. Without one: capture.FO.01.mp4 / import.03.mp4.
  */
 export function buildFileName(o: { kind: 'capture' | 'import' | 'tagged'; angle?: string; number: number; club?: string; ext?: string }): string {
@@ -119,8 +127,9 @@ export function buildFileName(o: { kind: 'capture' | 'import' | 'tagged'; angle?
 
 export function parseFileName(name: string): ParsedName | null {
   const t = name.match(TAGGED_RE)
-  if (t) {
-    return { kind: 'tagged', club: normClub(t[1]), angle: normAngle(t[2]), number: parseInt(t[3], 10), ext: t[4] }
+  const tagClub = t ? normClub(t[1]) : ''
+  if (t && tagClub) {
+    return { kind: 'tagged', club: tagClub, rawClub: t[1] !== tagClub ? t[1] : undefined, angle: normAngle(t[2]), number: parseInt(t[3], 10), ext: t[4] }
   }
   const m = name.match(NAME_RE)
   if (!m) return null
@@ -135,7 +144,7 @@ export function parseFileName(name: string): ParsedName | null {
 
 /**
  * Next number in a folder: with a club, after that club's highest tagged
- * number (Driver-…-03 → 4); without one, after the highest capture./import.
+ * number (7i-…-03 → 4); without one, after the highest capture./import.
  * number of that kind.
  */
 export function nextNumber(dir: string, kind: 'capture' | 'import', club = ''): number {
@@ -163,7 +172,7 @@ export function capturePath(player: string | null | undefined, angle: string, nu
   return { path: p, number: n }
 }
 
-/** Path for the next import in today's folder (Driver-FO-02.mp4 when it has a club). */
+/** Path for the next import in today's folder (7i-FO-02.mp4 when it has a club). */
 export function importPath(player: string | null | undefined, angle = '', club = ''): string {
   const dir = sessionDir(player)
   let n = nextNumber(dir, 'import', club)
@@ -338,7 +347,7 @@ function factsFromPath(absPath: string, mtimeMs: number): Omit<SwingRecord, 'fav
     filePath: absPath,
     relPath,
     name,
-    // A tagged name (Driver-FO-01) doesn't say capture vs import: capture
+    // A tagged name (7i-FO-01) doesn't say capture vs import: capture
     // unless the index says otherwise (see toRecord)
     kind: parsed ? (parsed.kind === 'tagged' ? 'capture' : parsed.kind) : 'other',
     player,
@@ -386,14 +395,9 @@ function angleInTourName(name: string): string {
   return m ? m[1].toUpperCase() : ''
 }
 
-/** "Rory - DL - 7 Iron.mp4" → Iron */
+/** "Rory - DL - 7 Iron.mp4" → 7i */
 function clubInTourName(name: string): string {
-  const map: Record<string, string> = { driver: 'Driver', iron: 'Iron', irons: 'Iron', wedge: 'Wedge', fw: 'FW', wood: 'FW', fairway: 'FW', hybrid: 'Hybrid', putt: 'Putt', putter: 'Putt' }
-  for (const w of name.replace(/\.[^.]+$/, '').split(/[^A-Za-z]+/)) {
-    const c = map[w.toLowerCase()]
-    if (c) return c
-  }
-  return ''
+  return clubFromText(name)
 }
 
 function toRecord(f: FoundFile, entry: SwingEntry | undefined): SwingRecord {
@@ -514,9 +518,10 @@ export async function retagSwing(absPath: string, changes: RetagChanges): Promis
   /** capture or import, also for a tagged name (the index remembers) */
   const baseKind = (path: string, p: ParsedName): 'capture' | 'import' =>
     p.kind !== 'tagged' ? p.kind : idx0.swings[relKey(path)]?.kind === 'import' ? 'import' : 'capture'
-  // An older name with the club at the end (capture.FO.01.Driver.mp4) gets the
-  // new Driver-FO-NN name, so it moves as a whole swing too
-  const legacyClub = parsed.kind !== 'tagged' && !!parsed.club
+  // An older name with the club at the end (capture.FO.01.Driver.mp4), or an
+  // older club word (Driver-FO-01 → DR-FO-01), gets the current name, so it
+  // moves as a whole swing too
+  const legacyClub = (parsed.kind !== 'tagged' && !!parsed.club) || (parsed.kind === 'tagged' && !!parsed.rawClub)
 
   // The clips that move together: every angle of this swing
   const group: Array<{ path: string; p: ParsedName }> = [{ path: absPath, p: parsed }]
@@ -543,7 +548,7 @@ export async function retagSwing(absPath: string, changes: RetagChanges): Promis
   const moving = targetDir.toLowerCase() !== dir.toLowerCase()
   if (moving) mkdirSync(targetDir, { recursive: true })
 
-  // Name style + number: with a club → <Club>-<Angle>-NN, numbered within that
+  // Name style + number: with a club → <ClubKey>-<Angle>-NN, numbered within that
   // club for the day; without → capture./import. names again
   const newClub = normClub(changes.club !== undefined ? changes.club : parsed.club)
   const kind = baseKind(absPath, parsed)
@@ -630,11 +635,14 @@ export async function retagSwing(absPath: string, changes: RetagChanges): Promis
  * notes of files that are still there are kept.
  */
 export async function rescanSwings(): Promise<{ total: number; added: number; removed: number; renamed: number }> {
-  // Older names with the club at the end (capture.FO.01.Driver.mp4) → Driver-FO-NN
+  // Older names → current ones: club at the end (capture.FO.01.Driver.mp4 →
+  // DR-FO-NN) and old club words (Driver-FO-01 → DR-FO-01, Putt- → PUTT-)
   let renamed = 0
   for (const f of await walkVideos(false)) {
     const p = parseFileName(basename(f.absPath))
-    if (!p || p.kind === 'tagged' || !p.club || !existsSync(f.absPath)) continue
+    if (!p || !existsSync(f.absPath)) continue
+    const old = p.kind === 'tagged' ? !!p.rawClub : !!p.club
+    if (!old) continue
     const r = await retagSwing(f.absPath, {})
     if (r.ok) renamed += r.renames.length
   }

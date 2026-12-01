@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import type { Clip } from '../types/clip'
+import { useScorecardStore } from './scorecardStore'
 
 export type RecordingStatus = 'idle' | 'recording' | 'stopping' | 'saved'
 
@@ -60,7 +61,8 @@ export const useRecordingStore = create<RecordingStore>()(
   immer((set) => ({
     slotRecordings: [0, 1, 2, 3].map(defaultSlotRecording),
     isRecordingAll: false,
-    pendingClub: '',
+    // One club for the session: start on the Scorecard's remembered club (lib/clubSelection.ts)
+    pendingClub: useScorecardStore.getState().currentClub ?? '',
     countdown: null,
     bufferStatus: 'off',
     bufferedSec: 0,

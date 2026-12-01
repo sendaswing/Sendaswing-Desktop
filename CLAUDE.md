@@ -117,14 +117,19 @@ Core workflows the app supports:
   folder everything is saved in (settings `recordingsDir` + `swingRootChosen`;
   chosen on first launch by `layout/SwingRootSetup.tsx`):
   `<DB>/<Player>/<YYYY-MM-DD>/` with **untagged** `capture.<FO|DL|Other>.NN.mp4`
-  / `import[.<Angle>].NN.mp4`, and **club-tagged** `<Club>-<Angle>-NN.mp4`
-  (`Driver-FO-01.mp4`, `Iron-01.mp4` with no angle) for captures, Quick/Trim
-  imports alike (Brendan, Nov 29). Tagged NN counts that club's swings in the
+  / `import[.<Angle>].NN.mp4`, and **club-tagged** `<ClubKey>-<Angle>-NN.mp4`
+  (`7i-FO-01.mp4`, `DR-DL-03.mp4`, `52deg-01.mp4` with no angle) for
+  captures, Quick/Trim imports alike (Brendan, Nov 29; exact club keys Nov 30,
+  D19, see **Clubs**). Files from before Nov 30 may say `Driver`/`FW`/
+  `Hybrid`/`Iron`/`Wedge`/`Putt` and still parse (Driver → DR, Putt → PUTT;
+  FW/Hybrid/Iron/Wedge stay broad tags); Rescan renames `Driver-…` to
+  `DR-…`. Tagged NN counts that club's swings in the
   folder (`nextNumber(dir, kind, club)`; FO + DL of one swing share it);
   untagged NN counts that kind. Tagging/untagging later renames through
   `swings:retag`; whether a tagged file was a capture or import is kept in the
   index (`kind`). Rescan also converts older `capture.FO.01.Driver.mp4` names.
-  Quick Import tags a club found in the source name ("… 7 Iron.mov").
+  Quick Import tags a club found in the source name ("… 7 Iron.mov" → 7i,
+  `clubFromText`).
   `Guest/` when no player; `Tour Library/<Drive
   subfolders>/<real name>.mp4` for Pro Library downloads; `swing-index.json` in
   the root (keyed by path relative to the root, forward slashes) holds what names
@@ -144,6 +149,46 @@ Core workflows the app supports:
   after every change; `useRecordings` and Analyze's star re-read on it;
   `applyRenames` re-points open clips in clipStore / Analyze / the right
   panel). Tags live only in `swing-index.json`, never in file names.
+- **Clubs** (Nov 30 2026, decision D19) — one catalog in `src/shared/clubs.ts`
+  (compiled by main AND renderer; both tsconfigs include `src/shared`): the
+  SendASwing Club Badges V4 set — DR, 1–9W, 1–9H, 1–9i, PW/GW/AW/UW/SW/LW/XW,
+  40°–72° (keys `40deg`…`72deg`), MINI/DI/UT/CHIP/PT/PUTT/OTHER. Each club
+  has a file-safe **key** (`7i`, `52deg`), a badge **label** (`7i`, `52°`),
+  a name, a group and a typical loft. ALWAYS store keys; show `clubLabel()`.
+  `toClubKey()` reads anything typed or saved (old "7 Iron" → 7i);
+  `clubKeyFromNamePart()` / `parseTaggedFileName()` are the strict file-name
+  versions; `clubFromText()` finds a club in a free-form name. Badges are
+  drawn by `common/ClubBadge.tsx` from the outlined lettering in
+  `common/clubBadgePaths.ts` (ring gets thicker when small; selected = gold
+  fill). `common/ClubSelect.tsx` is the one club picker (trigger badge →
+  popup with the player's bag + All clubs; fixed-position so panels can't
+  clip it). **Bag:** `PlayerProfile.bag` (keys, any number, longest first,
+  `cleanBag`) edited on the Profile tab (`profile/BagEditor.tsx`, saves
+  straight away; ProfileForm keeps the latest bag when it saves);
+  `useBag(name)` reads it. **One club per session:** `lib/clubSelection.ts`
+  `selectClub()` sets both Capture's `pendingClub` and the Scorecard's
+  `currentClub`.
+  **No club** (Nov 30 2026): picking a club is optional. Every app run
+  starts on no club (the club is no longer saved between runs): the blank
+  badge (pack's BLANK) with "Select Club" in a small gold box (`ClubSelect`
+  `prompt`: Capture, Scorecard + widget, Import; editors just show the blank
+  badge). Scorecard shots with no club or OTHER form one pool, `NO_CLUB`
+  (`isNoClub()` / `poolKey()`): graded by `gradeNoClub()` in the engine
+  (PLACEHOLDER for Brendan's own no-club algorithm: grades each shot as the
+  club its flight looks like, `flightLikeSpec`; its own "No club" row, kept out
+  of the per-club grades; in the overall grade each shot counts in the group of
+  its look-alike club), learned like a club, and
+  saved apart in `<DB>/scorecard-noclub.json` beside swing-index.json (by
+  player folder), never in the golfer's own scorecard.json.
+- **Art icons** (Nov 30 2026) — icons cut from Brendan's SendASwing art (Drive
+  `SaS-Desktop/SendASwing Art - Picks`; numbers = the "SaS Desktop Art Gallery"
+  artifact) live in `common/artIcons.ts` as embedded white-on-transparent PNGs,
+  all in the same ticked ring at one line weight. Draw them with
+  `common/ArtIcon.tsx` (CSS mask, so Tailwind text colours tint them). First
+  use: Home start strip; the sidebar uses the #6 nav set drawn INVERSE (solid
+  disc, drawing cut out: `nav*`, reads at 26 px). Earlier use: (Capture #6, Import #6, From phone #14; spare import
+  icons `importFolder` #27 and `importScan` #157). Add new art icons the same
+  way rather than as loose image files.
 - **Send from phone** (Nov 2026, `ipc/phoneUpload.ts` IPC + `ipc/phoneRelay.ts`
   client + `home/PhoneUploadCard.tsx`) — **Cloudflare relay only** (Brendan's
   call: no same-Wi-Fi server; if the relay is down the feature is simply off).
@@ -189,9 +234,21 @@ Core workflows the app supports:
   the Swing Database (My Folder thumbnails have no star). Analyze's clip panel groups clips by day (today open,
   past days collapsed, newest first); its angle/club buttons rename saved
   swings through `swings:retag`.
-- **Scorecard** (beta, Nov 29 2026, `components/scorecard/ScorecardView.tsx`)
-  — shot list (live grade per shot) / data tiles + session grades / shot
-  grade panel. Engine installed: **Golf Skill Rating v2**
+- **Scorecard** (beta, Nov 29 2026, `components/scorecard/ScorecardView.tsx`;
+  rebuilt Nov 30 in the art style: forest green + gold, Tailwind `forest-*` /
+  `gold-*` colours — the rest of the app will follow) — header over art #84,
+  three medallions (Session · This club · No club), shots list / **shot plot**
+  + numbers tiles / shot grade panel, then session grades per club and Your
+  numbers. **Shot plot** (`scorecard/ShotPlot.tsx`): each shot as its miss
+  (x = offline, y = carry − the carry it was aimed at, `ShotScore.target` set
+  by the engine), equal scale; toggles This club / All today, History off /
+  7 / 30 days / all, Spread (1 SD + 2 SD ellipses, averages); below it today
+  vs history numbers, a left/right vs long/short correlation line and the
+  grade-per-session trend. Maths in `lib/scorecard/analysis.ts` (tested
+  against known spreads); history = every earlier day's session file via
+  `scorecard:history`, regraded in `lib/scorecard/useScorecardHistory.ts`.
+  Art in `scorecard/scorecardArt.ts` (embedded JPEGs) + `sc*` icons in
+  `common/artIcons.ts`. Engine installed: **Golf Skill Rating v2**
   (`lib/scorecard/engines/golfSkillRating.ts`, Brendan's golf-flight-rankings
   algorithm; spec = his Claude Doc "Golf Skill Rating v2", linked in the file
   header). 100 = a perfect shot for THAT golfer: target carry comes from their
@@ -206,7 +263,13 @@ Core workflows the app supports:
   15-shot test 86.3, wrong-club check 51) — re-check those after any change.
   Engines may implement `gradeSession` (whole session) or the older `score`
   (per shot); register in `lib/scorecard/engine.ts`. Shots are entered by hand
-  for now. **Session, learning, files** (Nov 29): the session lives in
+  for now. **Every club is graded** (Nov 30, D19): `specFor(key)` uses the
+  13 CLUB_TABLE rows exactly (Driver = DR, 7 Iron = 7i …) and works out every
+  other club along the wood line (woods/hybrids) or the iron line (irons,
+  wedges, loft badges) by its loft; putters/CHIP/OTHER aren't graded. Each
+  club key is its own pool (a 56° is not pooled with SW). Old saved data
+  ("7 Iron") is folded into keys by `canonicalClub()`. **Session, learning,
+  files** (Nov 29): the session lives in
   `store/scorecardStore.ts` (shared by the Scorecard tab and the Capture
   widget; AppShell calls `loadFor(activePlayer)` when the player changes).
   Every shot is saved through `scorecard:save` (`ipc/scorecard.ts`) to
@@ -216,15 +279,19 @@ Core workflows the app supports:
   Welford count/mean/spread, so re-saving a session never double-counts).
   Learning helpers in `lib/scorecard/profile.ts`, derived values in
   `lib/scorecard/useScorecard.ts`. Each shot is tagged with the club from
-  `ClubPicker` ("What club are you hitting?"); a club's numbers are **known**
+  `ClubPicker` ("What club are you hitting?": the player's bag as badges,
+  or DR/3W/4H/5i/7i/9i/PW/SW until they have a bag); a club's numbers are **known**
   after 3 shots (`CALIBRATED_SHOTS`) and each new shot then lists up to 3
   metrics furthest from usual (≥ 1.5 spreads, `FLAG_Z`, with `MIN_SPREAD`
-  floors). First launch (once per PC, `introSeen`/`calibrationSeen`):
-  `ScorecardIntro` = short intro (art placeholder, marked `ART:`) then
-  "Take 3 swings with a 7 iron" calibration prompt. **Capture widget**
-  (`scorecard/ScorecardWidget.tsx`, bottom-right over the camera grid,
-  collapsible/hideable): club, last shot grade, running grade, top
-  deviations. It only reads the scorecard store. Rule for screen scan and
+  floors). First launch (once per PC, `introSeen`): `ScorecardIntro` = a
+  short intro (art placeholder, marked `ART:`). **No calibration** (removed
+  Nov 30 2026, Brendan): three scores run from the first shot — each club,
+  the overall session (no-club shots count in the group their flight looks
+  like), and No club. **Capture strip** (`scorecard/ScorecardWidget.tsx`,
+  centered in the top row of Capture's footer `RecordingControls`, between
+  the club button and the player; hideable via `widgetOpen`; it used to float
+  over the cameras): last shot grade, running grade for the current club (or
+  No club), session grade, top deviation. It only reads the scorecard store. Rule for screen scan and
   anything else that runs beside Capture: cameras and capture/saving come
   FIRST — never open a camera, never touch the capture buffers, run at low
   priority and throttled, skip work while a buffered save/encode is running.

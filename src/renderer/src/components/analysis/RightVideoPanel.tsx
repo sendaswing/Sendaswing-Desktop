@@ -12,6 +12,7 @@ import type { Clip } from '../../types/clip'
 import type { Annotation, AnnotationLayer } from '../../types/drawing'
 import { FolderSearch, FolderOpen, Trash2, Maximize2, FlipHorizontal } from 'lucide-react'
 import { useViewTransform } from '../../hooks/useViewTransform'
+import { clubLabel } from '../../../../shared/clubs'
 
 const mkDefaultLayer = (): AnnotationLayer => ({ id: 'right-default', name: 'Layer 1', annotations: [], visible: true })
 
@@ -240,7 +241,7 @@ export function RightVideoPanel() {
               <span className="bg-accent-500/80 text-black text-xs font-bold px-1.5 py-0.5 rounded">{rightClip.cameraAngle}</span>
             )}
             {rightClip.club && (
-              <span className="bg-white/20 text-white text-xs px-1.5 py-0.5 rounded">{rightClip.club}</span>
+              <span className="bg-white/20 text-white text-xs px-1.5 py-0.5 rounded">{clubLabel(rightClip.club)}</span>
             )}
             <button
               onClick={() => setFlipH((v) => !v)}

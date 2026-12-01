@@ -10,6 +10,7 @@ import { useClipStore } from '../../store/clipStore'
 import { cn } from '../../lib/utils/cn'
 import { openClips } from '../../lib/home/openSwing'
 import type { Clip, CameraAngle, ClubType } from '../../types/clip'
+import { clubFromText, clubInFileName, clubLabel, sortClubs, toClubKey } from '../../../../shared/clubs'
 import type { AppRoute } from '../layout/Sidebar'
 
 interface LibraryViewProps {
@@ -40,16 +41,7 @@ const api = (): any => (window as any).electronAPI
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-const CLUBS: Record<string, ClubType> = {
-  driver: 'Driver', dr: 'Driver',
-  iron: 'Iron', irons: 'Iron',
-  wedge: 'Wedge', wedges: 'Wedge',
-  fw: 'FW', wood: 'FW', fairway: 'FW',
-  hyb: 'Hybrid', hybrid: 'Hybrid',
-  putt: 'Putt', putter: 'Putt'
-}
-
-/** "Tiger Woods - FO - Driver - 2014.mp4" → player, angle, club, year */
+/** "Tiger Woods - FO - Driver - 2014.mp4" → player, angle, club (DR), year. Club keys: shared/clubs.ts */
 function parseSwingName(fileName: string): { player: string; angle: CameraAngle; club: ClubType; detail: string } {
   const base = fileName.replace(/\.[^.]+$/, '')
   const parts = base.split(/\s+-\s+/).map((p) => p.trim()).filter(Boolean)
@@ -59,11 +51,13 @@ function parseSwingName(fileName: string): { player: string; angle: CameraAngle;
   for (const p of parts.slice(1)) {
     const up = p.toUpperCase()
     if (!angle && (up === 'FO' || up === 'DL')) { angle = up as CameraAngle; continue }
-    const c = CLUBS[p.toLowerCase()]
+    const c = p.length > 1 ? toClubKey(p) : ''
     if (!club && c) { club = c; continue }
     rest.push(p)
   }
-  return { player: parts[0] ?? base, angle, club, detail: [club, ...rest].filter(Boolean).join(' · ') }
+  // App-named files (7i-FO-01.mp4, capture.DL.03.Iron.mp4) or a club anywhere in the name
+  if (!club) club = clubInFileName(fileName) || clubFromText(base)
+  return { player: parts[0] ?? base, angle, club, detail: [club ? clubLabel(club) : '', ...rest].filter(Boolean).join(' · ') }
 }
 
 function formatSize(bytes: number): string {
@@ -239,7 +233,7 @@ function FolderPane({ onOpen, onNavigate }: { onOpen: (clip: Clip) => void; onNa
 
   // Angle/club come from the file name ("Tiger - FO - Driver.mp4", "capture.DL.03.Iron.mp4")
   const parsed = useMemo(() => files.map((f) => ({ f, ...parseSwingName(f.name) })), [files])
-  const clubsInFolder = useMemo(() => [...new Set(parsed.map((p) => p.club).filter(Boolean))].sort(), [parsed])
+  const clubsInFolder = useMemo(() => sortClubs([...new Set(parsed.map((p) => p.club).filter(Boolean))]), [parsed])
   const filtered = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
     const out = parsed.filter((p) => {
@@ -339,7 +333,7 @@ function FolderPane({ onOpen, onNavigate }: { onOpen: (clip: Clip) => void; onNa
         </div>
         <select value={clubFilter} onChange={(e) => setClubFilter(e.target.value)} className="h-8 px-2 rounded bg-white/5 border border-white/10 text-xs text-white/75 outline-none">
           <option value="all">Any club</option>
-          {clubsInFolder.map((c) => <option key={c} value={c}>{c}</option>)}
+          {clubsInFolder.map((c) => <option key={c} value={c}>{clubLabel(c)}</option>)}
           <option value="none">No club</option>
         </select>
         <select value={sort} onChange={(e) => setSort(e.target.value as FolderSort)} className="h-8 px-2 rounded bg-white/5 border border-white/10 text-xs text-white/75 outline-none">
@@ -414,7 +408,7 @@ function ProCard({
   onCancel: () => void
 }) {
   const { player, angle, club } = parseSwingName(item.name)
-  const extra = parseSwingName(item.name).detail.split(' · ').filter((x) => x && x !== club).join(' · ')
+  const extra = parseSwingName(item.name).detail.split(' · ').filter((x) => x && x !== clubLabel(club)).join(' · ')
   const { ref, url } = useLazyThumbnail(item.cachedPath)
   const pct = progress ? Math.min(100, Math.round(progress.pct * 100)) : 0
 

@@ -8,10 +8,32 @@
  *
  * Every tuning number is in TUNING / CLUB_TABLE so it can be calibrated on
  * real sessions (doc assumptions A1–A8, B1).
+ *
+ * Every club in the bag is graded (Nov 30 2026, decision D19). Clubs are the
+ * badge keys from shared/clubs.ts (DR, 3W, 4H, 7i, PW, 52deg …). The 13 rows
+ * of CLUB_TABLE are the doc's benchmarks and are used exactly as written
+ * (Driver = DR, 7 Iron = 7i, PW, GW, SW …), so the worked examples still come
+ * out the same (checked Nov 30: 19,000 random shots, identical grades). A
+ * loft badge on a table loft (40°, 45°, 50°, 56°) gets that row's numbers but
+ * is still its own club. Every other club gets its starting numbers from those rows by
+ * loft (specFor): woods and hybrids along the wood rows, irons, wedges and
+ * loft badges along the iron rows. Each club keeps its own shots, baseline
+ * and learned numbers, so a 52° is only ever compared with that golfer's 52°.
+ *
+ * No club (Nov 30 2026): picking a club is optional. Shots with no club, or
+ * the OTHER badge, are graded together as "No club" by gradeNoClub() below —
+ * a PLACEHOLDER until Brendan's own no-club algorithm. They never touch the
+ * per-club grades. The overall session grade covers every shot: each no-club
+ * shot counts in the group of the club its flight looks like (Nov 30 2026),
+ * so a golfer who never picks a club still gets an overall grade.
+ *
+ * Three scores run side by side from the first shot, with no calibration:
+ * each club on its own, the whole session (overall), and no club.
  */
 import type {
   ClubSessionGrade, ScoringEngine, SessionGrade, SessionOptions, Shot, ShotGrade, ShotScore
 } from '../types'
+import { CLUBS, NO_CLUB, clubLabel, getClub, isNoClub, sortClubs, toClubKey } from '../../../../../shared/clubs'
 
 // ── Tuning (doc assumptions) ────────────────────────────────────────────────
 export const TUNING = {
@@ -66,6 +88,7 @@ const SMASH_SD_POINTS: Array<[number, number]> = [[0, 100], [0.01, 95], [0.025, 
 
 // ── Club tables (B1: benchmark guesses, replace with your own data) ─────────
 interface ClubSpec {
+  /** CLUB_TABLE: the doc's row name. From specFor: the club key (7i, 52deg). */
   name: string
   group: Group
   /** Expected ball speed range (mph) — only to catch a mislabelled club */
@@ -102,21 +125,92 @@ export const CLUB_TABLE: ClubSpec[] = [
   { name: 'SW', group: 'Scoring', range: [46, 100], tourV: 90, R: 1.22, optimalSmash: 1.15, zL: 0.06, zD: 0.05, flight: d(47) }
 ]
 
-/** Accepts common spellings: "7i", "7 iron", "3W", "P", "Pitching wedge", "56°"… */
+// ── Every other club, from the table by loft ────────────────────────────────
+/** Club key of each CLUB_TABLE row (shared/clubs.ts) */
+const TABLE_KEY: Record<string, string> = {
+  Driver: 'DR', '3 Wood': '3W', '5 Wood': '5W', Hybrid: 'Hybrid',
+  '4 Iron': '4i', '5 Iron': '5i', '6 Iron': '6i', '7 Iron': '7i', '8 Iron': '8i', '9 Iron': '9i',
+  PW: 'PW', GW: 'GW', SW: 'SW'
+}
+const row = (name: string): ClubSpec => CLUB_TABLE.find((c) => c.name === name)!
+/** Rows that set the numbers between them, by loft. Woods/hybrids and irons/wedges each have their own line. */
+const WOOD_LINE: Array<[number, ClubSpec]> = [[10.5, row('Driver')], [15, row('3 Wood')], [18, row('5 Wood')], [21, row('Hybrid')]]
+const IRON_LINE: Array<[number, ClubSpec]> = [
+  [22, row('4 Iron')], [25, row('5 Iron')], [28, row('6 Iron')], [31, row('7 Iron')], [35, row('8 Iron')],
+  [40, row('9 Iron')], [45, row('PW')], [50, row('GW')], [56, row('SW')]
+]
+/** Sane limits when a club sits past the end of a line (a 72° or a 9 hybrid) */
+const LIMITS = { tourV: [50, 175], R: [0.8, 1.8], optimalSmash: [1.0, 1.5], z: [0.04, 0.12], rangeLo: 25, rangeSpan: 30 } as const
+
+/** Straight line through the two nearest rows (beyond the ends: the end segment, extended). */
+function along(line: Array<[number, ClubSpec]>, loft: number, pick: (c: ClubSpec) => number): number {
+  let i = 1
+  while (i < line.length - 1 && loft > line[i][0]) i++
+  const [x0, c0] = line[i - 1]
+  const [x1, c1] = line[i]
+  if (loft === x0) return pick(c0)
+  if (loft === x1) return pick(c1)
+  return pick(c0) + ((loft - x0) / (x1 - x0)) * (pick(c1) - pick(c0))
+}
+
+const round = (v: number, d: number): number => Math.round(v * 10 ** d) / 10 ** d
+const lim = (v: number, [lo, hi]: readonly [number, number]): number => Math.max(lo, Math.min(hi, v))
+
+function groupFor(key: string, kind: string, loft: number): Group {
+  if (key === 'DR' || key === '1W' || key === 'MINI') return 'Driver'
+  if (kind === 'wood' || kind === 'hybrid') return 'Woods & hybrids'
+  if (loft <= 25) return 'Long irons'
+  if (loft <= 35) return 'Mid irons'
+  return 'Scoring'
+}
+
+const specCache = new Map<string, ClubSpec | null>()
+
+/**
+ * The grading numbers for a club key. Table clubs use their row exactly;
+ * other clubs are worked out along the wood or iron line at their loft.
+ * null for clubs that aren't graded (putters, chipper, OTHER, FW/Iron/Wedge
+ * tags without a number).
+ */
+export function specFor(key: string): ClubSpec | null {
+  if (specCache.has(key)) return specCache.get(key)!
+  const def = getClub(key)
+  let spec: ClubSpec | null = null
+  if (def && def.scored && def.loft !== null) {
+    const tableRow = CLUB_TABLE.find((c) => TABLE_KEY[c.name] === def.key)
+    if (tableRow) {
+      spec = { ...tableRow, name: def.key }
+    } else if (def.key === '1W') {
+      spec = { ...row('Driver'), name: def.key }
+    } else {
+      const woodish = def.kind === 'wood' || def.kind === 'hybrid'
+      const line = woodish ? WOOD_LINE : IRON_LINE
+      const loft = def.loft
+      const at = (pick: (c: ClubSpec) => number): number => along(line, loft, pick)
+      const lo = Math.max(LIMITS.rangeLo, Math.round(at((c) => c.range[0])))
+      const hi = Math.max(lo + LIMITS.rangeSpan, Math.round(at((c) => c.range[1])))
+      const descentMin = (c: ClubSpec): number => (c.flight.kind === 'descent' ? c.flight.min : 35)
+      spec = {
+        name: def.key,
+        group: groupFor(def.key, def.kind, loft),
+        range: [lo, hi],
+        tourV: round(lim(at((c) => c.tourV), LIMITS.tourV), 1),
+        R: round(lim(at((c) => c.R), LIMITS.R), 3),
+        optimalSmash: round(lim(at((c) => c.optimalSmash), LIMITS.optimalSmash), 3),
+        zL: round(lim(at((c) => c.zL), LIMITS.z), 3),
+        zD: round(lim(at((c) => c.zD), LIMITS.z), 3),
+        flight: woodish && loft <= 12 ? { kind: 'driver' } : d(Math.round(at(descentMin)))
+      }
+    }
+  }
+  specCache.set(key, spec)
+  return spec
+}
+
+/** Accepts club keys and common spellings: "7i", "7 Iron", "3W", "P", "Pitching wedge", "56°", "52deg" … */
 export function findClub(name: string): ClubSpec | undefined {
-  const s = name.trim().toLowerCase().replace(/[\s-]+/g, ' ')
-  const exact = CLUB_TABLE.find((c) => c.name.toLowerCase() === s)
-  if (exact) return exact
-  if (/^(dr|driver|1w|1 wood)$/.test(s)) return CLUB_TABLE[0]
-  let m = s.match(/^([35])\s?(w|wd|wood)$/)
-  if (m) return CLUB_TABLE.find((c) => c.name === `${m![1]} Wood`)
-  if (/^(h|hy|hyb|hybrid|\d\s?h|\d\s?hy|\d\s?hybrid|rescue)$/.test(s)) return CLUB_TABLE.find((c) => c.name === 'Hybrid')
-  m = s.match(/^([4-9])\s?(i|ir|iron)?$/)
-  if (m) return CLUB_TABLE.find((c) => c.name === `${m![1]} Iron`)
-  if (/^(p|pw|pitching( wedge)?)$/.test(s)) return CLUB_TABLE.find((c) => c.name === 'PW')
-  if (/^(g|gw|a|aw|gap( wedge)?|approach( wedge)?|5[0-2]°?)$/.test(s)) return CLUB_TABLE.find((c) => c.name === 'GW')
-  if (/^(s|sw|sand( wedge)?|l|lw|lob( wedge)?|5[4-9]°?|6\d°?)$/.test(s)) return CLUB_TABLE.find((c) => c.name === 'SW')
-  return undefined
+  const key = toClubKey(name)
+  return (key && specFor(key)) || undefined
 }
 
 // ── Small math helpers ──────────────────────────────────────────────────────
@@ -223,6 +317,7 @@ export function gradeShot(club: ClubSpec, shot: Shot, vRef: number): ShotScore {
   const fp = m.faceToPath
   return {
     total,
+    target: E,
     breakdown,
     notes: [
       result === undefined ? 'No strike or flight data: graded on accuracy alone.' : '',
@@ -233,6 +328,101 @@ export function gradeShot(club: ClubSpec, shot: Shot, vRef: number): ShotScore {
 
 // ── Session ─────────────────────────────────────────────────────────────────
 interface ShotRow { shot: Shot; smash?: number; eligible: boolean }
+
+// ── No club (PLACEHOLDER — replace with Brendan's no-club algorithm) ────────
+/** Typical launch angle (°) per CLUB_TABLE row, only for guessing a no-club shot's club */
+const TYPICAL_LAUNCH: Record<string, number> = {
+  Driver: 12, '3 Wood': 11, '5 Wood': 12, Hybrid: 13, '4 Iron': 14, '5 Iron': 15, '6 Iron': 17,
+  '7 Iron': 19, '8 Iron': 21, '9 Iron': 24, PW: 27, GW: 29, SW: 32
+}
+
+/**
+ * "What club the ball flight looks like": the CLUB_TABLE row that best fits
+ * the shot's ball speed (middle of the row's range), its carry for that speed,
+ * and its launch angle when there is one. Each part is measured in its own
+ * rough unit (half the speed range, 8% of carry, 3° of launch) and added up.
+ */
+export function flightLikeSpec(ballSpeed: number, carry: number, launch?: number): ClubSpec {
+  let best = CLUB_TABLE[0]
+  let bestErr = Infinity
+  for (const row of CLUB_TABLE) {
+    const [lo, hi] = row.range
+    const E = expectedCarry(row, ballSpeed)
+    let err = Math.abs(ballSpeed - (lo + hi) / 2) / ((hi - lo) / 2) + Math.abs(carry - E) / (0.08 * Math.max(E, 1))
+    if (launch !== undefined) err += Math.abs(launch - TYPICAL_LAUNCH[row.name]) / 3
+    if (err < bestErr) { best = row; bestErr = err }
+  }
+  return best
+}
+
+/**
+ * Grades every no-club shot on its own (no baseline needed): the target is
+ * set from the shot's own ball speed and the club its flight looks like, so
+ * the grade is mostly direction (offline) + strike + flight. The session row
+ * is the average of those grades (Live: plus a running grade).
+ *
+ * To plug in a new no-club algorithm, replace this function: it gets the
+ * no-club shots in the order they were hit and fills `out` / returns the row.
+ */
+function gradeNoClub(
+  shots: Shot[], opts: SessionOptions, out: Record<string, ShotGrade>
+): { row: ClubSessionGrade; byGroup: Map<Group, { sum: number; shots: number }> } | null {
+  const graded: Array<{ shot: Shot; score: ShotScore; group: Group }> = []
+  for (const shot of shots) {
+    const m = shot.metrics
+    if (m.ballSpeed === undefined || m.carry === undefined) {
+      out[shot.id] = { status: 'invalid', message: 'Needs ball speed and carry to grade.' }; continue
+    }
+    const spec = flightLikeSpec(m.ballSpeed, m.carry, m.launchAngle)
+    const smash = smashOf(shot)
+    if (smash !== undefined && smash > CLUB_TABLE[0].optimalSmash + TUNING.smashErrorMargin) {
+      out[shot.id] = { status: 'invalid', message: `Smash ${smash.toFixed(2)} is above what any club can do — likely a misread.` }; continue
+    }
+    const g = gradeShot(spec, shot, m.ballSpeed)
+    const note = `No club picked: graded as a ${clubLabel(TABLE_KEY[spec.name] ?? spec.name)} by its flight.`
+    const score: ShotScore = { ...g, notes: [note, g.notes].filter(Boolean).join(' ') }
+    out[shot.id] = { status: 'graded', live: score, final: score }
+    graded.push({ shot, score, group: spec.group })
+  }
+  if (!graded.length) return null
+
+  const n = graded.length
+  const grades = graded.map((x) => x.score.total)
+  const live = opts.mode === 'live'
+  const m = mean(grades)
+  let quality = m
+  let detail = `Average of ${n} shot grade${n === 1 ? '' : 's'} (each graded as the club its flight looks like)`
+  if (!live) {
+    const down = Math.sqrt(grades.reduce((s, x) => s + Math.min(0, x - m) ** 2, 0) / n)
+    quality = m - TUNING.testDownsideK * down
+    detail = `Mean ${r1(m)} − ${TUNING.testDownsideK} × downside ${r1(down)}`
+  }
+  let running: number | undefined
+  if (live) for (const x of grades) running = running === undefined ? x : TUNING.liveAlpha * x + (1 - TUNING.liveAlpha) * running
+  const testTotal = !live ? Math.max(1, opts.testShots ?? 15) : undefined
+  const testDone = testTotal !== undefined && n >= testTotal
+  // For the overall grade: each shot in the group of the club its flight looks like
+  const byGroup = new Map<Group, { sum: number; shots: number }>()
+  for (const x of graded) {
+    const g = byGroup.get(x.group) ?? { sum: 0, shots: 0 }
+    g.sum += x.score.total
+    g.shots++
+    byGroup.set(x.group, g)
+  }
+  const row: ClubSessionGrade = {
+    club: NO_CLUB,
+    group: 'No club',
+    shots: n,
+    grade: testTotal !== undefined && !testDone ? undefined : quality,
+    provisional: n < TUNING.minShotsForConsistency,
+    band: n >= 2 ? TUNING.bandZ * 0.65 * sd(grades) / Math.sqrt(n) : undefined,
+    breakdown: [{ label: 'Shot quality', value: quality, weight: 1, detail }],
+    flags: [],
+    running,
+    test: testTotal !== undefined ? { done: Math.min(n, testTotal), total: testTotal } : undefined
+  }
+  return { row, byGroup }
+}
 
 /** Reference speed from the shots so far: median of baseline-eligible shots (fallback: all). */
 function refSpeed(rows: ShotRow[]): number {
@@ -249,18 +439,20 @@ function distanceCheck(club: ClubSpec, medSpeed: number): { points: number; pctO
 function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
   const out: Record<string, ShotGrade> = {}
   const byClub = new Map<ClubSpec, ShotRow[]>()
+  const noClub: Shot[] = []
 
   // Sort out what can be graded; data errors are dropped before anything is computed.
   for (const shot of shots) {
+    if (isNoClub(shot.club)) { noClub.push(shot); continue }
     const club = findClub(shot.club)
-    if (!club) { out[shot.id] = { status: 'unscored', message: `${shot.club} isn't graded.` }; continue }
+    if (!club) { out[shot.id] = { status: 'unscored', message: `${clubLabel(toClubKey(shot.club) || shot.club)} isn't graded.` }; continue }
     const m = shot.metrics
     const smash = smashOf(shot)
     if (m.ballSpeed === undefined || m.carry === undefined) {
       out[shot.id] = { status: 'invalid', message: 'Needs ball speed and carry to grade.' }; continue
     }
     if (smash !== undefined && smash > club.optimalSmash + TUNING.smashErrorMargin) {
-      out[shot.id] = { status: 'invalid', message: `Smash ${smash.toFixed(2)} is above what a ${club.name} can do — likely a misread.` }; continue
+      out[shot.id] = { status: 'invalid', message: `Smash ${smash.toFixed(2)} is above what a ${clubLabel(club.name)} can do — likely a misread.` }; continue
     }
     const eligible = smash === undefined || smash / club.optimalSmash >= TUNING.baselineMinStrike
     const list = byClub.get(club) ?? []
@@ -353,7 +545,7 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
     }
 
     const flags: string[] = []
-    if (dc.pctOut > 0) flags.push(`Check club: ${r1(medSpeed)} mph is outside the ${club.name} range`)
+    if (dc.pctOut > 0) flags.push(`Check club: ${r1(medSpeed)} mph is outside the ${clubLabel(club.name)} range`)
 
     // Live mode running grade (recent shots count most)
     let running: number | undefined
@@ -380,14 +572,16 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
   }
 
   // Club check: ball speed out of order with the golfer's other clubs
-  const ordered = CLUB_TABLE.filter((c) => medians.has(c))
+  // (longest first by benchmark speed; clubs that share one, like GW and AW, aren't compared)
+  const ordered = [...medians.keys()].sort((a, b) => b.tourV - a.tourV)
   for (let i = 0; i < ordered.length; i++) {
     for (let j = i + 1; j < ordered.length; j++) {
       const longer = ordered[i]; const shorter = ordered[j]
+      if (longer.tourV - shorter.tourV < 0.5) continue
       if (medians.get(shorter)! > medians.get(longer)!) {
         for (const c of [longer, shorter]) {
           const cg = clubs.find((x) => x.club === c.name)
-          const msg = `Check club: ${shorter.name} (${r1(medians.get(shorter)!)} mph) is faster than ${longer.name} (${r1(medians.get(longer)!)} mph)`
+          const msg = `Check club: ${clubLabel(shorter.name)} (${r1(medians.get(shorter)!)} mph) is faster than ${clubLabel(longer.name)} (${r1(medians.get(longer)!)} mph)`
           if (cg && !cg.flags.includes(msg)) cg.flags.push(msg)
         }
       }
@@ -395,11 +589,18 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
   }
 
   // Sort clubs in bag order
-  const order = (name: string): number => CLUB_TABLE.findIndex((c) => c.name === name)
-  clubs.sort((a, b) => order(a.club) - order(b.club))
+  const order = sortClubs(clubs.map((c) => c.club))
+  clubs.sort((a, b) => order.indexOf(a.club) - order.indexOf(b.club))
 
-  // Overall grade: club groups, weighted, missing groups rescaled
+  // No club: its own row, after the clubs
+  const nc = gradeNoClub(noClub, opts, out)
+
+  // Overall grade: club groups, weighted, missing groups rescaled. No-club
+  // shots count in the group their flight looks like (once their row has a grade).
   const groups = new Map<string, { sum: number; shots: number }>()
+  if (nc && nc.row.grade !== undefined) {
+    for (const [group, x] of nc.byGroup) groups.set(group, { sum: x.sum, shots: x.shots })
+  }
   for (const c of clubs) {
     if (c.grade === undefined) continue
     if (TUNING.holdCheckClubOut && c.flags.length) continue
@@ -423,6 +624,14 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
     }
   }
 
+  if (nc) {
+    clubs.push(nc.row)
+    if (overall && nc.row.grade !== undefined) {
+      const note = `Includes ${nc.row.shots} no-club shot${nc.row.shots === 1 ? '' : 's'}, each counted as the club its flight looks like.`
+      overall.note = overall.note ? `${overall.note} ${note}` : note
+    }
+  }
+
   return { shots: out, clubs, overall }
 }
 
@@ -431,6 +640,7 @@ export const golfSkillRating: ScoringEngine = {
   name: 'Golf Skill Rating',
   version: '2.0-beta',
   requires: ['ballSpeed', 'carry', 'offline'],
-  clubs: CLUB_TABLE.map((c) => c.name),
+  /** Every graded club key, longest first (the UI shows the player's bag instead when there is one) */
+  clubs: sortClubs(CLUBS.filter((c) => c.scored).map((c) => c.key)),
   gradeSession
 }

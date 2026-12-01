@@ -22,7 +22,10 @@ const electronAPI = {
       ipcRenderer.invoke('scorecard:load', player ?? null),
     /** Save today's session file and fold its summary into the personal scorecard. */
     save: (req: { player: string | null; date: string; session: unknown; summary: unknown }): Promise<{ ok: boolean; profile?: unknown; error?: string }> =>
-      ipcRenderer.invoke('scorecard:save', req)
+      ipcRenderer.invoke('scorecard:save', req),
+    /** Every earlier day's session file for the player (shots), oldest first. */
+    history: (player: string | null): Promise<Array<{ date: string; shots: unknown[] }>> =>
+      ipcRenderer.invoke('scorecard:history', player ?? null)
   },
   system: {
     /** CPU / RAM / GPU usage for Home's System Check (GPU: Windows, may be null at first). */

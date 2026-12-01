@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Video, Download, FolderOpen, ChevronRight, ChevronDown, RefreshCw, Film, Scissors, Smartphone,
+  FolderOpen, ChevronRight, ChevronDown, RefreshCw, Film, Scissors,
   User, UserPlus, Crosshair, ArrowLeftRight, CheckCircle2, Activity, PanelRightClose, PanelRightOpen, Check, X, Star
 } from 'lucide-react'
 import { create } from 'zustand'
@@ -21,6 +21,8 @@ import { ReadyCheck, useReadyStatus, ToneDot } from './ReadyCheck'
 import { ActivityCard } from './ActivityCard'
 import { Widget } from './Widget'
 import { PhoneUploadCard } from './PhoneUploadCard'
+import { ArtIcon } from '../common/ArtIcon'
+import { capture as captureIcon, importVideos as importIcon, fromPhone as phoneIcon } from '../common/artIcons'
 import { PlayerStats } from '../profile/PlayerStats'
 import { Avatar } from '../profile/ProfileView'
 
@@ -403,7 +405,7 @@ function StartStrip({ dragOver, onImport, onTrimImport }: { dragOver: boolean; o
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-3 rounded-xl border border-white/10 overflow-hidden bg-surface-800/60">
         <button onClick={() => setRoute('capture')} className={cn(seg, 'bg-accent-500/15 hover:bg-accent-500/25')}>
-          <span className="w-11 h-11 rounded-lg bg-accent-500 text-black flex items-center justify-center shrink-0"><Video size={22} /></span>
+          <ArtIcon src={captureIcon} size={48} className="text-accent-500" />
           <span className="min-w-0">
             <span className="block text-base font-semibold text-white/90">Capture</span>
             <span className="block text-xs text-white/50 truncate">Live cameras, buffered or standard</span>
@@ -415,9 +417,7 @@ function StartStrip({ dragOver, onImport, onTrimImport }: { dragOver: boolean; o
           dragOver && 'bg-accent-500/10 outline outline-2 outline-dashed outline-accent-500 -outline-offset-4'
         )}>
           <button onClick={onImport} className={cn(seg, 'w-full h-full hover:bg-white/[0.04] pr-28')}>
-            <span className={cn('w-11 h-11 rounded-lg flex items-center justify-center shrink-0', dragOver ? 'bg-accent-500 text-black' : 'bg-white/10 text-white/80')}>
-              <Download size={22} />
-            </span>
+            <ArtIcon src={importIcon} size={48} className={dragOver ? 'text-accent-500' : 'text-white/80'} />
             <span className="min-w-0">
               <span className="block text-base font-semibold text-white/90">{dragOver ? 'Drop to import' : 'Import'}</span>
               <span className="block text-xs text-white/50 truncate">Drop videos anywhere, or choose them</span>
@@ -437,9 +437,7 @@ function StartStrip({ dragOver, onImport, onTrimImport }: { dragOver: boolean; o
           aria-expanded={phoneOpen}
           className={cn(seg, phoneOpen ? 'bg-white/[0.06]' : 'hover:bg-white/[0.04]')}
         >
-          <span className={cn('w-11 h-11 rounded-lg flex items-center justify-center shrink-0', phoneOpen ? 'bg-accent-500 text-black' : 'bg-white/10 text-white/80')}>
-            <Smartphone size={22} />
-          </span>
+          <ArtIcon src={phoneIcon} size={48} className={phoneOpen ? 'text-accent-500' : 'text-white/80'} />
           <span className="min-w-0 flex-1">
             <span className="block text-base font-semibold text-white/90">From phone</span>
             <span className="block text-xs text-white/50 truncate">{phoneOpen ? 'Scan the code below' : 'Make a QR code to scan'}</span>

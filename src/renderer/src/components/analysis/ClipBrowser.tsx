@@ -10,10 +10,12 @@ import { videoThumbnail } from '../../lib/utils/videoThumb'
 import { useUiStore } from '../../store/uiStore'
 import { cn } from '../../lib/utils/cn'
 import type { Clip, CameraAngle, ClubType } from '../../types/clip'
+import { ClubSelect } from '../common/ClubSelect'
+import { usePlayerStore, useBag } from '../../store/playerStore'
+import { clubLabel, parseTaggedFileName } from '../../../../shared/clubs'
 
 
 const ANGLES: CameraAngle[] = ['FO', 'DL', 'Other']
-const CLUBS: ClubType[] = ['Driver', 'Iron', 'Wedge', 'FW', 'Hybrid', 'Putt']
 
 type Tab = 'clips' | 'library'
 
@@ -323,14 +325,16 @@ function TagEditor({ clipId }: { clipId: string }) {
   const { clips, updateClipMeta } = useClipStore()
   const retag = useSwingDbStore((s) => s.retag)
   const [busy, setBusy] = useState(false)
+  const activePlayer = usePlayerStore((s) => s.activePlayer)
+  const bag = useBag(activePlayer)
   const clip = clips.find((c) => c.id === clipId)
   if (!clip) return null
 
-  // Clips saved by the app (capture.FO.01.Driver.mp4 …) are renamed so the
+  // Clips saved by the app (capture.FO.01.mp4, 7i-FO-01.mp4 …) are renamed so the
   // angle/club stick; anything else only changes here, for this session.
   const change = async (meta: { cameraAngle?: CameraAngle; club?: ClubType }) => {
     if (busy) return
-    const named = /^(capture|import)\.|^(Driver|FW|Hybrid|Iron|Wedge|Putt)-/i.test(clip.name) && !/[\\/]Tour Library[\\/]/i.test(clip.filePath)
+    const named = (/^(capture|import)\./i.test(clip.name) || !!parseTaggedFileName(clip.name)) && !/[\\/]Tour Library[\\/]/i.test(clip.filePath)
     const inDb = named && (await (window as any).electronAPI?.swings?.get?.(clip.filePath)) != null
     if (!inDb) { updateClipMeta(clipId, meta); return }
     setBusy(true)
@@ -342,7 +346,7 @@ function TagEditor({ clipId }: { clipId: string }) {
     const toast = useUiStore.getState().showToast
     if (err) { toast(err, 'error'); return }
     useClipStore.getState().updateClipMeta(clipId, meta)
-    if (meta.club !== undefined) toast(meta.club ? `Tagged ${meta.club}: renamed to ${meta.club}-${clip.cameraAngle ? clip.cameraAngle + '-' : ''}NN` : 'Club removed: renamed back to an untagged name')
+    if (meta.club !== undefined) toast(meta.club ? `Tagged ${clubLabel(meta.club)}: renamed to ${meta.club}-${clip.cameraAngle ? clip.cameraAngle + '-' : ''}NN` : 'Club removed: renamed back to an untagged name')
   }
 
   return (
@@ -365,23 +369,15 @@ function TagEditor({ clipId }: { clipId: string }) {
           </button>
         ))}
       </div>
-      <div className="flex flex-wrap gap-1">
-        {CLUBS.map((club) => (
-          <button
-            key={club}
-            disabled={busy}
-            onClick={() => { void change({ club: clip.club === club ? '' : club }) }}
-            className={cn(
-              'px-2 py-0.5 rounded text-xs transition-colors',
-              clip.club === club
-                ? 'bg-white/20 text-white font-semibold'
-                : 'bg-white/5 text-white/30 hover:text-white/60 hover:bg-white/10'
-            )}
-          >
-            {club}
-          </button>
-        ))}
-      </div>
+      <ClubSelect
+        value={clip.club}
+        onChange={(club) => { if (club !== clip.club) void change({ club }) }}
+        bag={bag}
+        player={activePlayer}
+        disabled={busy}
+        size={28}
+        caption=""
+      />
     </div>
   )
 }

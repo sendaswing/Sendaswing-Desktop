@@ -15,12 +15,14 @@ import { usePlayerStore, sameName } from '../../store/playerStore'
 import { useUiStore } from '../../store/uiStore'
 import { openClips } from '../../lib/home/openSwing'
 import { cn } from '../../lib/utils/cn'
-import type { CameraAngle, Clip, ClubType } from '../../types/clip'
+import type { CameraAngle, Clip } from '../../types/clip'
+import { ClubSelect } from '../common/ClubSelect'
+import { useBag } from '../../store/playerStore'
+import { clubLabel, parseTaggedFileName, sortClubs } from '../../../../shared/clubs'
 
 const api = (): any => (window as any).electronAPI
 
 const ANGLES = ['FO', 'DL', 'Other'] as const
-const CLUBS: ClubType[] = ['Driver', 'FW', 'Hybrid', 'Iron', 'Wedge', 'Putt']
 const ALL = '__all'
 const GUEST = '__guest'
 /** Cards drawn at once; "Show more" adds this many again. */
@@ -42,7 +44,7 @@ function toClip(r: SwingRecord): Clip {
     recordedAt: new Date(r.mtimeMs).toISOString(),
     cameraLabel: r.kind === 'tour' ? 'Tour Library' : r.player ?? 'Guest',
     cameraAngle: angle,
-    club: (CLUBS as string[]).includes(r.club) ? (r.club as ClubType) : '',
+    club: r.club,
     tags: r.tags,
     annotations: []
   }
@@ -58,8 +60,8 @@ function timeOf(ms: number): string {
 
 function swingLabel(r: SwingRecord): string {
   const n = r.number !== null ? String(r.number).padStart(2, '0') : ''
-  // Tagged names (Driver-FO-01): the club and its number
-  if (r.club && r.number !== null && /^(Driver|FW|Hybrid|Iron|Wedge|Putt)-/i.test(r.name)) return `${r.club} ${n}`
+  // Tagged names (7i-FO-01): the club and its number
+  if (r.club && r.number !== null && parseTaggedFileName(r.name)) return `${clubLabel(r.club)} ${n}`
   if (r.kind === 'capture') return `Swing ${r.number ?? ''}`.trim()
   if (r.kind === 'import') return `Import ${n}`.trim()
   return r.name.replace(/\.[^.]+$/, '')
@@ -183,6 +185,8 @@ function Editor({ r, players, onClose }: { r: SwingRecord; players: string[]; on
   const [notes, setNotes] = useState(r.notes)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Badges from the bag of the player this swing belongs to (after any change above)
+  const bag = useBag(player === GUEST ? null : player)
 
   const renamable = r.kind === 'capture' || r.kind === 'import'
   const playerChanged = (player === GUEST ? null : player) !== r.player &&
@@ -282,11 +286,15 @@ function Editor({ r, players, onClose }: { r: SwingRecord; players: string[]; on
 
         <section className="flex flex-col gap-1.5">
           <h4 className="text-[11px] uppercase tracking-wider text-white/35 font-semibold">Club</h4>
-          <div className="flex flex-wrap gap-1.5">
-            {CLUBS.map((c) => (
-              <button key={c} disabled={!renamable} onClick={() => setClub(club === c ? '' : c)} className={cn(chip(club === c), 'disabled:opacity-40')}>{c}</button>
-            ))}
-          </div>
+          <ClubSelect
+            value={club}
+            onChange={setClub}
+            bag={bag}
+            player={player === GUEST ? null : player}
+            disabled={!renamable}
+            size={34}
+            caption=""
+          />
           {renamable && nameChanged && (
             <p className="text-[11px] text-amber-300/80">
               Saving renames the file{r.kind === 'capture' && (club !== r.club || playerChanged) ? ' (both angles of this swing move together)' : ''}.
@@ -388,6 +396,8 @@ export function FavoritesPane() {
 
   // Only starred swings live here
   const all = useMemo(() => (records ?? []).filter((r) => r.favorite), [records])
+  /** Clubs on these swings, longest first (for the club filter) */
+  const clubsInData = useMemo(() => sortClubs([...new Set(all.map((r) => r.club).filter(Boolean))]), [all])
 
   // Players: profiles + anyone with a folder, A–Z
   const playerNames = useMemo(() => {
@@ -548,7 +558,7 @@ export function FavoritesPane() {
             </div>
             <select value={club} onChange={(e) => setClub(e.target.value)} className={sel} title="Club">
               <option value={ALL}>Any club</option>
-              {CLUBS.map((c) => <option key={c} value={c}>{c}</option>)}
+              {clubsInData.map((c) => <option key={c} value={c}>{clubLabel(c)}</option>)}
               <option value="none">No club</option>
             </select>
             <select value={kind} onChange={(e) => setKind(e.target.value as KindFilter)} className={sel} title="Captures or imports">

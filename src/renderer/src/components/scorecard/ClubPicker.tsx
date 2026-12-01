@@ -1,56 +1,74 @@
 /**
- * "What club are you hitting?" — every shot is tagged with the club picked
- * here, so each club learns its own numbers.
+ * The Scorecard's club for the next shots. Starts on the blank badge with
+ * "Select Club" in a small gold box; picking a club is optional (Brendan,
+ * Nov 30 2026). Shots with no club still get graded and teach the golfer's
+ * overall pattern (the no-club pool, lib/scorecard/profile.ts).
+ *
+ * Full: the picker, then the player's bag as quick badges (a green dot = that
+ * club's numbers are known; click the picked club again to go back to no
+ * club). Compact (Capture widget): just the picker. Picking here also sets
+ * Capture's club.
  */
-import React from 'react'
-import { cn } from '../../lib/utils/cn'
+import React, { useMemo } from 'react'
 import { CALIBRATED_SHOTS, clubShotCount, type ClubAggs } from '../../lib/scorecard/profile'
+import { clubName } from '../../../../shared/clubs'
+import { ClubBadgeButton } from '../common/ClubBadge'
+import { ClubSelect } from '../common/ClubSelect'
 
-export function ClubPicker({ clubs, value, onChange, learned, compact = false }: {
+export function ClubPicker({ clubs, bag, player = null, value, onChange, learned, compact = false }: {
+  /** Clubs to show as badges (the bag, or a starter set) */
   clubs: string[]
+  /** The player's bag, for the popup (may be empty) */
+  bag?: string[]
+  player?: string | null
   value: string
   onChange: (club: string) => void
   learned?: ClubAggs
   compact?: boolean
 }) {
-  if (compact) {
-    return (
-      <select
-        data-no-global-hotkeys
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={cn('h-7 px-1.5 rounded bg-white/5 border text-xs outline-none', value ? 'border-white/10 text-white/85' : 'border-amber-400/50 text-amber-200')}
-        title="Club for the next shots"
-      >
-        <option value="">Pick club…</option>
-        {clubs.map((c) => <option key={c} value={c}>{c}</option>)}
-      </select>
-    )
+  const known = useMemo(() => {
+    const out = new Set<string>()
+    if (learned) for (const c of Object.keys(learned)) if (clubShotCount(learned, c) >= CALIBRATED_SHOTS) out.add(c)
+    return out
+  }, [learned])
+
+  const select = (
+    <ClubSelect
+      value={value}
+      onChange={onChange}
+      bag={bag ?? []}
+      player={player}
+      dots={known}
+      size={compact ? 30 : 34}
+      up={compact}
+      alignRight={compact}
+      caption=""
+      prompt
+    />
+  )
+  if (compact) return select
+
+  const status = (c: string): string => {
+    const n = learned ? clubShotCount(learned, c) : 0
+    const base = n >= CALIBRATED_SHOTS ? `${clubName(c)}: your numbers are known (${n} shots)` : n ? `${clubName(c)}: learning (${n} of ${CALIBRATED_SHOTS})` : clubName(c)
+    return value === c ? `${base}. Click again for no club.` : base
   }
+
   return (
     <div data-no-global-hotkeys className="flex flex-wrap items-center gap-1.5">
-      <span className={cn('text-xs mr-1', value ? 'text-white/45' : 'text-amber-300 font-semibold')}>
-        {value ? 'Club' : 'What club are you hitting?'}
-      </span>
-      {clubs.map((c) => {
-        const n = learned ? clubShotCount(learned, c) : 0
-        const known = n >= CALIBRATED_SHOTS
-        return (
-          <button
-            key={c}
-            onClick={() => onChange(c)}
-            aria-pressed={value === c}
-            title={known ? `${c}: your numbers are known (${n} shots)` : n ? `${c}: learning (${n} of ${CALIBRATED_SHOTS})` : c}
-            className={cn(
-              'relative px-2.5 py-1 rounded-md text-xs transition-colors',
-              value === c ? 'bg-accent-500 text-black font-semibold' : 'bg-white/5 text-white/60 hover:text-white hover:bg-white/10'
-            )}
-          >
-            {c}
-            {known && value !== c && <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-400" />}
-          </button>
-        )
-      })}
+      {select}
+      <span className="w-px h-6 bg-white/10 mx-1" />
+      {clubs.map((c) => (
+        <ClubBadgeButton
+          key={c}
+          club={c}
+          size={34}
+          selected={value === c}
+          dot={known.has(c) && value !== c}
+          title={status(c)}
+          onClick={() => onChange(value === c ? '' : c)}
+        />
+      ))}
     </div>
   )
 }

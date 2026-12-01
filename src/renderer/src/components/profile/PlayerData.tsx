@@ -19,7 +19,8 @@ import { sameName, type PlayerProfile } from '../../store/playerStore'
 import { useScorecardStore } from '../../store/scorecardStore'
 import { useSwingDbStore } from '../../store/swingDbStore'
 import { useUiStore } from '../../store/uiStore'
-import { getScoringEngine } from '../../lib/scorecard/engine'
+import { ClubBadge } from '../common/ClubBadge'
+import { clubLabel, sortClubs } from '../../../../shared/clubs'
 import { gradeColor } from '../../lib/scorecard/useScorecard'
 import {
   CALIBRATED_SHOTS, clubShotCount, fmtNum, savedAggs, type Agg, type ScorecardProfile
@@ -89,12 +90,8 @@ function ScorecardCard({ name, profile }: { name: string; profile?: PlayerProfil
     () => Object.entries(sc?.sessions ?? {}).filter(([, s]) => s.shots > 0).sort(([a], [b]) => b.localeCompare(a)),
     [sc]
   )
-  const order = getScoringEngine()?.clubs ?? []
-  const clubs = useMemo(() => {
-    const hit = Object.keys(learned).filter((c) => clubShotCount(learned, c) > 0)
-    const rank = (c: string) => { const i = order.indexOf(c); return i < 0 ? 999 : i }
-    return hit.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-  }, [learned, order])
+  // Every club with shots, longest first
+  const clubs = useMemo(() => sortClubs(Object.keys(learned).filter((c) => clubShotCount(learned, c) > 0)), [learned])
 
   const shots = sessions.reduce((n, [, s]) => n + s.shots, 0)
   const graded = sessions.filter(([, s]) => typeof s.overall === 'number')
@@ -145,7 +142,7 @@ function ScorecardCard({ name, profile }: { name: string; profile?: PlayerProfil
                   return (
                     <tr key={c} className="border-t border-white/5">
                       <td className="px-3 py-2">
-                        <span className="text-white/85 font-medium">{c}</span>
+                        <span className="inline-flex items-center gap-2 align-middle"><ClubBadge club={c} size={22} /><span className="text-white/85 font-medium">{clubLabel(c)}</span></span>
                         <span className={cn('ml-2 text-[10px]', n >= CALIBRATED_SHOTS ? 'text-emerald-300/70' : 'text-amber-300/70')}>
                           {n >= CALIBRATED_SHOTS ? `${n} shots` : `learning ${n}/${CALIBRATED_SHOTS}`}
                         </span>
@@ -212,14 +209,14 @@ function SwingsCard({ name }: { name: string }) {
             <Metric label="Clips" value={mine.length} />
             <Metric label="Captured" value={captures} sub={`${mine.length - captures} imported`} />
             <Metric label="Favorites" value={favorites} />
-            <Metric label="Most worked on" value={topClub ? topClub[0] : '—'} sub={topClub ? `${topClub[1]} clips` : 'tag clubs to see'} />
+            <Metric label="Most worked on" value={topClub ? clubLabel(topClub[0]) : '—'} sub={topClub ? `${topClub[1]} clips` : 'tag clubs to see'} />
           </div>
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] uppercase tracking-wider text-white/35 w-14">Clubs</span>
               {byClub.map(([c, n]) => (
                 <span key={c} className={cn('px-2 py-0.5 rounded text-[11px]', c === 'Untagged' ? 'bg-white/[0.03] text-white/35' : 'bg-white/5 text-white/70')}>
-                  {c} <span className="text-white/40">{n}</span>
+                  {c === 'Untagged' ? c : clubLabel(c)} <span className="text-white/40">{n}</span>
                 </span>
               ))}
             </div>

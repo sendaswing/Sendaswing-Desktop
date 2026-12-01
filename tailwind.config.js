@@ -15,6 +15,22 @@ module.exports = {
           500: '#22c55e',
           400: '#4ade80',
           600: '#16a34a'
+        },
+        // SendASwing art palette (Nov 30 2026): Scorecard first, the rest of the app later
+        forest: {
+          950: '#0f1512',
+          900: '#131b17',
+          850: '#151d19',
+          800: '#1a2520',
+          700: '#22302a',
+          600: '#2c3c34'
+        },
+        gold: {
+          200: '#f3e6c4',
+          300: '#ecd9a8',
+          400: '#d9b56c',
+          500: '#c9a15a',
+          600: '#a8843f'
         }
       }
     }

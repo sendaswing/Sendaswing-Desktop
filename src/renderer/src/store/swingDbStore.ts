@@ -5,6 +5,7 @@ import { useAnalysisStore } from './analysisStore'
 import { useComparisonStore } from './comparisonStore'
 import { useUiStore } from './uiStore'
 import type { CameraAngle, Clip, ClubType } from '../types/clip'
+import { clubInFileName, parseTaggedFileName } from '../../../shared/clubs'
 
 /**
  * The Swing Database as My Swings sees it (mirrors SwingRecord in
@@ -36,20 +37,17 @@ type Renames = Array<{ from: string; to: string }>
 
 const api = (): any => (window as any).electronAPI
 
-const ANGLE_RE = /^(?:capture|import)\.(FO|DL|Other)\.|^(?:Driver|FW|Hybrid|Iron|Wedge|Putt)-(FO|DL|Other)-/i
-const CLUB_RE = /\.(Driver|FW|Hybrid|Iron|Wedge|Putt)\.[A-Za-z0-9]+$|^(Driver|FW|Hybrid|Iron|Wedge|Putt)-/i
+const ANGLE_RE = /^(?:capture|import)\.(FO|DL|Other)\./i
 
 function angleOfName(name: string): CameraAngle {
-  const m = name.match(ANGLE_RE)
-  if (!m) return ''
-  const up = (m[1] ?? m[2]).toUpperCase()
+  const tagged = parseTaggedFileName(name)
+  const raw = tagged ? tagged.angle : name.match(ANGLE_RE)?.[1] ?? ''
+  const up = raw.toUpperCase()
+  if (!up) return ''
   return up === 'FO' || up === 'DL' ? up : 'Other'
 }
 function clubOfName(name: string): ClubType {
-  const m = name.match(CLUB_RE)
-  if (!m) return ''
-  const c = (m[1] ?? m[2]).toLowerCase()
-  return (['Driver', 'FW', 'Hybrid', 'Iron', 'Wedge', 'Putt'] as ClubType[]).find((x) => x.toLowerCase() === c) ?? ''
+  return clubInFileName(name)
 }
 
 /** A renamed/moved file: point every open clip (Analyze panel, both players) at the new path. */

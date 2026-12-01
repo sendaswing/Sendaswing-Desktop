@@ -1,26 +1,32 @@
 /**
  * Everything the Scorecard screen and the Capture widget derive from the
  * session: engine grades, what's been learned so far (saved sessions + today),
- * calibration progress, and "furthest from usual" for any shot.
+ * and "furthest from usual" for any shot. (No calibration since Nov 30 2026.)
  */
 import { useMemo } from 'react'
 import { useScorecardStore, gradeSessionNow } from '../../store/scorecardStore'
 import { getScoringEngine } from './engine'
 import {
-  CALIBRATED_SHOTS, CALIBRATION_CLUB, clubShotCount, deviations, mergeAggs, savedAggs, summarize, type ClubAggs, type Deviation
+  deviations, mergeAggs, savedAggs, summarize, type ClubAggs, type Deviation
 } from './profile'
 import type { SessionGrade, Shot } from './types'
+import { useBag } from '../../store/playerStore'
 
-const FALLBACK_CLUBS = ['Driver', '3 Wood', 'Hybrid', '5 Iron', '7 Iron', '9 Iron', 'PW', 'SW']
+/** Club picker before a player has set up a bag */
+const STARTER_CLUBS = ['DR', '3W', '4H', '5i', '7i', '9i', 'PW', 'SW']
 
 export function useScorecard() {
   const shots = useScorecardStore((s) => s.shots)
   const mode = useScorecardStore((s) => s.mode)
   const testShots = useScorecardStore((s) => s.testShots)
   const profile = useScorecardStore((s) => s.profile)
+  const noClubProfile = useScorecardStore((s) => s.noClubProfile)
   const date = useScorecardStore((s) => s.date)
   const engine = getScoringEngine()
-  const clubs = engine?.clubs ?? FALLBACK_CLUBS
+  const player = useScorecardStore((s) => s.player)
+  /** The player's bag (Profile tab), or a starter set until they have one */
+  const bag = useBag(player)
+  const clubs = bag.length ? bag : STARTER_CLUBS
 
   const session = useMemo<SessionGrade | null>(() => gradeSessionNow(shots, mode, testShots), [shots, mode, testShots])
 
@@ -28,15 +34,10 @@ export function useScorecard() {
     () => new Set(Object.entries(session?.shots ?? {}).filter(([, g]) => g.status === 'invalid').map(([id]) => id)),
     [session]
   )
-  /** Saved sessions other than today */
-  const saved = useMemo(() => savedAggs(profile, date), [profile, date])
+  /** Saved sessions other than today: the clubs + the no-club pattern (NO_CLUB) */
+  const saved = useMemo(() => mergeAggs(savedAggs(profile, date), savedAggs(noClubProfile, date)), [profile, noClubProfile, date])
   /** Saved + today's valid shots: the golfer's numbers right now */
   const learned = useMemo<ClubAggs>(() => mergeAggs(saved, summarize(shots, invalid)), [saved, shots, invalid])
-
-  const calibration = useMemo(() => {
-    const done = Math.min(CALIBRATED_SHOTS, clubShotCount(learned, CALIBRATION_CLUB))
-    return { club: CALIBRATION_CLUB, done, needed: CALIBRATED_SHOTS, complete: done >= CALIBRATED_SHOTS }
-  }, [learned])
 
   /** The numbers on this shot furthest from the golfer's usual (baseline = everything before it). */
   const deviationsFor = (shot: Shot | null | undefined): Deviation[] => {
@@ -46,7 +47,7 @@ export function useScorecard() {
     return deviations(shot, mergeAggs(saved, summarize(before, invalid)))
   }
 
-  return { engine, clubs, shots, session, learned, calibration, deviationsFor, invalid }
+  return { engine, clubs, bag, player, shots, session, learned, deviationsFor, invalid }
 }
 
 export function gradeColor(v: number | undefined): string {

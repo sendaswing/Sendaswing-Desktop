@@ -148,8 +148,11 @@ export function ProfileForm({
     if (hasErrors) return
     setSaving(true)
     setSaveError(null)
+    // The bag is edited (and saved) on its own card: keep the latest saved one
+    const latestBag = players.find((x) => x.id === p.id)?.bag ?? p.bag
     const out: PlayerProfile = {
       ...p,
+      bag: latestBag,
       handicap: p.handicap.trim(),
       ghin: p.ghin.trim(),
       email: p.email.trim(),

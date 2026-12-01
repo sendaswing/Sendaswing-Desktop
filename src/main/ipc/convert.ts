@@ -23,6 +23,7 @@ import { ipcMain, type BrowserWindow } from 'electron'
 import { spawn, execFile, type ChildProcess } from 'child_process'
 import { existsSync, unlinkSync } from 'fs'
 import { importPath, recordSwing } from './swingStore'
+import { clubFromText } from '../../shared/clubs'
 import { isPhoneInboxFile, phoneOriginalName } from './phoneUpload'
 
 //  Binary paths 
@@ -252,14 +253,9 @@ function angleFromName(fileName: string): string {
   return m ? m[1].toUpperCase() : ''
 }
 
-/** "Tiger - FO - 7 Iron.mov" → Iron, so a named clip lands tagged (Iron-FO-01.mp4) */
+/** "Tiger - FO - 7 Iron.mov" → 7i, so a named clip lands tagged (7i-FO-01.mp4) */
 function clubFromName(fileName: string): string {
-  const map: Record<string, string> = { driver: 'Driver', iron: 'Iron', irons: 'Iron', wedge: 'Wedge', fw: 'FW', wood: 'FW', fairway: 'FW', hybrid: 'Hybrid', putt: 'Putt', putter: 'Putt' }
-  for (const w of fileName.replace(/\.[^.]+$/, '').split(/[^A-Za-z]+/)) {
-    const c = map[w.toLowerCase()]
-    if (c) return c
-  }
-  return ''
+  return clubFromText(fileName)
 }
 
 function newJobId(): string {

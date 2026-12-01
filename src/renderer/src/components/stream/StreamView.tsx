@@ -23,6 +23,7 @@ import { useAnalysisStore } from '../../store/analysisStore'
 import { useComparisonStore } from '../../store/comparisonStore'
 import { useSettingsStore } from '../../store/settingsStore'
 import type { Clip } from '../../types/clip'
+import { clubLabel } from '../../../../shared/clubs'
 
 /** Pause on the last frame before the replay loops. */
 const LOOP_HOLD_MS = 1000
@@ -230,7 +231,7 @@ function SyncedReplay({ clips, speed, overlays }: { clips: Clip[]; speed: number
       </Tiles>
       {overlays && (
         <span style={styles.badge}>
-          REPLAY {speedLabel}{club ? ` · ${club.toUpperCase()}` : ''}
+          REPLAY {speedLabel}{club ? ` · ${clubLabel(club)}` : ''}
         </span>
       )}
     </>

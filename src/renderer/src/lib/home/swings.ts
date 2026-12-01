@@ -2,7 +2,7 @@
  * Turns the files in the Swing Database into days → swings for the Home screen.
  *
  *   now:     <Player>/<YYYY-MM-DD>/capture.FO.03.mp4 / import.01.mp4   (no club tag)
- *            <Player>/<YYYY-MM-DD>/Driver-FO-01.mp4                 (club tagged)
+ *            <Player>/<YYYY-MM-DD>/7i-FO-01.mp4                     (club tagged)
  *            older Swing Database names: capture.FO.03.Driver.mp4
  *            Guest/…  = captured with no player picked
  *   legacy (before Nov 28 2026, read only so old files still show):
@@ -14,6 +14,7 @@
  * dated by the file's modified time.
  */
 import type { CameraAngle, Clip, ClubType } from '../../types/clip'
+import { clubInFileName, clubLabel, parseTaggedFileName } from '../../../../shared/clubs'
 
 export interface RecordingFile {
   name: string
@@ -47,13 +48,9 @@ const OLD_NAME = /^(\d{2})\.(\d{2})\.(\d{4})\.([A-Za-z]+)\.(\d+)\.[A-Za-z0-9]+$/
 const NEW_NAME = /^([A-Za-z]+)\.(\d+)\.[A-Za-z0-9]+$/
 /** capture.FO.03.Driver.mp4, import.01.mp4, import.DL.02.mp4 */
 const DB_NAME = /^(capture|import)(?:\.(FO|DL|Other))?\.(\d+)(?:\.[A-Za-z]+)?\.[A-Za-z0-9]+$/i
-/** Driver-FO-01.mp4, Iron-01.mp4 (club tagged; FO + DL of one swing share the number) */
-const TAGGED_NAME = /^(Driver|FW|Hybrid|Iron|Wedge|Putt)(?:-(FO|DL|Other))?-(\d+)\.[A-Za-z0-9]+$/i
 const GUEST_FOLDER = 'guest'
 const ISO_FOLDER = /^(\d{4})-(\d{2})-(\d{2})$/
 const US_FOLDER = /^(\d{2})\.(\d{2})\.(\d{4})$/
-
-const CLUB_TYPES: ClubType[] = ['Driver', 'FW', 'Hybrid', 'Iron', 'Wedge', 'Putt']
 
 const ANGLE_ORDER: Record<string, number> = { FO: 0, DL: 1, Other: 2, '': 3 }
 
@@ -89,7 +86,7 @@ interface Parsed {
   angle: CameraAngle
   number: number | null
   isImport: boolean
-  /** Club from a tagged name (Driver-FO-01) */
+  /** Club key from a tagged name (7i-FO-01) */
   club: ClubType
 }
 
@@ -100,13 +97,13 @@ export function parseRecording(f: RecordingFile): Parsed {
 
   let isImport = false
   let club: ClubType = ''
-  const tagged = f.name.match(TAGGED_NAME)
+  const tagged = parseTaggedFileName(f.name)
   const db = tagged ? null : f.name.match(DB_NAME)
   const old = db || tagged ? null : f.name.match(OLD_NAME)
   if (tagged) {
-    club = CLUB_TYPES.find((c) => c.toLowerCase() === tagged[1].toLowerCase()) ?? ''
-    angleRaw = tagged[2] ?? ''
-    number = parseInt(tagged[3], 10)
+    club = tagged.club
+    angleRaw = tagged.angle
+    number = tagged.number
   } else if (db) {
     isImport = db[1].toLowerCase() === 'import'
     angleRaw = db[2] ?? ''
@@ -142,11 +139,8 @@ export function parseRecording(f: RecordingFile): Parsed {
   }
 }
 
-const CLUB_IN_NAME = /\.(Driver|FW|Hybrid|Iron|Wedge|Putt)\.[A-Za-z0-9]+$/i
-
 function clubOf(name: string): ClubType {
-  const m = name.match(TAGGED_NAME) ?? name.match(CLUB_IN_NAME)
-  return m ? CLUB_TYPES.find((c) => c.toLowerCase() === m[1].toLowerCase()) ?? '' : ''
+  return clubInFileName(name)
 }
 
 export function toClip(f: RecordingFile, angle: CameraAngle, player: string | null): Clip {
@@ -185,7 +179,7 @@ export function groupDays(files: RecordingFile[]): Day[] {
     let swing = swings.get(key)
     if (!swing) {
       const label =
-        p.club && p.number !== null ? `${p.club} ${String(p.number).padStart(2, '0')}`
+        p.club && p.number !== null ? `${clubLabel(p.club)} ${String(p.number).padStart(2, '0')}`
         : p.isImport && p.number !== null ? `Import ${String(p.number).padStart(2, '0')}`
         : p.number !== null ? `Swing ${p.number}`
         : f.name.replace(/\.[^.]+$/, '')

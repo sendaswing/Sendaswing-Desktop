@@ -3,7 +3,9 @@ import { FileVideo, Play, Pause, SkipBack, SkipForward, Scissors, Loader2, X, Ch
 import { TrimBar } from './TrimBar'
 import { useClipStore } from '../../store/clipStore'
 import { useAnalysisStore } from '../../store/analysisStore'
-import { usePlayerStore } from '../../store/playerStore'
+import { usePlayerStore, useBag } from '../../store/playerStore'
+import { useRecordingStore } from '../../store/recordingStore'
+import { ClubSelect } from '../common/ClubSelect'
 import { cn } from '../../lib/utils/cn'
 import type { Clip, CameraAngle, ClubType } from '../../types/clip'
 import type { ProbeResult, ResolutionOption, QualityOption } from '../../types/convert'
@@ -16,7 +18,6 @@ interface ImportViewProps {
 }
 
 const ANGLES: CameraAngle[] = ['FO', 'DL', 'Other']
-const CLUBS: ClubType[] = ['Driver', 'Iron', 'Wedge', 'FW', 'Hybrid', 'Putt']
 
 const RESOLUTIONS: Array<{ value: ResolutionOption; label: string; hint: string }> = [
   { value: '720', label: '720p', hint: 'Smallest files, fastest' },
@@ -63,7 +64,10 @@ export function ImportView({ initialPath, onClose }: ImportViewProps) {
   const [resolution, setResolution] = useState<ResolutionOption>('1080')
   const [quality, setQuality] = useState<QualityOption>('balanced')
   const [angle, setAngle] = useState<CameraAngle>('FO')
-  const [club, setClub] = useState<ClubType>('Driver')
+  // Starts on the session's club (Capture / Scorecard), or none
+  const [club, setClub] = useState<ClubType>(() => useRecordingStore.getState().pendingClub)
+  const activePlayer = usePlayerStore((s) => s.activePlayer)
+  const bag = useBag(activePlayer)
 
   // Conversion
   const [progress, setProgress] = useState(0)
@@ -464,18 +468,7 @@ export function ImportView({ initialPath, onClose }: ImportViewProps) {
             ))}
           </div>
           <div className="text-[10px] uppercase tracking-wider text-white/30 mb-2 mt-4">Club</div>
-          <div className="flex flex-wrap gap-1">
-            {CLUBS.map((c) => (
-              <button
-                key={c}
-                onClick={() => setClub(c)}
-                className={cn('px-2 py-0.5 rounded text-xs transition-colors',
-                  club === c ? 'bg-white/20 text-white font-semibold' : 'bg-white/5 text-white/40 hover:text-white/70 hover:bg-white/10')}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
+          <ClubSelect value={club} onChange={setClub} bag={bag} player={activePlayer} size={32} caption="" prompt />
         </div>
 
         <div className="p-4 mt-auto">

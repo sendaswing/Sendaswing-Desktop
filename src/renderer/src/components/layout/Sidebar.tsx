@@ -1,6 +1,10 @@
 import React from 'react'
-import { Home, Video, BarChart2, BookOpen, Settings, MonitorPlay, Globe, UserCircle, Target } from 'lucide-react'
+import { MonitorPlay } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
+import { ArtIcon } from '../common/ArtIcon'
+import {
+  navHome, navCapture, navAnalyze, navLibrary, navScorecard, navSas, navProfile, navSettings
+} from '../common/artIcons'
 import { useUiStore } from '../../store/uiStore'
 import { toggleStreamWindow } from '../stream/streamWindow'
 
@@ -11,18 +15,19 @@ interface SidebarProps {
   onNavigate: (route: AppRoute) => void
 }
 
-const NAV_ITEMS: Array<{ route: AppRoute; icon: React.ComponentType<any>; label: string }> = [
-  { route: 'home', icon: Home, label: 'Home' },
-  { route: 'capture', icon: Video, label: 'Capture' },
-  { route: 'analyze', icon: BarChart2, label: 'Analyze' },
-  { route: 'library', icon: BookOpen, label: 'Library' },
-  // Shot scoring (components/scorecard/ScorecardView.tsx); the engine plugs in later
-  { route: 'scorecard', icon: Target, label: 'Scorecard' },
+// Icons: the SendASwing art nav set (#6), drawn inverse (solid disc, drawing cut out) — Nov 30 2026
+const NAV_ITEMS: Array<{ route: AppRoute; icon: string; label: string }> = [
+  { route: 'home', icon: navHome, label: 'Home' },
+  { route: 'capture', icon: navCapture, label: 'Capture' },
+  { route: 'analyze', icon: navAnalyze, label: 'Analyze' },
+  { route: 'library', icon: navLibrary, label: 'Library' },
+  // Shot scoring (components/scorecard/ScorecardView.tsx)
+  { route: 'scorecard', icon: navScorecard, label: 'Scorecard' },
   // sendaswing.com inside the app (components/sas/SasView.tsx)
-  { route: 'sas', icon: Globe, label: 'SaS' },
+  { route: 'sas', icon: navSas, label: 'SaS' },
   // Player profiles: list + inline editing (components/profile/ProfileView.tsx)
-  { route: 'profile', icon: UserCircle, label: 'Profile' },
-  { route: 'settings', icon: Settings, label: 'Settings' }
+  { route: 'profile', icon: navProfile, label: 'Profile' },
+  { route: 'settings', icon: navSettings, label: 'Settings' }
 ]
 
 export function Sidebar({ route, onNavigate }: SidebarProps) {
@@ -30,20 +35,21 @@ export function Sidebar({ route, onNavigate }: SidebarProps) {
 
   return (
     <aside className="w-16 shrink-0 flex flex-col items-center py-4 gap-2 bg-surface-800 border-r border-white/5">
-      {NAV_ITEMS.map(({ route: r, icon: Icon, label }) => (
+      {NAV_ITEMS.map(({ route: r, icon, label }) => (
         <button
           key={r}
           onClick={() => onNavigate(r)}
           title={label}
+          aria-current={route === r ? 'page' : undefined}
           className={cn(
-            'w-11 h-11 flex flex-col items-center justify-center rounded-lg gap-1 transition-colors text-xs',
+            'w-12 h-[52px] flex flex-col items-center justify-center rounded-lg gap-1 transition-colors',
             route === r
-              ? 'bg-accent-500/20 text-accent-400'
-              : 'text-white/40 hover:text-white/80 hover:bg-white/5'
+              ? 'bg-gold-500/10 text-gold-500'
+              : 'text-white/35 hover:text-white/75 hover:bg-white/5'
           )}
         >
-          <Icon size={18} />
-          <span className="text-[9px] font-medium tracking-wide">{label}</span>
+          <ArtIcon src={icon} size={26} />
+          <span className={cn('text-[9px] font-medium tracking-wide', route === r ? 'text-gold-300' : '')}>{label}</span>
         </button>
       ))}
 
@@ -54,13 +60,16 @@ export function Sidebar({ route, onNavigate }: SidebarProps) {
         onClick={toggleStreamWindow}
         title={streamOpen ? 'Close the stream window' : 'Open the stream window (for OBS Window Capture)'}
         className={cn(
-          'w-11 h-11 flex flex-col items-center justify-center rounded-lg gap-1 transition-colors text-xs',
+          'w-12 h-[52px] flex flex-col items-center justify-center rounded-lg gap-1 transition-colors',
           streamOpen
-            ? 'bg-red-500/20 text-red-400'
-            : 'text-white/40 hover:text-white/80 hover:bg-white/5'
+            ? 'bg-red-500/15 text-red-400'
+            : 'text-white/35 hover:text-white/75 hover:bg-white/5'
         )}
       >
-        <MonitorPlay size={18} />
+        {/* Same solid-disc look as the art icons: the symbol is cut out in the sidebar colour */}
+        <span className="w-[26px] h-[26px] rounded-full bg-current flex items-center justify-center">
+          <MonitorPlay size={14} strokeWidth={2.5} className="text-surface-800" />
+        </span>
         <span className="text-[9px] font-medium tracking-wide">Stream</span>
       </button>
     </aside>

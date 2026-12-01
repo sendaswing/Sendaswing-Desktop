@@ -7,8 +7,23 @@
  * so far today. Once a club has CALIBRATED_SHOTS shots its numbers count as
  * known, and every new shot is compared against them: the metrics furthest
  * from the golfer's usual get pointed out.
+ *
+ * Shots with no club (or OTHER) all go in one pool, NO_CLUB: the golfer's
+ * overall pattern with no club attached. It's learned and compared the same
+ * way, but saved in its own file (main: scorecard-noclub.json).
  */
 import { METRIC_FIELDS, type Shot, type ShotMetrics } from './types'
+import { NO_CLUB, isNoClub, toClubKey } from '../../../../shared/clubs'
+
+/** The club key for a shot or saved summary (older data said "7 Iron"; now 7i). */
+export function canonicalClub(club: string): string {
+  return toClubKey(club) || club
+}
+
+/** Where a shot's numbers are learned: its club key, or NO_CLUB for no club / OTHER. */
+export function poolKey(club: string | null | undefined): string {
+  return isNoClub(club) ? NO_CLUB : canonicalClub(club!)
+}
 
 export interface Agg { n: number; mean: number; m2: number }
 /** club → metric → Agg */
@@ -25,8 +40,6 @@ export interface ScorecardProfile {
 
 /** Shots per club before its numbers count as known ("calibrated"). */
 export const CALIBRATED_SHOTS = 3
-/** The club the first calibration asks for. */
-export const CALIBRATION_CLUB = '7 Iron'
 /** How far (in spreads) a number must be from usual before it's pointed out. */
 export const FLAG_Z = 1.5
 
@@ -72,8 +85,8 @@ export function sdOf(a: Agg): number {
 export function summarize(shots: Shot[], skip: Set<string> = new Set()): ClubAggs {
   const out: ClubAggs = {}
   for (const s of shots) {
-    if (skip.has(s.id) || !s.club) continue
-    const club = (out[s.club] ??= {})
+    if (skip.has(s.id)) continue
+    const club = (out[poolKey(s.club)] ??= {})
     for (const f of METRIC_FIELDS) {
       const v = s.metrics[f.key]
       if (typeof v === 'number' && Number.isFinite(v)) club[f.key] = addValue(club[f.key], v)
@@ -85,7 +98,8 @@ export function summarize(shots: Shot[], skip: Set<string> = new Set()): ClubAgg
 export function mergeAggs(...sets: ClubAggs[]): ClubAggs {
   const out: ClubAggs = {}
   for (const set of sets) {
-    for (const [club, metrics] of Object.entries(set)) {
+    for (const [raw, metrics] of Object.entries(set)) {
+      const club = poolKey(raw)
       out[club] ??= {}
       for (const [metric, agg] of Object.entries(metrics)) {
         const c = combine(out[club][metric], agg)
@@ -104,7 +118,7 @@ export function savedAggs(profile: ScorecardProfile | null, exceptDate: string):
 
 /** How many shots of a club the golfer has (count of the most-filled metric). */
 export function clubShotCount(aggs: ClubAggs, club: string): number {
-  const m = aggs[club]
+  const m = aggs[poolKey(club)]
   if (!m) return 0
   return Math.max(0, ...Object.values(m).map((a) => a.n))
 }
@@ -132,7 +146,7 @@ function fmtNum(v: number, unit: string): string {
  * the club is calibrated.
  */
 export function deviations(shot: Shot, baseline: ClubAggs, limit = 3): Deviation[] {
-  const metrics = baseline[shot.club]
+  const metrics = baseline[poolKey(shot.club)]
   if (!metrics || clubShotCount(baseline, shot.club) < CALIBRATED_SHOTS) return []
   const out: Deviation[] = []
   for (const f of METRIC_FIELDS) {
@@ -154,7 +168,7 @@ export function deviations(shot: Shot, baseline: ClubAggs, limit = 3): Deviation
 
 /** Expected numbers for a club, for the "Your numbers" table. */
 export function expectedFor(aggs: ClubAggs, club: string): Array<{ key: keyof ShotMetrics; label: string; unit: string; mean: number; sd: number; n: number }> {
-  const metrics = aggs[club] ?? {}
+  const metrics = aggs[poolKey(club)] ?? {}
   return METRIC_FIELDS
     .filter((f) => metrics[f.key]?.n)
     .map((f) => ({ key: f.key, label: f.label, unit: f.unit, mean: metrics[f.key].mean, sd: sdOf(metrics[f.key]), n: metrics[f.key].n }))

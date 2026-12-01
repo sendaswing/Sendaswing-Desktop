@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { getScoringEngine } from '../lib/scorecard/engine'
-import { summarize, type ScorecardProfile } from '../lib/scorecard/profile'
+import { canonicalClub, summarize, type ScorecardProfile } from '../lib/scorecard/profile'
 import type { ScoringMode, SessionGrade, Shot } from '../lib/scorecard/types'
 
 /**
@@ -10,8 +10,9 @@ import type { ScoringMode, SessionGrade, Shot } from '../lib/scorecard/types'
  * change is saved to <DB>/<Player>/<today>/scorecard.json and folded into the
  * golfer's personal <DB>/<Player>/scorecard.json (main: ipc/scorecard.ts).
  *
- * Kept on this PC only (localStorage): whether the intro / calibration
- * prompts were seen, the widget's open/collapsed state.
+ * Kept on this PC only (localStorage): whether the intro was seen, and
+ * whether the Scorecard strip shows in Capture's footer. The club is NOT kept:
+ * every app run starts on no club ("Select Club"), Brendan Nov 30 2026.
  */
 
 const api = (): any => (window as any).electronAPI
@@ -39,16 +40,17 @@ interface ScorecardStore {
   shots: Shot[]
   profile: ScorecardProfile | null
   profilePath: string
+  /** The golfer's no-club pattern (<DB>/scorecard-noclub.json), kept apart from the clubs */
+  noClubProfile: ScorecardProfile | null
   mode: ScoringMode
   testShots: number
-  /** Club for new shots; '' = not picked yet (the screen asks) */
+  /** Club for new shots; '' = no club (optional; graded in the no-club pool) */
   currentClub: string
   saving: boolean
   saveError: string | null
 
   // This PC
   introSeen: boolean
-  calibrationSeen: boolean
   widgetOpen: boolean
   widgetCollapsed: boolean
 
@@ -59,7 +61,6 @@ interface ScorecardStore {
   setMode: (mode: ScoringMode) => void
   setTestShots: (n: number) => void
   setIntroSeen: (v: boolean) => void
-  setCalibrationSeen: (v: boolean) => void
   setWidgetOpen: (v: boolean) => void
   setWidgetCollapsed: (v: boolean) => void
 }
@@ -112,7 +113,7 @@ export const useScorecardStore = create<ScorecardStore>()(
             session: doc,
             summary: { shots: shots.length - invalid.size, overall: grade?.overall?.grade, clubs: summarize(shots, invalid) }
           })
-          if (r?.ok) set({ profile: r.profile as ScorecardProfile, saveError: null })
+          if (r?.ok) set({ profile: r.profile as ScorecardProfile, noClubProfile: (r.noClub as ScorecardProfile) ?? get().noClubProfile, saveError: null })
           else if (r) set({ saveError: r.error ?? 'Couldn’t save the scorecard.' })
         } finally {
           set({ saving: false })
@@ -126,6 +127,7 @@ export const useScorecardStore = create<ScorecardStore>()(
         shots: [],
         profile: null,
         profilePath: '',
+        noClubProfile: null,
         mode: 'live',
         testShots: 15,
         currentClub: '',
@@ -133,7 +135,6 @@ export const useScorecardStore = create<ScorecardStore>()(
         saveError: null,
 
         introSeen: false,
-        calibrationSeen: false,
         widgetOpen: true,
         widgetCollapsed: false,
 
@@ -148,7 +149,9 @@ export const useScorecardStore = create<ScorecardStore>()(
             loaded: true,
             profile: (r?.profile as ScorecardProfile) ?? null,
             profilePath: r?.profilePath ?? '',
-            shots: Array.isArray(session?.shots) ? session!.shots : [],
+            noClubProfile: (r?.noClub as ScorecardProfile) ?? null,
+            // Older sessions said "7 Iron"; shots use club keys (7i) now
+            shots: Array.isArray(session?.shots) ? session!.shots.map((x) => ({ ...x, club: x.club ? canonicalClub(x.club) : x.club })) : [],
             mode: session?.mode === 'test' ? 'test' : 'live',
             testShots: typeof session?.testShots === 'number' ? session.testShots : get().testShots,
             saveError: null
@@ -163,6 +166,7 @@ export const useScorecardStore = create<ScorecardStore>()(
             id: `shot-${Date.now()}-${Math.random().toString(36).slice(2)}`,
             at: new Date().toISOString()
           }
+          if (shot.club) shot.club = canonicalClub(shot.club)
           set((s) => ({ shots: [...s.shots, shot], currentClub: shot.club || s.currentClub }))
           await save()
           return shot
@@ -173,23 +177,26 @@ export const useScorecardStore = create<ScorecardStore>()(
           await save()
         },
 
-        setClub: (currentClub) => set({ currentClub }),
+        setClub: (club) => set({ currentClub: club ? canonicalClub(club) : '' }),
         setMode: (mode) => { set({ mode }); void save() },
         setTestShots: (testShots) => { set({ testShots }); void save() },
         setIntroSeen: (introSeen) => set({ introSeen }),
-        setCalibrationSeen: (calibrationSeen) => set({ calibrationSeen }),
         setWidgetOpen: (widgetOpen) => set({ widgetOpen }),
         setWidgetCollapsed: (widgetCollapsed) => set({ widgetCollapsed })
       }
     },
     {
       name: 'snds-scorecard',
+      // Older versions saved the club too; it's ignored now (start on no club)
+      merge: (persisted, current) => {
+        const p = { ...((persisted ?? {}) as Partial<ScorecardStore>) }
+        delete p.currentClub
+        return { ...current, ...p }
+      },
       partialize: (s) => ({
         introSeen: s.introSeen,
-        calibrationSeen: s.calibrationSeen,
         widgetOpen: s.widgetOpen,
-        widgetCollapsed: s.widgetCollapsed,
-        currentClub: s.currentClub
+        widgetCollapsed: s.widgetCollapsed
       })
     }
   )

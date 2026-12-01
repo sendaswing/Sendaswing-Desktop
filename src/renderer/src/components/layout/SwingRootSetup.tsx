@@ -58,8 +58,10 @@ export function SwingRootSetup() {
         <pre className="mb-4 rounded-lg bg-black/40 border border-white/5 px-3 py-2.5 text-[12px] leading-relaxed text-white/60 font-mono overflow-x-auto">{`Swing Database\\
   John Smith\\
     2026-11-28\\
-      capture.FO.01.Driver.mp4
-      capture.DL.01.Driver.mp4
+      DR-FO-01.mp4       (club-tagged swing)
+      DR-DL-01.mp4
+      7i-FO-01.mp4
+      capture.FO.02.mp4  (no club picked)
       import.01.mp4
   Guest\\          (no player picked)
   Tour Library\\   (Pro Library downloads)

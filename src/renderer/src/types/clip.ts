@@ -1,7 +1,8 @@
 import type { AnnotationLayer } from './drawing'
 
 export type CameraAngle = 'FO' | 'DL' | 'Other' | ''
-export type ClubType = 'Driver' | 'Iron' | 'Wedge' | 'FW' | 'Hybrid' | 'Putt' | ''
+/** A club key from shared/clubs.ts (7i, DR, 52deg …), an older broad tag (FW, Iron …), or '' */
+export type ClubType = string
 
 export interface Clip {
   id: string

@@ -12,15 +12,29 @@
  * and spread of each metric per club). The "learned" numbers are those session
  * summaries combined, so saving the same session again never double-counts.
  * Guest shots go to Guest/.
+ *
+ * No club (Brendan, Nov 30 2026): shots with no club picked (or OTHER) are
+ * learned as one pool, NOCLUB — the golfer's overall pattern with no club
+ * attached. That pool is kept OUT of the personal file above and saved on its
+ * own beside the tagging index:
+ *
+ *   <DB>/scorecard-noclub.json                    ← every golfer's no-club
+ *                                                  pattern, by player folder:
+ *                                                  same sessions / learned shape
+ *
+ * The day's session file still lists every shot (club '' for no club).
  */
 import { ipcMain } from 'electron'
 import { existsSync, mkdirSync } from 'fs'
-import { readFile, writeFile, rename } from 'fs/promises'
+import { readFile, writeFile, rename, readdir } from 'fs/promises'
 import { join } from 'path'
 import log from 'electron-log/main'
 import { swingRoot, playerFolderName, todayFolderName } from './swingStore'
+import { toClubKey, NO_CLUB } from '../../shared/clubs'
 
 const FILE = 'scorecard.json'
+/** Beside swing-index.json in the Swing Database root */
+const NOCLUB_FILE = 'scorecard-noclub.json'
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 
 /** Running count / mean / sum of squared differences (Welford) for one metric. */
@@ -60,7 +74,9 @@ function combine(a: Agg | undefined, b: Agg | undefined): Agg | undefined {
 function learnedFrom(sessions: Record<string, ProfileSession>): ProfileFile['learned'] {
   const total: ClubAggs = {}
   for (const s of Object.values(sessions)) {
-    for (const [club, metrics] of Object.entries(s.clubs ?? {})) {
+    for (const [raw, metrics] of Object.entries(s.clubs ?? {})) {
+      // Older sessions used names like "7 Iron"; fold them into the club key (7i)
+      const club = toClubKey(raw) || raw
       total[club] ??= {}
       for (const [metric, agg] of Object.entries(metrics)) {
         const c = combine(total[club][metric], agg)
@@ -102,14 +118,92 @@ function emptyProfile(player: string | null): ProfileFile {
   return { version: 1, player, updatedAt: new Date().toISOString(), sessions: {}, learned: {} }
 }
 
+/** <DB>/scorecard-noclub.json: player folder name → that golfer's no-club pattern */
+interface NoClubFile {
+  version: 1
+  about: string
+  updatedAt: string
+  players: Record<string, ProfileFile>
+}
+
+function noClubPath(): string {
+  return join(swingRoot(), NOCLUB_FILE)
+}
+
+async function readNoClub(): Promise<NoClubFile> {
+  const f = await readJson<NoClubFile>(noClubPath())
+  return {
+    version: 1,
+    about: 'Scorecard shots with no club picked (or OTHER), learned per golfer with no club attached. Written by SaS Desktop.',
+    updatedAt: f?.updatedAt ?? new Date().toISOString(),
+    players: f?.players && typeof f.players === 'object' ? f.players : {}
+  }
+}
+
+/** One write at a time: every golfer shares this file */
+let noClubQueue: Promise<unknown> = Promise.resolve()
+
+/** Fold one session's no-club summary (or its removal) into the shared file. */
+function saveNoClub(player: string | null, date: string, agg: Record<string, Agg> | undefined): Promise<ProfileFile> {
+  const run = async (): Promise<ProfileFile> => {
+    const file = await readNoClub()
+    const key = playerFolderName(player)
+    const prof = file.players[key] ?? emptyProfile(player ?? null)
+    prof.sessions ??= {}
+    const shots = agg ? Math.max(0, ...Object.values(agg).map((a) => a.n)) : 0
+    if (agg && shots > 0) prof.sessions[date] = { shots, clubs: { [NO_CLUB]: agg }, updatedAt: new Date().toISOString() }
+    else delete prof.sessions[date]
+    prof.learned = learnedFrom(prof.sessions)
+    prof.updatedAt = new Date().toISOString()
+    file.players[key] = prof
+    file.updatedAt = prof.updatedAt
+    await writeJson(noClubPath(), file)
+    return prof
+  }
+  const p = noClubQueue.then(run, run)
+  noClubQueue = p.catch(() => undefined)
+  return p
+}
+
+/** Most days of history sent to the Scorecard plot */
+const HISTORY_MAX_DAYS = 400
+
 export function registerScorecardHandlers(): void {
+  /**
+   * Shot history for the Scorecard plot: the shots in every earlier
+   * <DB>/<Player>/<YYYY-MM-DD>/scorecard.json (today is the live session, so
+   * it's left out), oldest first, up to HISTORY_MAX_DAYS days.
+   */
+  ipcMain.handle('scorecard:history', async (_e, player: string | null) => {
+    const dir = playerDir(player)
+    const today = todayFolderName()
+    let names: string[] = []
+    try {
+      names = (await readdir(dir, { withFileTypes: true }))
+        .filter((d) => d.isDirectory() && ISO_DAY.test(d.name) && d.name !== today)
+        .map((d) => d.name)
+        .sort()
+        .slice(-HISTORY_MAX_DAYS)
+    } catch (err: any) {
+      if (err?.code !== 'ENOENT') log.warn('[scorecard] history: could not list', dir, err?.message ?? err)
+      return []
+    }
+    const days: Array<{ date: string; shots: unknown[] }> = []
+    for (const date of names) {
+      const s = await readJson<{ shots?: unknown[] }>(join(dir, date, FILE))
+      if (Array.isArray(s?.shots) && s!.shots.length) days.push({ date, shots: s!.shots })
+    }
+    return days
+  })
+
   /** The golfer's personal scorecard + today's session (if one was started). */
   ipcMain.handle('scorecard:load', async (_e, player: string | null) => {
     const dir = playerDir(player)
     const date = todayFolderName()
     const profile = (await readJson<ProfileFile>(join(dir, FILE))) ?? emptyProfile(player ?? null)
     const session = await readJson<unknown>(join(dir, date, FILE))
-    return { date, profile, session, profilePath: join(dir, FILE) }
+    const noClub = (await readNoClub()).players[playerFolderName(player)] ?? emptyProfile(player ?? null)
+    return { date, profile, session, profilePath: join(dir, FILE), noClub, noClubPath: noClubPath() }
   })
 
   /**
@@ -130,17 +224,23 @@ export function registerScorecardHandlers(): void {
       if (!existsSync(dayDir)) mkdirSync(dayDir, { recursive: true })
       await writeJson(join(dayDir, FILE), req.session)
 
+      // No club goes to its own file; the personal file keeps the clubs
+      const { [NO_CLUB]: noClubAgg, ...clubAggs } = req.summary?.clubs ?? {}
+      const noClub = await saveNoClub(req.player ?? null, date, noClubAgg)
+      const noClubShots = noClub.sessions[date]?.shots ?? 0
+
       const profile = (await readJson<ProfileFile>(join(dir, FILE))) ?? emptyProfile(req.player ?? null)
       profile.sessions ??= {}
-      if (req.summary && req.summary.shots > 0) {
-        profile.sessions[date] = { ...req.summary, updatedAt: new Date().toISOString() }
+      const clubShots = Math.max(0, (req.summary?.shots ?? 0) - noClubShots)
+      if (req.summary && clubShots > 0 && Object.keys(clubAggs).length) {
+        profile.sessions[date] = { ...req.summary, shots: clubShots, clubs: clubAggs, updatedAt: new Date().toISOString() }
       } else {
         delete profile.sessions[date]
       }
       profile.learned = learnedFrom(profile.sessions)
       profile.updatedAt = new Date().toISOString()
       await writeJson(join(dir, FILE), profile)
-      return { ok: true, profile }
+      return { ok: true, profile, noClub }
     } catch (err: any) {
       log.warn('[scorecard] save failed:', err?.message ?? err)
       return { ok: false, error: String(err?.message ?? err) }
