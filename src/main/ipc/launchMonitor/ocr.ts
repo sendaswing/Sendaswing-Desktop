@@ -42,7 +42,7 @@ try {
 while ($true) {
   $line = [Console]::In.ReadLine()
   if ($line -eq $null) { break }
-  $req = $null
+  $req = $null; $stream = $null; $bmp = $null
   try {
     $req = $line | ConvertFrom-Json
     $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($req.path)) ([Windows.Storage.StorageFile])
@@ -56,11 +56,14 @@ while ($true) {
       foreach ($w in $l.Words) { $r = $w.BoundingRect; [void]$words.Add(@{ t = $w.Text; x = $r.X; y = $r.Y; w = $r.Width; h = $r.Height }) }
       [void]$lines.Add(@{ words = $words.ToArray() })
     }
-    $bmp.Dispose(); $stream.Dispose()
     Say @{ id = $req.id; ok = $true; lines = $lines.ToArray() }
   } catch {
     $id = 0; if ($req -ne $null) { $id = $req.id }
     Say @{ id = $id; ok = $false; error = $_.Exception.Message }
+  } finally {
+    # Always let go of the picture, so Sendaswing can delete it
+    if ($bmp -ne $null) { try { $bmp.Dispose() } catch {} }
+    if ($stream -ne $null) { try { $stream.Dispose() } catch {} }
   }
 }
 `

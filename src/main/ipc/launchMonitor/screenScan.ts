@@ -19,7 +19,7 @@
  * Never opens a camera and never touches capture buffers.
  */
 import { desktopCapturer, screen, type NativeImage } from 'electron'
-import { readFileSync, writeFileSync, mkdirSync } from 'fs'
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, unlink } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import {
@@ -66,6 +66,7 @@ export class ScreenScanner {
   private shots = 0
   private issueSig = ''
   private dir = join(tmpdir(), 'sendaswing-scan')
+  private fileSeq = 0
 
   constructor(
     private host: ConnectorHost,
@@ -76,6 +77,8 @@ export class ScreenScanner {
     this.learnedPath = join(userData, 'screen-scan.json')
     try { this.learned = { regions: {}, ...JSON.parse(readFileSync(this.learnedPath, 'utf8')) } } catch { /* first time */ }
     mkdirSync(this.dir, { recursive: true })
+    // Leftover pictures from earlier runs (ones Windows still held when we tried to delete them)
+    try { for (const f of readdirSync(this.dir)) if (/^area-.*\.png$/.test(f)) unlink(join(this.dir, f), () => {}) } catch { /* ignore */ }
   }
 
   async start(cfg: Cfg): Promise<void> {
@@ -195,9 +198,15 @@ export class ScreenScanner {
       const scale = Math.max(1, Math.min(2, max / rect.width, max / rect.height))
       let crop = img.crop(rect)
       if (scale > 1.05) crop = crop.resize({ width: Math.round(rect.width * scale), height: Math.round(rect.height * scale), quality: 'best' })
-      const file = join(this.dir, `area-${i++}.png`)
-      writeFileSync(file, crop.toPNG())
+      // A new name every time (Dec 1, BEEF): Windows can still hold the last
+      // picture open (OCR, Defender scanning it) and rewriting the same name
+      // threw "UNKNOWN: unknown error, open area-0.png" and dropped the look.
+      const file = join(this.dir, `area-${Date.now()}-${this.fileSeq++}-${i++}.png`)
+      try { writeFileSync(file, crop.toPNG()) } catch (err) {
+        return { lines, error: `Could not save the screen picture: ${(err as Error).message}` }
+      }
       const res = await this.ocr.read(file)
+      unlink(file, () => { /* still held open: the next clean-up gets it */ })
       if (!res.ok) return { lines, error: res.error }
       for (const l of res.lines ?? []) {
         lines.push({ words: l.words.map((w) => ({ t: w.t, x: rect.x + w.x / scale, y: rect.y + w.y / scale, w: w.w / scale, h: w.h / scale })) })
@@ -279,6 +288,7 @@ export class ScreenScanner {
       const res = await this.ocrAreas(shot.img, regions)
       if (res.error) {
         this.host.status('screen', { state: 'error', detail: `Text reading failed: ${res.error}` })
+        this.changed = true // try this shot again on the next look instead of losing it
         return
       }
       let read = this.read(res.lines)
