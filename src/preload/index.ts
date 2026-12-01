@@ -38,6 +38,16 @@ const electronAPI = {
     chooseFolder: (): Promise<string | null> => ipcRenderer.invoke('lm:choose-folder'),
     /** Pick a CSV export and read it. null if cancelled. */
     readFile: (): Promise<unknown> => ipcRenderer.invoke('lm:read-file'),
+    /** Screens for the sim-screen picker (with small pictures). */
+    scanDisplays: (): Promise<unknown[]> => ipcRenderer.invoke('lm:scan-displays'),
+    /** Read the sim screen now: what tiles are showing, and any problem. */
+    scanCheck: (): Promise<unknown> => ipcRenderer.invoke('lm:scan-check'),
+    /** Screen reading found a problem (null = fixed). Returns an unsubscribe function. */
+    onScanIssue: (cb: (issue: unknown) => void): (() => void) => {
+      const handler = (_e: unknown, i: unknown) => cb(i)
+      ipcRenderer.on('scan:issue', handler)
+      return () => { ipcRenderer.removeListener('scan:issue', handler) }
+    },
     /** Send a made-up shot through a connection (not saved). */
     testShot: (id: string): Promise<boolean> => ipcRenderer.invoke('lm:test-shot', id),
     /** A shot arrived from a launch monitor. Returns an unsubscribe function. */

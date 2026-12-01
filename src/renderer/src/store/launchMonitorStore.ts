@@ -4,6 +4,7 @@ import {
   type ConnectorStatus, type LaunchMonitorConfig, type LmShot
 } from '../../../shared/launchMonitor'
 import { clubLabel } from '../../../shared/clubs'
+import type { ScanIssue } from '../../../shared/screenTiles'
 import { useScorecardStore } from './scorecardStore'
 import { useSettingsStore } from './settingsStore'
 import { useUiStore } from './uiStore'
@@ -37,9 +38,17 @@ interface LaunchMonitorStore {
   /** Newest first, last 10 */
   recent: ReceivedShot[]
   loaded: boolean
+  /** Screen reading's current problem (null = none) */
+  scanIssue: ScanIssue | null
+  /** Warnings the golfer closed this run ("don't show again"), by signature */
+  scanDismissed: string[]
+  dismissScanIssue: () => void
   init: () => () => void
   update: (fn: (c: LaunchMonitorConfig) => LaunchMonitorConfig) => Promise<void>
 }
+
+/** Same problem = same signature (a closed warning stays closed until it changes). */
+export const issueSig = (i: ScanIssue): string => `${i.kind}|${i.severity}|${i.needed.join(',')}|${i.odd.join(',')}`
 
 // Shots are added one after another so a burst (export file) can't race the saves
 let queue: Promise<unknown> = Promise.resolve()
@@ -91,6 +100,13 @@ export const useLaunchMonitorStore = create<LaunchMonitorStore>()((set, get) => 
   addresses: [],
   recent: [],
   loaded: false,
+  scanIssue: null,
+  scanDismissed: [],
+
+  dismissScanIssue: () => {
+    const i = get().scanIssue
+    if (i) set({ scanDismissed: [...get().scanDismissed, issueSig(i)] })
+  },
 
   /** Called once by AppShell. Returns the unsubscribe. */
   init: () => {
@@ -108,7 +124,8 @@ export const useLaunchMonitorStore = create<LaunchMonitorStore>()((set, get) => 
       set({ statuses: Object.fromEntries(list.map((s) => [s.id, s])) })
     })
     const offShot = a.onShot((shot: LmShot) => handleShot(shot, (fn) => set(fn(get())), get))
-    return () => { offStatus?.(); offShot?.() }
+    const offIssue = a.onScanIssue?.((issue: ScanIssue | null) => set({ scanIssue: issue ?? null }))
+    return () => { offStatus?.(); offShot?.(); offIssue?.() }
   },
 
   update: async (fn) => {

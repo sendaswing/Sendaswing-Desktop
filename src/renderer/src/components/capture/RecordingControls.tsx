@@ -13,6 +13,7 @@ import { usePlayerStore, useBag } from '../../store/playerStore'
 import { selectClub } from '../../lib/clubSelection'
 import { cn } from '../../lib/utils/cn'
 import { ScorecardWidget } from '../scorecard/ScorecardWidget'
+import { FirstTimeTip } from '../common/FirstTimeTip'
 import type { GridLayout } from '../../types/camera'
 
 const LAYOUTS: Array<{ layout: GridLayout; icon: React.ComponentType<any>; label: string }> = [
@@ -76,7 +77,10 @@ export function RecordingControls() {
       {/* Club (left) · Scorecard strip (center) · player (right) */}
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
         {/* Club for the next swing: badges from the player's bag (also the Scorecard's club) */}
-        <div className="flex items-center min-w-0">
+        <div className="relative flex items-center min-w-0">
+        <FirstTimeTip id="capture-club">
+          <b className="text-white/95">Tag the club</b> before you hit. Swings are saved by club and angle, like <span className="font-mono">7i-FO-01.mp4</span>. If you change a tag later, the file is renamed to match.
+        </FirstTimeTip>
         <ClubSelect
           value={pendingClub}
           onChange={selectClub}

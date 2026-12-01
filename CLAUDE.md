@@ -354,8 +354,14 @@ Core workflows the app supports:
   folder** (`folderWatch.ts`: files present at start are history; a file is
   read only after its size holds for one 3 s pass) and **one-off CSV import**
   (`readCsv`: header aliases + units row + L/R signs; Trackman, Garmin, Rapsodo,
-  FS Golf, Foresight, Uneekor, SkyTrak). **Screen reading** is listed as
-  "Coming soon" (uses `simLayouts.ts` later). Renderer: club = the monitor's
+  FS Golf, Foresight, Uneekor, SkyTrak). **Read the sim screen** (Dec 1,
+  `screenScan.ts` + `ocr.ts` + `src/shared/screenTiles.ts`): screen grab each
+  1 s, OCR only after the tile areas change then hold still, Windows' built-in
+  OCR via one persistent Windows PowerShell 5.1 process (not pwsh 7), paused
+  while `isBufferedSaveBusy()`; problems go to `scan:issue` → `ScanIssuePopup`.
+  Match tiles by LABEL, never position. `simLayouts.ts` now lives in
+  `src/shared/` (renderer file re-exports). Checks:
+  `npx tsx src/shared/screenTilesChecks.ts`. Renderer: club = the monitor's
   (and it becomes the session club via `selectClub`) or Sendaswing's, per
   `clubFrom`; optional `triggerCapture` saves a Buffered swing at
   `now − triggerLatencyMs`; Test shots (`extra.test`) are never saved.

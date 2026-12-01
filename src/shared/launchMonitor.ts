@@ -99,6 +99,16 @@ export interface LaunchMonitorConfig {
     enabled: boolean
     dir: string
   }
+  /** Read the sim's data tiles off the screen (Windows OCR) */
+  screen: {
+    enabled: boolean
+    /** 'gspro' | 'trackman-tps' | 'trackman-range' | 'auto' (src/shared/screenTiles.ts SCAN_SIMS) */
+    sim: string
+    /** Electron display id of the screen the sim is on; '' = find it */
+    displayId: string
+    /** Numbers drawn without units are metric (km/h, metres) */
+    metric: boolean
+  }
   /** Which club a shot is filed under: the one the monitor/sim reports, or the one picked in Sendaswing */
   clubFrom: 'monitor' | 'sendaswing'
   /** In Buffered capture, a shot from the monitor also saves the swing (like the Save Swing key) */
@@ -112,6 +122,7 @@ export const DEFAULT_LM_CONFIG: LaunchMonitorConfig = {
   garmin: { enabled: false, port: 2483, forwardToGspro: false, gsproHost: '127.0.0.1', gsproPort: 921 },
   http: { enabled: false, port: 2485, allowLan: false },
   folder: { enabled: false, dir: '' },
+  screen: { enabled: false, sim: 'gspro', displayId: '', metric: false },
   clubFrom: 'monitor',
   triggerCapture: false,
   triggerLatencyMs: 1500
@@ -149,6 +160,12 @@ export function cleanLmConfig(raw: unknown): LaunchMonitorConfig {
     folder: {
       enabled: r.folder?.enabled === true,
       dir: typeof r.folder?.dir === 'string' ? r.folder.dir : ''
+    },
+    screen: {
+      enabled: r.screen?.enabled === true,
+      sim: ['gspro', 'trackman-tps', 'trackman-range', 'auto'].includes(String(r.screen?.sim)) ? String(r.screen!.sim) : 'gspro',
+      displayId: typeof r.screen?.displayId === 'string' ? r.screen.displayId : '',
+      metric: r.screen?.metric === true
     },
     clubFrom: r.clubFrom === 'sendaswing' ? 'sendaswing' : 'monitor',
     triggerCapture: r.triggerCapture === true,
@@ -884,8 +901,8 @@ export const CONNECTORS: ConnectorInfo[] = [
   {
     id: 'screen',
     name: 'Read the sim screen',
-    summary: 'Reads the numbers off the simulator\'s data tiles (GSPro, Trackman, FSX, E6, Uneekor, Awesome Golf, TGC). For monitors with no open connection.',
-    works: ['Trackman', 'Foresight FSX', 'Uneekor', 'E6 Connect', 'Full Swing', 'Any sim in the screen layouts list'],
-    status: 'soon'
+    summary: 'Reads the numbers off the simulator\'s data tiles after each shot, using Windows\' built-in text reading. For monitors with no open connection. Tells you if the right tiles aren\'t showing.',
+    works: ['GSPro (any launch monitor)', 'Trackman TPS', 'Trackman Range', 'Other sims: "Find it myself" (best effort)'],
+    status: 'ready'
   }
 ]

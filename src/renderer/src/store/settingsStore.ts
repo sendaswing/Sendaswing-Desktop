@@ -8,7 +8,8 @@ export type CaptureMode = 'standard' | 'buffered'
 /** Screen the app opens on. */
 export type StartScreen = 'home' | 'capture'
 
-/** Where the Library tab shows swings from: the online Pro Library or a folder on this PC. */
+/** Where the Library tab shows swings from: the online Pro Library or a folder on this PC.
+ *  Not saved between runs: the Library always opens on the Pro Library (Brendan, Dec 1 2026). */
 export type LibrarySource = 'mine' | 'pro' | 'folder'
 
 interface SettingsStore {
@@ -66,7 +67,7 @@ export const useSettingsStore = create<SettingsStore>()(
     immer((set) => ({
       recordingsDir: '',
       libraryDir: '',
-      librarySource: 'mine',
+      librarySource: 'pro',
       recordingDelay: 3,
       recordingDuration: 6,
 
@@ -102,8 +103,9 @@ export const useSettingsStore = create<SettingsStore>()(
     })),
     {
       name: 'snds-settings',
+      // Older saves still hold librarySource: ignore it so the Library opens on the Pro Library
+      merge: (persisted, current) => ({ ...current, ...(persisted as Partial<SettingsStore>), librarySource: 'pro' }),
       partialize: (s) => ({
-        librarySource: s.librarySource,
         recordingDelay: s.recordingDelay,
         recordingDuration: s.recordingDuration,
         captureMode: s.captureMode,

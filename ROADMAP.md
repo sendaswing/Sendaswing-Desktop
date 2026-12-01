@@ -3,7 +3,7 @@
 **Goal: Beta 1 installer on Mon Dec 14, 2026.** Everything planned for the beta is built. What's
 left: test it, fix what breaks, build the installer, install it at the bays.
 
-*Updated Nov 30 2026. Done items are removed (history is in AI-NOTES). This is Brendan's list. Claude's notes, decisions and change log are in
+*Updated Dec 1 2026. Done items are removed (history is in AI-NOTES). This is Brendan's list. Claude's notes, decisions and change log are in
 [`AI-NOTES.md`](AI-NOTES.md); code rules are in [`CLAUDE.md`](CLAUDE.md).*
 
 ---
@@ -23,6 +23,30 @@ When something works, tell Claude and it comes off the list. Anything broken goe
 
 - [ ] **Home theme:** update Home to the new look (forest green + gold, like the Scorecard)
 - [ ] **Profile + scoring** *(next, once the test list above is done)*: use the Scorecard to summarize each session and the golfer's whole profile · keep **records**: fastest ball speed, longest carry, highest score, number of 100s (per club and overall)
+
+- [ ] **Read the sim screen — GSPro at home:** Settings → Launch Monitors → Read the sim screen → GSPro, pick the projector screen, press **Check tiles now**. If a popup asks for tiles, change them in GSPro. Then hit 5 shots → each lands in the Scorecard once, numbers match GSPro
+- [ ] **Read the sim screen — Trackman at GLGC:** same with Trackman (TPS or Range) on the bay PC
+
+### Clean-up from the first-time test (Dec 1)
+
+**First launch**
+- [ ] Swing Database folder screen: a normal "choose a folder" step — drop the file-path diagram
+- [ ] Create your profile: only **name, email and right/left-handed** are required
+- [ ] Create your profile: add the **bag setup** (optional) above the "Keep me signed in" switch, which moves below the fields · skipped = default bag
+
+**Capture**
+- [ ] First-time tips by the tags: tag the camera angle and club · file names change when the tags change
+
+**Library**
+- [ ] Opens on **Pro Library** by default
+- [ ] Small note at the top of Pro Library: "Click a tour swing to download and analyze it"
+
+**Profile**
+- [ ] Wider page so 14 club badges fit on one line; a 15th club starts a second line
+
+**Settings**
+- [ ] Group the page into fold-open sections by category
+- [ ] Launch Monitors section lower down the page
 
 ### Bugs found
 *(write them here as you test: what you did, what happened)*

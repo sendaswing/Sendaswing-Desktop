@@ -297,6 +297,10 @@ function FolderPane({ onOpen, onNavigate }: { onOpen: (clip: Clip) => void; onNa
 
   return (
     <>
+      <div className="flex items-center gap-2 px-4 py-1.5 text-[11px] text-white/45 bg-white/[0.02] border-b border-white/5 shrink-0">
+        <Cloud size={12} className="text-white/30 shrink-0" />
+        Click any tour swing to download it and open it in Analyze.
+      </div>
       <div className="flex items-center gap-2 px-4 py-2 border-b border-white/5 shrink-0">
         <Search size={14} className="text-white/30 shrink-0" />
         <input
@@ -714,8 +718,8 @@ export function LibraryView({ onNavigate }: LibraryViewProps) {
   }, [setActiveClip, addClip, onNavigate])
 
   const tabs: Array<{ id: LibrarySource; label: string; icon: React.ReactNode }> = [
-    { id: 'mine', label: 'Favorites', icon: <Star size={13} /> },
     { id: 'pro', label: 'Pro Library', icon: <Cloud size={13} /> },
+    { id: 'mine', label: 'Favorites', icon: <Star size={13} /> },
     { id: 'folder', label: 'My Folder', icon: <HardDrive size={13} /> }
   ]
 

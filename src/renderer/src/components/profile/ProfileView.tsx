@@ -132,7 +132,7 @@ export function ProfileView() {
 
       {/* Selected profile */}
       <div className="flex-1 min-w-0 overflow-y-auto">
-        <div className="max-w-3xl mx-auto px-8 py-6 flex flex-col gap-6">
+        <div className="max-w-[880px] mx-auto px-8 py-6 flex flex-col gap-6">
           {isNew || !selectedName ? (
             <>
               <header className="flex items-center gap-4">

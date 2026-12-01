@@ -61,8 +61,27 @@ function runFfmpeg(args: string[]): Promise<{ ok: true } | { ok: false; error: s
   })
 }
 
+/** Buffered saves running now. Anything that runs beside Capture (screen reading) waits while > 0. */
+let savesRunning = 0
+let lastSaveEnded = 0
+export function isBufferedSaveBusy(): boolean {
+  return savesRunning > 0 || Date.now() - lastSaveEnded < 1500
+}
+
 export function registerBufferedCaptureHandlers(): void {
   ipcMain.handle('capture:save-buffered', async (_e, req: SaveBufferedRequest) => {
+    savesRunning++
+    try {
+      return await saveBuffered(req)
+    } finally {
+      savesRunning--
+      lastSaveEnded = Date.now()
+    }
+  })
+}
+
+async function saveBuffered(req: SaveBufferedRequest): Promise<unknown> {
+  {
     const tmpDir = join(app.getPath('temp'), 'sendaswing-buffer')
     mkdirSync(tmpDir, { recursive: true })
     const ext = ['mp4', 'webm', 'mkv'].includes(req.ext) ? req.ext : 'mkv'
@@ -145,5 +164,5 @@ export function registerBufferedCaptureHandlers(): void {
     } finally {
       try { if (existsSync(tmpPath)) unlinkSync(tmpPath) } catch { /* ignore */ }
     }
-  })
+  }
 }

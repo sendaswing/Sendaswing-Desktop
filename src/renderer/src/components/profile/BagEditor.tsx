@@ -78,7 +78,8 @@ export function BagEditor({ profile }: { profile: PlayerProfile | undefined }) {
 
       {/* What's in the bag, longest club first */}
       {bag.length ? (
-        <div className="flex flex-wrap gap-2">
+        // Exactly 14 badges per line (a full bag); a 15th club starts a second line
+        <div className="grid grid-cols-[repeat(auto-fill,44px)] gap-2 max-w-[720px]">
           {bag.map((c) => (
             <ClubBadgeButton
               key={c}
@@ -112,6 +113,70 @@ export function BagEditor({ profile }: { profile: PlayerProfile | undefined }) {
         </div>
       )}
       {error && <p className="text-xs text-red-400">{error}</p>}
+    </section>
+  )
+}
+
+/**
+ * First-launch bag setup (Create your profile). Works on the form's draft
+ * bag, nothing is saved until the profile is. Optional: a golfer who skips it
+ * keeps DEFAULT_BAG (Brendan, Dec 1 2026).
+ */
+export function BagSetup({ bag, onChange }: { bag: string[]; onChange: (bag: string[]) => void }) {
+  const [open, setOpen] = useState(false)
+  const inBag = new Set(bag)
+  const isDefault = bag.length === DEFAULT_BAG.length && DEFAULT_BAG.every((c) => inBag.has(c))
+  const toggle = (club: string) =>
+    onChange(sortClubs(inBag.has(club) ? bag.filter((c) => c !== club) : [...bag, club]))
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-white/40 flex items-center gap-2">
+          <ShoppingBag size={13} /> Your bag
+        </h3>
+        <span className="text-[11px] text-white/35">Optional · {bag.length} club{bag.length === 1 ? '' : 's'}</span>
+        <div className="flex-1" />
+        {!isDefault && (
+          <button type="button" onClick={() => onChange([...DEFAULT_BAG])} className="px-2 py-1 rounded text-[11px] text-white/40 hover:text-white hover:bg-white/5">
+            Reset to default bag
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/5 hover:bg-white/10 text-xs text-white/70"
+        >
+          {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {open ? 'Done' : 'Change clubs'}
+        </button>
+      </div>
+      <p className="-mt-1 text-[11px] text-white/40">
+        {isDefault
+          ? 'Starts with a standard bag. Change it to match the clubs you carry, now or later in your profile.'
+          : 'These clubs show up when you tag swings and in the Scorecard.'}
+      </p>
+      {bag.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {bag.map((c) => (
+            <ClubBadgeButton key={c} club={c} size={36} selected title={open ? `${clubName(c)}: click to take it out` : clubName(c)} onClick={open ? () => toggle(c) : undefined} />
+          ))}
+        </div>
+      )}
+      {open && (
+        <div className="flex flex-col gap-3 pt-2 border-t border-white/5">
+          <p className="text-[11px] text-white/35">Click a badge to add or remove it. Wedges can go in by name (PW, SW) or by loft (52°, 56°).</p>
+          {CLUB_GROUPS.map((g) => (
+            <div key={g}>
+              <div className="text-[10px] uppercase tracking-wider text-white/35 mb-1.5">{g}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {CLUBS.filter((c) => c.group === g).map((c) => (
+                  <ClubBadgeButton key={c.key} club={c.key} size={34} selected={inBag.has(c.key)} onClick={() => toggle(c.key)} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   )
 }

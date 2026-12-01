@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Trash2, Info, KeyRound } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
-import { emptyProfile, sameName, usePlayerStore, type PlayerProfile } from '../../store/playerStore'
+import { emptyProfile, sameName, usePlayerStore, DEFAULT_BAG, type PlayerProfile } from '../../store/playerStore'
+import { BagSetup } from './BagEditor'
 
 /**
  * The player profile form, shown in place (Profile tab, first-launch setup,
@@ -13,24 +14,29 @@ import { emptyProfile, sameName, usePlayerStore, type PlayerProfile } from '../.
  *                  data instead (PlayerData: Scorecard + Swing Database).
  *                  Older typed fields (ball flight, usual miss, goals, drills,
  *                  equipment, numbers) stay in players.json, shown read-only.
- *  - mode "setup": first launch / quick add: name, handed, email, handicap, GHIN
- *                  and Stay signed in only (the rest can be filled in later)
+ *  - mode "setup": first launch / quick add: name, handed, email, handicap, GHIN,
+ *                  the bag (optional, skipped = DEFAULT_BAG) and Stay signed in
+ *                  (the rest can be filled in later)
+ *
+ * New profiles need name, email and handed (Brendan, Dec 1 2026); everything
+ * else is optional. Stay signed in sits below the fields.
  *
  * Parents should pass key={profile id} so switching players resets the form.
  */
 /** "12.4", "+1.2", "54", "0": WHS handicap index range is +10 to 54. */
 const HANDICAP_RE = /^\+?\d{1,2}(\.\d)?$/
 
-function Field({ label, hint, error, children, wide }: {
+function Field({ label, hint, error, children, wide, required }: {
   label: string
   hint?: string
   error?: string
   children: React.ReactNode
   wide?: boolean
+  required?: boolean
 }) {
   return (
     <label className={cn('flex flex-col gap-1 min-w-0', wide && 'col-span-2')}>
-      <span className="text-[11px] font-medium text-white/55">{label}</span>
+      <span className="text-[11px] font-medium text-white/55">{label}{required && <span className="text-accent-400"> *</span>}</span>
       {children}
       {error ? <span className="text-[11px] text-red-400">{error}</span>
         : hint ? <span className="text-[11px] text-white/35">{hint}</span> : null}
@@ -125,7 +131,7 @@ export function ProfileForm({
   const dirty = isNew || JSON.stringify(p) !== baseline
 
   const errors = useMemo(() => {
-    const e: Partial<Record<'name' | 'handicap' | 'ghin' | 'email', string>> = {}
+    const e: Partial<Record<'name' | 'handicap' | 'ghin' | 'email' | 'handedness', string>> = {}
     const name = p.name.trim()
     if (!name) e.name = 'Enter a name'
     else if (/[\\/:*?"<>|]/.test(name)) e.name = 'Leave out \\ / : * ? " < > | (it becomes a folder name)'
@@ -135,11 +141,20 @@ export function ProfileForm({
     else if (p.handicap.trim() && !p.handicap.startsWith('+') && parseFloat(p.handicap) > 54) e.handicap = 'Handicap index tops out at 54'
     if (p.ghin.trim() && !/^\d{5,10}$/.test(p.ghin.trim())) e.ghin = 'Numbers only'
     if (p.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email.trim())) e.email = 'Check the email address'
+    // Required on new profiles (older profiles saved without them can still be edited)
+    if (isNew && !p.email.trim()) e.email = 'Enter an email'
+    if (isNew && !p.handedness) e.handedness = 'Pick right- or left-handed'
     return e
-  }, [p, players])
+  }, [p, players, isNew])
   const hasErrors = Object.keys(errors).length > 0
-  // "Enter a name" waits until Save on a fresh form; everything else shows as you type
-  const err = (k: keyof typeof errors) => (k === 'name' && !touched && !p.name.trim() ? undefined : errors[k])
+  // "Missing" errors (name, email, handed) wait until Save on a fresh form; everything else shows as you type
+  const err = (k: keyof typeof errors) => {
+    if (touched) return errors[k]
+    if (k === 'name' && !p.name.trim()) return undefined
+    if (k === 'email' && !p.email.trim()) return undefined
+    if (k === 'handedness') return undefined
+    return errors[k]
+  }
 
   const renamed = !!original && !sameName(original.name, p.name) && recordingNames.some((n) => sameName(n, original.name))
 
@@ -149,7 +164,8 @@ export function ProfileForm({
     setSaving(true)
     setSaveError(null)
     // The bag is edited (and saved) on its own card: keep the latest saved one
-    const latestBag = players.find((x) => x.id === p.id)?.bag ?? p.bag
+    // (a new profile has none saved yet: its draft bag, or the default bag if it was emptied)
+    const latestBag = players.find((x) => x.id === p.id)?.bag ?? (p.bag.length ? p.bag : [...DEFAULT_BAG])
     const out: PlayerProfile = {
       ...p,
       bag: latestBag,
@@ -193,10 +209,8 @@ export function ProfileForm({
       className="flex flex-col gap-6"
       onSubmit={(e) => { e.preventDefault(); void save() }}
     >
-      <SignInSetting value={p.staySignedIn} onChange={(v) => set('staySignedIn', v)} />
-
       <Section title="Basics">
-        <Field label="Name" error={err('name')} hint={renamed ? undefined : 'Used as this player’s folder name in the Swing Database'} wide>
+        <Field label="Name" required={isNew} error={err('name')} hint={renamed ? undefined : 'Used as this player’s folder name in the Swing Database'} wide>
           <input ref={firstRef} className={inputCls} value={p.name} onChange={(e) => set('name', e.target.value)} placeholder="John Smith" />
         </Field>
         {renamed && (
@@ -205,14 +219,14 @@ export function ProfileForm({
             Recording folders keep the name "{original!.name}", so those swings won't show under the new name. Renaming folders comes with the Students tab.
           </p>
         )}
-        <Field label="Handed">
+        <Field label="Handed" required={isNew} error={err('handedness')}>
           <select className={inputCls} value={p.handedness} onChange={(e) => set('handedness', e.target.value as PlayerProfile['handedness'])}>
             <option value="">—</option>
             <option value="Right">Right-handed</option>
             <option value="Left">Left-handed</option>
           </select>
         </Field>
-        <Field label="Email" error={err('email')}>
+        <Field label="Email" required={isNew} error={err('email')}>
           <input type="email" className={inputCls} value={p.email} onChange={(e) => set('email', e.target.value)} placeholder="name@email.com" />
         </Field>
         {!setup && (
@@ -259,6 +273,10 @@ export function ProfileForm({
           </Section>
         </>
       )}
+
+      {setup && <BagSetup bag={p.bag} onChange={(b) => set('bag', b)} />}
+
+      <SignInSetting value={p.staySignedIn} onChange={(v) => set('staySignedIn', v)} />
 
       {/* Save bar: sticks to the bottom of the scrolling page while there are unsaved changes */}
       <div className={cn(

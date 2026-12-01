@@ -8,6 +8,7 @@ import { LibraryView } from '../library/LibraryView'
 import { SettingsView } from '../settings/SettingsView'
 import { SasView } from '../sas/SasView'
 import { ImportQueuePanel } from '../import/ImportQueuePanel'
+import { ScanIssuePopup } from '../common/ScanIssuePopup'
 import { SwingRootSetup } from './SwingRootSetup'
 import { LaunchGate } from './LaunchGate'
 import { ProfileView } from '../profile/ProfileView'
@@ -102,6 +103,7 @@ export function AppShell() {
           )}
 
           <ImportQueuePanel />
+          <ScanIssuePopup />
 
           {toast && (
             <div

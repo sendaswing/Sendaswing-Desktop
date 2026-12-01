@@ -10,7 +10,7 @@
  *   http         local web inbox (JSON POST)
  *   folder       watch an export folder for new CSV rows
  *   file         one-off CSV import (read here, added by the renderer)
- *   screen       sim screen reading — listed, not built yet
+ *   screen       read the sim's data tiles off the screen (Windows OCR, screenScan.ts)
  *
  * Nothing listens until a connection is switched on in Settings.
  */
@@ -27,6 +27,8 @@ import { OpenConnectServer } from './openConnect'
 import { GarminE6Server } from './garminE6'
 import { HttpInbox } from './httpInbox'
 import { FolderWatch } from './folderWatch'
+import { ScreenScanner } from './screenScan'
+import { isBufferedSaveBusy } from '../bufferedCapture'
 
 const CONFIG_PATH = (): string => join(app.getPath('userData'), 'launch-monitors.json')
 
@@ -70,6 +72,7 @@ const openConnect = new OpenConnectServer(host)
 const garmin = new GarminE6Server(host)
 const inbox = new HttpInbox(host)
 const folder = new FolderWatch(host)
+let scanner: ScreenScanner | null = null
 
 function loadConfig(): LaunchMonitorConfig {
   try {
@@ -107,6 +110,10 @@ function apply(next: LaunchMonitorConfig, prev: LaunchMonitorConfig | null): voi
     if (next.folder.enabled) void folder.start(next.folder)
     else folder.stop()
   }
+  if (scanner && (!prev || !same(next.screen, prev.screen))) {
+    if (next.screen.enabled) void scanner.start(next.screen)
+    else scanner.stop()
+  }
 }
 
 /** A made-up 7-iron, to check a connection all the way to the Scorecard. */
@@ -134,6 +141,7 @@ function testShot(id: ConnectorId): LmShot {
 export function registerLaunchMonitorHandlers(mainWindow: BrowserWindow): void {
   win = mainWindow
   config = loadConfig()
+  scanner = new ScreenScanner(host, app.getPath('userData'), isBufferedSaveBusy, (issue) => send('scan:issue', issue))
   apply(config, null)
 
   app.on('before-quit', () => {
@@ -141,6 +149,7 @@ export function registerLaunchMonitorHandlers(mainWindow: BrowserWindow): void {
     garmin.stop()
     inbox.stop()
     folder.stop()
+    scanner?.dispose()
   })
 
   ipcMain.handle('lm:get', () => ({ config, statuses: [...statuses.values()], addresses: lanAddresses() }))
@@ -187,6 +196,19 @@ export function registerLaunchMonitorHandlers(mainWindow: BrowserWindow): void {
       return { ok: true, name: basename(file), ...read }
     } catch (err) {
       return { ok: false, name: basename(file), error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  /** Screens for the "which screen is the sim on" picker (with small pictures). */
+  ipcMain.handle('lm:scan-displays', () => ScreenScanner.displaysWithThumbs())
+
+  /** Read the sim screen right now and report what's there (works even when screen reading is off). */
+  ipcMain.handle('lm:scan-check', async () => {
+    if (!scanner) return { ok: false, issue: null, tiles: [], regions: [], error: 'Not ready' }
+    try {
+      return await scanner.check(config.screen)
+    } catch (err) {
+      return { ok: false, issue: null, tiles: [], regions: [], error: err instanceof Error ? err.message : String(err) }
     }
   })
 

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
-import { Radar, FolderOpen, FileUp, Send, ChevronDown, ChevronRight } from 'lucide-react'
+import { Radar, FolderOpen, FileUp, Send, ChevronDown, ChevronRight, ScanText, Monitor } from 'lucide-react'
 import { CONNECTORS, type ConnectorId, type ConnectorInfo, type ConnectorStatus, type CsvRead } from '../../../../shared/launchMonitor'
 import { clubLabel } from '../../../../shared/clubs'
+import { SCAN_SIMS, scanSim, type ScanIssue } from '../../../../shared/screenTiles'
 import { useLaunchMonitorStore } from '../../store/launchMonitorStore'
 import { useScorecardStore } from '../../store/scorecardStore'
 import { usePlayerStore } from '../../store/playerStore'
@@ -245,7 +246,112 @@ function RecentShots() {
   )
 }
 
-export function LaunchMonitorSettings() {
+interface ScanDisplay { id: string; label: string; primary: boolean; thumb?: string }
+interface ScanCheck { ok: boolean; display?: string; displayId?: string; issue: ScanIssue | null; tiles: Array<{ label: string; raw: string; value?: number; key: string }>; error?: string }
+
+/** Read the sim screen: which sim, which screen, units, and a "check now". */
+function ScreenScanSettings() {
+  const config = useLaunchMonitorStore((s) => s.config)
+  const update = useLaunchMonitorStore((s) => s.update)
+  const sc = config.screen
+  const [displays, setDisplays] = useState<ScanDisplay[]>([])
+  const [result, setResult] = useState<ScanCheck | null>(null)
+  const [checking, setChecking] = useState(false)
+
+  useEffect(() => {
+    void api()?.scanDisplays?.().then((d: ScanDisplay[]) => setDisplays(d ?? []))
+  }, [])
+
+  const check = async () => {
+    setChecking(true)
+    try {
+      const r: ScanCheck = await api()?.scanCheck()
+      setResult(r)
+      if (r) useLaunchMonitorStore.setState({ scanIssue: r.issue })
+    } finally {
+      setChecking(false)
+    }
+  }
+  const sim = scanSim(sc.sim)
+
+  return (
+    <>
+      <Row label="Simulator">
+        <Segmented
+          value={sc.sim}
+          options={SCAN_SIMS.map((x) => [x.id, x.name] as [string, string])}
+          onChange={(v) => void update((c) => ({ ...c, screen: { ...c.screen, sim: v } }))}
+        />
+      </Row>
+      <div className="space-y-1.5">
+        <div className="text-xs text-white/50">Which screen is {sim.id === 'auto' ? 'the sim' : sim.name} on?</div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => void update((c) => ({ ...c, screen: { ...c.screen, displayId: '' } }))}
+            className={cn('w-36 h-[92px] rounded-lg border text-xs flex flex-col items-center justify-center gap-1', !sc.displayId ? 'border-accent-500/60 bg-accent-500/10 text-white/85' : 'border-white/10 text-white/50 hover:bg-white/5')}
+          >
+            <ScanText size={18} /> Find it for me
+          </button>
+          {displays.map((d) => (
+            <button
+              key={d.id}
+              onClick={() => void update((c) => ({ ...c, screen: { ...c.screen, displayId: d.id } }))}
+              className={cn('w-36 rounded-lg border overflow-hidden text-[11px]', sc.displayId === d.id ? 'border-accent-500/60 bg-accent-500/10 text-white/85' : 'border-white/10 text-white/50 hover:bg-white/5')}
+            >
+              {d.thumb ? <img src={d.thumb} className="w-full h-[68px] object-cover" /> : <div className="h-[68px] flex items-center justify-center"><Monitor size={20} /></div>}
+              <div className="px-1.5 py-1 truncate">{d.label}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+      <Row label="Numbers without units">
+        <Segmented
+          value={sc.metric ? 'metric' : 'imperial'}
+          options={[['imperial', 'yards / mph'], ['metric', 'metres / km/h']]}
+          onChange={(v) => void update((c) => ({ ...c, screen: { ...c.screen, metric: v === 'metric' } }))}
+        />
+      </Row>
+      <div className="flex items-center gap-2">
+        <button
+          onClick={check}
+          disabled={checking}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white/5 hover:bg-white/10 text-xs text-white/70 hover:text-white/90 disabled:opacity-50"
+        >
+          <ScanText size={13} /> {checking ? 'Reading the screen…' : 'Check tiles now'}
+        </button>
+        <TestButton id="screen" />
+      </div>
+      {result && (
+        <div className="space-y-1.5 text-xs bg-black/20 rounded px-2.5 py-2">
+          {result.error && <div className="text-red-300/90">{result.error}</div>}
+          {result.display && <div className="text-white/50">Read {result.display}</div>}
+          {result.issue
+            ? <div className={result.issue.severity === 'stop' ? 'text-amber-300/90' : 'text-sky-300/90'}>{result.issue.title}{result.issue.needed.length ? ` — needs: ${result.issue.needed.join(', ')}` : ''}</div>
+            : result.ok && <div className="text-emerald-300/90">All the numbers the Scorecard needs are showing.</div>}
+          {result.tiles.length > 0 && (
+            <div className="grid grid-cols-3 gap-x-3 gap-y-0.5 font-mono text-[11px]">
+              {result.tiles.map((t, i) => (
+                <div key={`${t.label}-${i}`} className="flex justify-between gap-2">
+                  <span className="text-white/45 truncate">{t.label}</span>
+                  <span className={t.value === undefined ? 'text-white/30' : 'text-white/85'}>{t.value === undefined ? (t.raw || '—') : t.value}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <Help>
+        Sendaswing must run on the same PC that shows {sim.id === 'auto' ? 'the sim' : sim.name}. After each shot it reads the tiles with Windows' built-in text reading (nothing to install) and adds the shot to the Scorecard.
+        It pauses while a swing video is saving, so capture always comes first. {sim.plainUnits}
+        {sim.id === 'gspro' && <> Run GSPro in <b>borderless / windowed full screen</b> — exclusive full screen can show up black.</>}
+        {' '}If the right tiles aren't showing, a popup says which to add.
+      </Help>
+    </>
+  )
+}
+
+/** `bare`: inside a Settings category that already shows the title. */
+export function LaunchMonitorSettings({ bare = false }: { bare?: boolean } = {}) {
   const config = useLaunchMonitorStore((s) => s.config)
   const update = useLaunchMonitorStore((s) => s.update)
   const statuses = useLaunchMonitorStore((s) => s.statuses)
@@ -257,7 +363,7 @@ export function LaunchMonitorSettings() {
   return (
     <section className="space-y-3">
       <div>
-        <h2 className="text-sm font-medium text-white/60 mb-1 flex items-center gap-1.5"><Radar size={14} /> Launch Monitors</h2>
+        {!bare && <h2 className="text-sm font-medium text-white/60 mb-1 flex items-center gap-1.5"><Radar size={14} /> Launch Monitors</h2>}
         <p className="text-xs text-white/30">
           Turn on any connection your launch monitor can use. Shots go straight into the Scorecard for the golfer who's hitting.
           Nothing listens on the network until you switch a connection on.
@@ -385,7 +491,9 @@ export function LaunchMonitorSettings() {
           </Help>
         </Card>
 
-        <Card info={info('screen')} enabled={false} />
+        <Card info={info('screen')} enabled={config.screen.enabled} onToggle={(v) => void update((c) => ({ ...c, screen: { ...c.screen, enabled: v } }))}>
+          <ScreenScanSettings />
+        </Card>
       </div>
 
       <RecentShots />

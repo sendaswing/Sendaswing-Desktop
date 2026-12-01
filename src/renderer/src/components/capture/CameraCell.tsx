@@ -3,6 +3,7 @@ import { useCameraStore } from '../../store/cameraStore'
 import { useRecordingStore } from '../../store/recordingStore'
 import { CameraSelector } from './CameraSelector'
 import { CameraSettingsPanel } from './CameraSettingsPanel'
+import { FirstTimeTip } from '../common/FirstTimeTip'
 import { CameraOff, Circle, Settings2 } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
 import { formatDuration } from '../../lib/utils/formatTime'
@@ -20,6 +21,8 @@ export function CameraCell({ slotIndex }: CameraCellProps) {
   const bufferedSec = useRecordingStore((s) => s.bufferedSec)
   const videoRef = useRef<HTMLVideoElement>(null)
   const [showSettings, setShowSettings] = useState(false)
+  // First-time angle tip: on the first camera that's running (or CAM 1 if none are)
+  const firstLive = useCameraStore((s) => Math.max(0, s.slots.findIndex((x) => x.status === 'streaming')))
 
   useEffect(() => {
     if (videoRef.current && slot.stream) {
@@ -111,7 +114,12 @@ export function CameraCell({ slotIndex }: CameraCellProps) {
         )}
       </div>
 
-      <div className="flex items-center justify-between px-2 py-1.5 bg-surface-800 border-t border-white/5">
+      <div className="relative flex items-center justify-between px-2 py-1.5 bg-surface-800 border-t border-white/5">
+        {firstLive === slotIndex && (
+          <FirstTimeTip id="capture-angle" align="right">
+            <b className="text-white/95">Tag each camera's angle:</b> FO (face-on) or DL (down-the-line). The angle goes in the file name, so changing it later renames the swing.
+          </FirstTimeTip>
+        )}
         <span className="text-xs text-white/40 font-medium">CAM {slotIndex + 1}</span>
         <CameraSelector slotIndex={slotIndex} />
       </div>

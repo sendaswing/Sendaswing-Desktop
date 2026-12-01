@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { FolderOpen, FolderInput, CheckCircle, Keyboard, MonitorPlay, Camera, RotateCw, Home } from 'lucide-react'
+import { FolderOpen, FolderInput, CheckCircle, Keyboard, MonitorPlay, Camera, RotateCw, Home, ChevronDown, ChevronRight, Radar } from 'lucide-react'
 import { useSettingsStore } from '../../store/settingsStore'
 import { keyLabel } from '../../hooks/useGlobalHotkeys'
 import { cn } from '../../lib/utils/cn'
@@ -61,6 +61,49 @@ function NumericInput({ value, min, max, step = 1, onChange }: { value: number; 
   )
 }
 
+/** Which Settings categories are open, remembered on this PC. All closed at first. */
+const OPEN_KEY = 'sas-settings-open'
+function readOpen(): string[] {
+  try { const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] }
+}
+
+/** One fold-open Settings category (Dec 1 2026): title + one-line summary, sections inside. */
+function Category({ id, title, icon, summary, children }: {
+  id: string
+  title: string
+  icon: React.ReactNode
+  summary: string
+  children: React.ReactNode
+}) {
+  const [open, setOpen] = useState(() => readOpen().includes(id))
+  const toggle = (): void => {
+    const next = !open
+    setOpen(next)
+    try {
+      const list = readOpen().filter((x) => x !== id)
+      localStorage.setItem(OPEN_KEY, JSON.stringify(next ? [...list, id] : list))
+    } catch { /* ignore */ }
+  }
+  return (
+    <div className={cn('rounded-xl border transition-colors', open ? 'border-white/10 bg-white/[0.02]' : 'border-white/5 hover:border-white/10')}>
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        className="w-full flex items-center gap-3 px-4 py-3 text-left"
+      >
+        <span className="text-white/45 shrink-0">{icon}</span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-medium text-white/80">{title}</span>
+          {!open && <span className="block text-[11px] text-white/35 truncate">{summary}</span>}
+        </span>
+        {open ? <ChevronDown size={16} className="text-white/40 shrink-0" /> : <ChevronRight size={16} className="text-white/40 shrink-0" />}
+      </button>
+      {open && <div className="px-4 pb-5 pt-1 space-y-8 border-t border-white/5">{children}</div>}
+    </div>
+  )
+}
+
 const api = () => (window as any).electronAPI?.settings
 
 export function SettingsView() {
@@ -105,259 +148,266 @@ export function SettingsView() {
 
   return (
     <div className="h-full overflow-y-auto p-6">
-      <h1 className="text-base font-semibold text-white/80 mb-6 tracking-wide uppercase">Settings</h1>
+      <h1 className="text-base font-semibold text-white/80 mb-4 tracking-wide uppercase">Settings</h1>
 
-      <div className="max-w-xl space-y-8">
-        <section className="space-y-3">
-          <div>
-            <h2 className="text-sm font-medium text-white/60 mb-1 flex items-center gap-1.5"><Home size={14} /> Start Screen</h2>
-            <p className="text-xs text-white/30 mb-3">
-              The screen the app opens on. Home shows today's recordings; Capture goes straight to the live cameras
-              (handy on the garage PC).
-            </p>
-          </div>
-          <div className="flex gap-1 bg-black/30 border border-white/10 rounded-lg px-3 py-2">
-            {([['home', 'Home'], ['capture', 'Capture']] as const).map(([value, label]) => (
-              <button
-                key={value}
-                onClick={() => setStartScreen(value)}
-                className={cn(
-                  'px-3 py-1.5 rounded text-xs transition-colors',
-                  startScreen === value ? 'bg-accent-500/25 text-white/90' : 'bg-white/5 text-white/50 hover:bg-white/10 hover:text-white/80'
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <LaunchMonitorSettings />
-
-        <section className="space-y-3">
-          <div>
-            <h2 className="text-sm font-medium text-white/60 mb-1">Swing Database Folder</h2>
-            <p className="text-xs text-white/30 mb-3">
-              Every capture, import and Tour Library download is saved here as Player → Date, with an index file
-              (swing-index.json). Changing it doesn't move existing swings: move the folder's contents in File Explorer if you want them to come along.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 bg-black/30 border border-white/10 rounded-lg px-3 py-2">
-            <FolderOpen size={14} className="text-white/40 shrink-0" />
-            <span className="text-xs text-white/70 font-mono truncate flex-1 select-all">{recordingsDir || '—'}</span>
-            {recSaved && <CheckCircle size={14} className="text-accent-400 shrink-0" />}
-          </div>
-          <div className="flex gap-2">
-            <button onClick={handleOpenRecordings} className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white/5 hover:bg-white/10 text-xs text-white/60 hover:text-white/90 transition-colors">
-              <FolderOpen size={13} /> Open Folder
-            </button>
-            <button onClick={handleChangeRecordings} className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white/5 hover:bg-white/10 text-xs text-white/60 hover:text-white/90 transition-colors">
-              <FolderInput size={13} /> Change Location
-            </button>
-          </div>
-        </section>
-
-        <section className="space-y-3">
-          <div>
-            <h2 className="text-sm font-medium text-white/60 mb-1">Recording</h2>
-            <p className="text-xs text-white/30 mb-3">Pre-recording countdown and auto-stop duration for each swing.</p>
-          </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
-              <div>
-                <p className="text-xs text-white/70">Pre-recording delay</p>
-                <p className="text-xs text-white/30">Countdown seconds before cameras start (0 = instant)</p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <NumericInput value={recordingDelay} min={0} max={10} onChange={setRecordingDelay} />
-                <span className="text-xs text-white/30">s</span>
-              </div>
+      <div className="max-w-2xl space-y-3">
+        <Category id="general" title="General" icon={<Home size={15} />} summary="Start screen">
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-sm font-medium text-white/60 mb-1 flex items-center gap-1.5"><Home size={14} /> Start Screen</h2>
+              <p className="text-xs text-white/30 mb-3">
+                The screen the app opens on. Home shows today's recordings; Capture goes straight to the live cameras
+                (handy on the garage PC).
+              </p>
             </div>
-            <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
-              <div>
-                <p className="text-xs text-white/70">Recording duration</p>
-                <p className="text-xs text-white/30">Auto-stop after this many seconds (0 = manual stop)</p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <NumericInput value={recordingDuration} min={0} max={30} onChange={setRecordingDuration} />
-                <span className="text-xs text-white/30">s</span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="space-y-3">
-          <div>
-            <h2 className="text-sm font-medium text-white/60 mb-1">Buffered Capture</h2>
-            <p className="text-xs text-white/30 mb-3">
-              In Buffered mode the cameras keep the last few seconds in memory. When the trigger mic hears the strike
-              (or you press the Save Swing key) the swing is saved with the backswing already in it.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
-              <div>
-                <p className="text-xs text-white/70">Before the strike</p>
-                <p className="text-xs text-white/30">Seconds kept before impact (setup + backswing)</p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <NumericInput value={preRollSec} min={1} max={10} step={0.5} onChange={setPreRollSec} />
-                <span className="text-xs text-white/30">s</span>
-              </div>
-            </div>
-            <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
-              <div>
-                <p className="text-xs text-white/70">After the strike</p>
-                <p className="text-xs text-white/30">Seconds kept after impact (follow-through)</p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <NumericInput value={postRollSec} min={0.5} max={5} step={0.5} onChange={setPostRollSec} />
-                <span className="text-xs text-white/30">s</span>
-              </div>
-            </div>
-            <label className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2 cursor-pointer">
-              <div>
-                <p className="text-xs text-white/70">Replay after each swing</p>
-                <p className="text-xs text-white/30">Jump to Analyze and play the swing in slow motion as soon as it's saved</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={autoReplay}
-                onChange={(e) => setAutoReplay(e.target.checked)}
-                className="w-4 h-4 accent-green-500 shrink-0"
-              />
-            </label>
-            <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
-              <div>
-                <p className="text-xs text-white/70">Replay speed</p>
-                <p className="text-xs text-white/30">Speed clips play at when they open in Analyze</p>
-              </div>
-              <div className="flex items-center gap-1 shrink-0">
-                {REPLAY_SPEEDS.map((sp) => (
-                  <button
-                    key={sp}
-                    onClick={() => setReplaySpeed(sp)}
-                    className={cn(
-                      'px-2 py-0.5 rounded text-xs font-mono transition-colors',
-                      replaySpeed === sp ? 'bg-accent-500/30 text-accent-400' : 'text-white/35 hover:text-white/70 hover:bg-white/5'
-                    )}
-                  >
-                    {sp}x
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="space-y-3">
-          <div>
-            <h2 className="text-sm font-medium text-white/60 mb-1 flex items-center gap-1.5"><Keyboard size={14} /> Hotkeys</h2>
-            <p className="text-xs text-white/30 mb-3">Click a key box, then press the key you want. Works with most presentation clickers and foot pedals.</p>
-          </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
-              <div>
-                <p className="text-xs text-white/70">Toggle Live ⇄ Replay</p>
-                <p className="text-xs text-white/30">Switch between the live cameras and the last swing in Analyze</p>
-              </div>
-              <HotkeyButton value={toggleLiveKey} other={saveSwingKey} onChange={setToggleLiveKey} />
-            </div>
-            <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
-              <div>
-                <p className="text-xs text-white/70">Save Swing</p>
-                <p className="text-xs text-white/30">Capture screen: save the buffered swing now (Standard mode: start/stop recording)</p>
-              </div>
-              <HotkeyButton value={saveSwingKey} other={toggleLiveKey} onChange={setSaveSwingKey} />
-            </div>
-          </div>
-        </section>
-
-        <section className="space-y-3">
-          <div>
-            <h2 className="text-sm font-medium text-white/60 mb-1 flex items-center gap-1.5"><MonitorPlay size={14} /> Stream Window</h2>
-            <p className="text-xs text-white/30 mb-3">
-              A clean 1920×1080 window for OBS. It shows the live cameras while you're on Capture and the swing replay
-              (every angle, playing together at the replay speed) while you're on Analyze. In OBS add a Window Capture
-              source, pick "SaS Stream" and set Capture Method to "Windows 10 (1903 and up)". Keep the window open (it can
-              sit behind other windows, just don't minimize it). Double-click it for fullscreen. Open or close it with the
-              Stream button at the bottom of the sidebar.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <label className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2 cursor-pointer">
-              <div>
-                <p className="text-xs text-white/70">Show labels on stream</p>
-                <p className="text-xs text-white/30">LIVE / REPLAY badge and the FO / DL angle on each camera</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={streamOverlays}
-                onChange={(e) => setStreamOverlays(e.target.checked)}
-                className="w-4 h-4 accent-green-500 shrink-0"
-              />
-            </label>
-          </div>
-        </section>
-
-        <section className="space-y-3">
-          <div>
-            <h2 className="text-sm font-medium text-white/60 mb-1 flex items-center gap-1.5"><Camera size={14} /> Camera Driver Mode</h2>
-            <p className="text-xs text-white/30 mb-3">
-              How the app talks to the cameras. Standard uses Windows Media Foundation. Compatibility uses the older
-              DirectShow path — use it if picking a camera crashes the cameras or none will load. The app switches to
-              Compatibility on its own after a camera crash. Changes take effect after a restart.
-            </p>
-          </div>
-          <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
-            <div className="flex gap-1">
-              {(['standard', 'compatibility'] as const).map((b) => (
+            <div className="flex gap-1 bg-black/30 border border-white/10 rounded-lg px-3 py-2">
+              {([['home', 'Home'], ['capture', 'Capture']] as const).map(([value, label]) => (
                 <button
-                  key={b}
-                  onClick={() => chooseBackend(b)}
+                  key={value}
+                  onClick={() => setStartScreen(value)}
                   className={cn(
-                    'px-3 py-1.5 rounded text-xs transition-colors capitalize',
-                    cameraBackend === b ? 'bg-accent-500/25 text-white/90' : 'bg-white/5 text-white/50 hover:bg-white/10 hover:text-white/80'
+                    'px-3 py-1.5 rounded text-xs transition-colors',
+                    startScreen === value ? 'bg-accent-500/25 text-white/90' : 'bg-white/5 text-white/50 hover:bg-white/10 hover:text-white/80'
                   )}
                 >
-                  {b}
+                  {label}
                 </button>
               ))}
             </div>
-            {needsRestart && (
-              <button
-                onClick={() => (window as any).electronAPI?.app?.relaunch()}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-accent-500/20 hover:bg-accent-500/30 text-xs text-white/85 transition-colors shrink-0"
-              >
-                <RotateCw size={13} /> Restart now
+          </section>
+        </Category>
+        <Category id="folders" title="Folders" icon={<FolderOpen size={15} />} summary="Swing Database and Library folders">
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-sm font-medium text-white/60 mb-1">Swing Database Folder</h2>
+              <p className="text-xs text-white/30 mb-3">
+                Every capture, import and Tour Library download is saved here as Player → Date, with an index file
+                (swing-index.json). Changing it doesn't move existing swings: move the folder's contents in File Explorer if you want them to come along.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 bg-black/30 border border-white/10 rounded-lg px-3 py-2">
+              <FolderOpen size={14} className="text-white/40 shrink-0" />
+              <span className="text-xs text-white/70 font-mono truncate flex-1 select-all">{recordingsDir || '—'}</span>
+              {recSaved && <CheckCircle size={14} className="text-accent-400 shrink-0" />}
+            </div>
+            <div className="flex gap-2">
+              <button onClick={handleOpenRecordings} className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white/5 hover:bg-white/10 text-xs text-white/60 hover:text-white/90 transition-colors">
+                <FolderOpen size={13} /> Open Folder
               </button>
-            )}
-          </div>
-        </section>
+              <button onClick={handleChangeRecordings} className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white/5 hover:bg-white/10 text-xs text-white/60 hover:text-white/90 transition-colors">
+                <FolderInput size={13} /> Change Location
+              </button>
+            </div>
+          </section>
 
-        <section className="space-y-3">
-          <div>
-            <h2 className="text-sm font-medium text-white/60 mb-1">Library Folder</h2>
-            <p className="text-xs text-white/30 mb-3">Tour/reference swing videos shown in the Library tab for comparison.</p>
-          </div>
-          <div className="flex items-center gap-2 bg-black/30 border border-white/10 rounded-lg px-3 py-2">
-            <FolderOpen size={14} className="text-white/40 shrink-0" />
-            <span className="text-xs text-white/70 font-mono truncate flex-1 select-all">{libraryDir || '—'}</span>
-            {libSaved && <CheckCircle size={14} className="text-accent-400 shrink-0" />}
-          </div>
-          <div className="flex gap-2">
-            <button
-              onClick={handleOpenLibrary}
-              disabled={!libraryDir}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white/5 hover:bg-white/10 text-xs text-white/60 hover:text-white/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <FolderOpen size={13} /> Open Folder
-            </button>
-            <button onClick={handleChangeLibrary} className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white/5 hover:bg-white/10 text-xs text-white/60 hover:text-white/90 transition-colors">
-              <FolderInput size={13} /> Change Location
-            </button>
-          </div>
-        </section>
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-sm font-medium text-white/60 mb-1">Library Folder</h2>
+              <p className="text-xs text-white/30 mb-3">Tour/reference swing videos shown in the Library tab for comparison.</p>
+            </div>
+            <div className="flex items-center gap-2 bg-black/30 border border-white/10 rounded-lg px-3 py-2">
+              <FolderOpen size={14} className="text-white/40 shrink-0" />
+              <span className="text-xs text-white/70 font-mono truncate flex-1 select-all">{libraryDir || '—'}</span>
+              {libSaved && <CheckCircle size={14} className="text-accent-400 shrink-0" />}
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={handleOpenLibrary}
+                disabled={!libraryDir}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white/5 hover:bg-white/10 text-xs text-white/60 hover:text-white/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <FolderOpen size={13} /> Open Folder
+              </button>
+              <button onClick={handleChangeLibrary} className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white/5 hover:bg-white/10 text-xs text-white/60 hover:text-white/90 transition-colors">
+                <FolderInput size={13} /> Change Location
+              </button>
+            </div>
+          </section>
+        </Category>
+        <Category id="capture" title="Capture" icon={<Camera size={15} />} summary="Recording, buffered capture, camera driver">
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-sm font-medium text-white/60 mb-1">Recording</h2>
+              <p className="text-xs text-white/30 mb-3">Pre-recording countdown and auto-stop duration for each swing.</p>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
+                <div>
+                  <p className="text-xs text-white/70">Pre-recording delay</p>
+                  <p className="text-xs text-white/30">Countdown seconds before cameras start (0 = instant)</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <NumericInput value={recordingDelay} min={0} max={10} onChange={setRecordingDelay} />
+                  <span className="text-xs text-white/30">s</span>
+                </div>
+              </div>
+              <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
+                <div>
+                  <p className="text-xs text-white/70">Recording duration</p>
+                  <p className="text-xs text-white/30">Auto-stop after this many seconds (0 = manual stop)</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <NumericInput value={recordingDuration} min={0} max={30} onChange={setRecordingDuration} />
+                  <span className="text-xs text-white/30">s</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-sm font-medium text-white/60 mb-1">Buffered Capture</h2>
+              <p className="text-xs text-white/30 mb-3">
+                In Buffered mode the cameras keep the last few seconds in memory. When the trigger mic hears the strike
+                (or you press the Save Swing key) the swing is saved with the backswing already in it.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
+                <div>
+                  <p className="text-xs text-white/70">Before the strike</p>
+                  <p className="text-xs text-white/30">Seconds kept before impact (setup + backswing)</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <NumericInput value={preRollSec} min={1} max={10} step={0.5} onChange={setPreRollSec} />
+                  <span className="text-xs text-white/30">s</span>
+                </div>
+              </div>
+              <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
+                <div>
+                  <p className="text-xs text-white/70">After the strike</p>
+                  <p className="text-xs text-white/30">Seconds kept after impact (follow-through)</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <NumericInput value={postRollSec} min={0.5} max={5} step={0.5} onChange={setPostRollSec} />
+                  <span className="text-xs text-white/30">s</span>
+                </div>
+              </div>
+              <label className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2 cursor-pointer">
+                <div>
+                  <p className="text-xs text-white/70">Replay after each swing</p>
+                  <p className="text-xs text-white/30">Jump to Analyze and play the swing in slow motion as soon as it's saved</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={autoReplay}
+                  onChange={(e) => setAutoReplay(e.target.checked)}
+                  className="w-4 h-4 accent-green-500 shrink-0"
+                />
+              </label>
+              <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
+                <div>
+                  <p className="text-xs text-white/70">Replay speed</p>
+                  <p className="text-xs text-white/30">Speed clips play at when they open in Analyze</p>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  {REPLAY_SPEEDS.map((sp) => (
+                    <button
+                      key={sp}
+                      onClick={() => setReplaySpeed(sp)}
+                      className={cn(
+                        'px-2 py-0.5 rounded text-xs font-mono transition-colors',
+                        replaySpeed === sp ? 'bg-accent-500/30 text-accent-400' : 'text-white/35 hover:text-white/70 hover:bg-white/5'
+                      )}
+                    >
+                      {sp}x
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-sm font-medium text-white/60 mb-1 flex items-center gap-1.5"><Camera size={14} /> Camera Driver Mode</h2>
+              <p className="text-xs text-white/30 mb-3">
+                How the app talks to the cameras. Standard uses Windows Media Foundation. Compatibility uses the older
+                DirectShow path — use it if picking a camera crashes the cameras or none will load. The app switches to
+                Compatibility on its own after a camera crash. Changes take effect after a restart.
+              </p>
+            </div>
+            <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
+              <div className="flex gap-1">
+                {(['standard', 'compatibility'] as const).map((b) => (
+                  <button
+                    key={b}
+                    onClick={() => chooseBackend(b)}
+                    className={cn(
+                      'px-3 py-1.5 rounded text-xs transition-colors capitalize',
+                      cameraBackend === b ? 'bg-accent-500/25 text-white/90' : 'bg-white/5 text-white/50 hover:bg-white/10 hover:text-white/80'
+                    )}
+                  >
+                    {b}
+                  </button>
+                ))}
+              </div>
+              {needsRestart && (
+                <button
+                  onClick={() => (window as any).electronAPI?.app?.relaunch()}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-accent-500/20 hover:bg-accent-500/30 text-xs text-white/85 transition-colors shrink-0"
+                >
+                  <RotateCw size={13} /> Restart now
+                </button>
+              )}
+            </div>
+          </section>
+        </Category>
+        <Category id="hotkeys" title="Hotkeys" icon={<Keyboard size={15} />} summary="Live ⇄ Replay and Save Swing keys">
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-sm font-medium text-white/60 mb-1 flex items-center gap-1.5"><Keyboard size={14} /> Hotkeys</h2>
+              <p className="text-xs text-white/30 mb-3">Click a key box, then press the key you want. Works with most presentation clickers and foot pedals.</p>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
+                <div>
+                  <p className="text-xs text-white/70">Toggle Live ⇄ Replay</p>
+                  <p className="text-xs text-white/30">Switch between the live cameras and the last swing in Analyze</p>
+                </div>
+                <HotkeyButton value={toggleLiveKey} other={saveSwingKey} onChange={setToggleLiveKey} />
+              </div>
+              <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
+                <div>
+                  <p className="text-xs text-white/70">Save Swing</p>
+                  <p className="text-xs text-white/30">Capture screen: save the buffered swing now (Standard mode: start/stop recording)</p>
+                </div>
+                <HotkeyButton value={saveSwingKey} other={toggleLiveKey} onChange={setSaveSwingKey} />
+              </div>
+            </div>
+          </section>
+        </Category>
+        <Category id="stream" title="Stream Window" icon={<MonitorPlay size={15} />} summary="OBS window and labels">
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-sm font-medium text-white/60 mb-1 flex items-center gap-1.5"><MonitorPlay size={14} /> Stream Window</h2>
+              <p className="text-xs text-white/30 mb-3">
+                A clean 1920×1080 window for OBS. It shows the live cameras while you're on Capture and the swing replay
+                (every angle, playing together at the replay speed) while you're on Analyze. In OBS add a Window Capture
+                source, pick "SaS Stream" and set Capture Method to "Windows 10 (1903 and up)". Keep the window open (it can
+                sit behind other windows, just don't minimize it). Double-click it for fullscreen. Open or close it with the
+                Stream button at the bottom of the sidebar.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <label className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2 cursor-pointer">
+                <div>
+                  <p className="text-xs text-white/70">Show labels on stream</p>
+                  <p className="text-xs text-white/30">LIVE / REPLAY badge and the FO / DL angle on each camera</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={streamOverlays}
+                  onChange={(e) => setStreamOverlays(e.target.checked)}
+                  className="w-4 h-4 accent-green-500 shrink-0"
+                />
+              </label>
+            </div>
+          </section>
+        </Category>
+        <Category id="launch" title="Launch Monitors" icon={<Radar size={15} />} summary="Garmin R10, GSPro, CSV and more · all off until you switch one on">
+          <LaunchMonitorSettings bare />
+        </Category>
       </div>
     </div>
   )
