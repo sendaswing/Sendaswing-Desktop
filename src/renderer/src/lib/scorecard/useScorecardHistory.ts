@@ -20,7 +20,7 @@ function isShot(x: any): x is Shot {
   return !!x && typeof x.id === 'string' && !!x.metrics && typeof x.metrics === 'object'
 }
 
-export function useScorecardHistory(): { points: MissPoint[]; days: number; loading: boolean } {
+export function useScorecardHistory(): { points: MissPoint[]; days: number; loading: boolean; graded: Array<{ date: string; shots: Shot[]; grades: SessionGrade | null }> } {
   const player = useScorecardStore((s) => s.player)
   const date = useScorecardStore((s) => s.date)
   const loaded = useScorecardStore((s) => s.loaded)
@@ -46,25 +46,32 @@ export function useScorecardHistory(): { points: MissPoint[]; days: number; load
     return () => { cancelled = true }
   }, [player, date, loaded])
 
-  const points = useMemo(() => {
+  const master = useScorecardStore((s) => s.master)
+  // Every earlier day regraded with what the engine knows now (D20); that day's own memory entry is left out
+  const graded = useMemo(() => {
     const engine = getScoringEngine()
-    const out: MissPoint[] = []
-    for (const d of days) {
+    return days.map((d) => {
       let grades: SessionGrade | null = null
       try {
-        // Regraded with what the engine knows now (D20); that day's own memory entry is left out
-        grades = engine?.gradeSession?.(d.shots, { mode: 'live', context: scoringContext(player, memory, d.date) }) ?? null
+        grades = engine?.gradeSession?.(d.shots, { mode: 'live', context: scoringContext(player, memory, d.date, master) }) ?? null
       } catch {
         grades = null
       }
+      return { date: d.date, shots: d.shots, grades }
+    })
+  }, [days, player, memory, master])
+
+  const points = useMemo(() => {
+    const out: MissPoint[] = []
+    for (const d of graded) {
       for (const s of d.shots) {
-        const g = grades?.shots[s.id]
+        const g = d.grades?.shots[s.id]
         const p = missPoint(s, g?.final ?? g?.live, d.date, false)
         if (p) out.push(p)
       }
     }
     return out
-  }, [days, player, memory])
+  }, [graded])
 
-  return { points, days: days.length, loading }
+  return { points, days: days.length, loading, graded }
 }

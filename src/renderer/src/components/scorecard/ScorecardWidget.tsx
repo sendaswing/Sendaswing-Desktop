@@ -17,6 +17,7 @@ import { useUiStore } from '../../store/uiStore'
 import { useScorecard, gradeColor } from '../../lib/scorecard/useScorecard'
 import { clubLabel } from '../../../../shared/clubs'
 import { poolKey } from '../../lib/scorecard/profile'
+import { useRating } from '../../lib/scorecard/useRating'
 
 function Score({ label, value, big = false, title }: { label: string; value: number | undefined; big?: boolean; title?: string }) {
   return (
@@ -29,12 +30,19 @@ function Score({ label, value, big = false, title }: { label: string; value: num
   )
 }
 
-export function ScorecardWidget() {
+/**
+ * `onOpen` (Dec 1 2026): clicking the strip opens the Scorecard popup above the
+ * footer (Capture / Analyze give it); without it the strip opens the tab.
+ * `popupOpen` highlights the strip while its popup shows.
+ */
+export function ScorecardWidget({ onOpen, popupOpen = false }: { onOpen?: () => void; popupOpen?: boolean } = {}) {
   const open = useScorecardStore((s) => s.widgetOpen)
   const setOpen = useScorecardStore((s) => s.setWidgetOpen)
   const currentClub = useScorecardStore((s) => s.currentClub)
   const setRoute = useUiStore((s) => s.setRoute)
   const { shots, session, deviationsFor } = useScorecard()
+  const { rating } = useRating()
+  const openDetails = onOpen ?? (() => setRoute('scorecard'))
 
   if (!open) {
     return (
@@ -60,10 +68,11 @@ export function ScorecardWidget() {
   const lastText = lastGrade?.status === 'baseline' ? 'Setting baseline' : lastGrade?.message
 
   return (
-    <div className="flex items-center gap-3 min-w-0 max-w-full h-9 pl-2.5 pr-1 rounded-full bg-white/[0.04] border border-white/10">
-      <button onClick={() => setRoute('scorecard')} title="Open the Scorecard" className="flex items-center gap-1.5 shrink-0 text-xs font-semibold text-white/70 hover:text-white">
+    <div data-scorecard-strip className={cn('flex items-center gap-3 min-w-0 max-w-full h-9 pl-2.5 pr-1 rounded-full border', popupOpen ? 'bg-white/[0.08] border-accent-400/50' : 'bg-white/[0.04] border-white/10')}>
+      <button onClick={openDetails} title="Scorecard details" className="flex items-center gap-3 min-w-0 text-left">
+      <span className="flex items-center gap-1.5 shrink-0 text-xs font-semibold text-white/70 hover:text-white">
         <Target size={14} className="text-accent-400" /> Scorecard
-      </button>
+      </span>
       <span className="w-px h-5 bg-white/10 shrink-0" />
       {last ? (
         <>
@@ -83,6 +92,10 @@ export function ScorecardWidget() {
       ) : (
         <span className="text-[11px] text-white/40 truncate">No shots yet today · grades show here as shots come in</span>
       )}
+      {rating?.overall !== undefined && (
+        <Score label="All-time" value={rating.overall} title={`All-time rating: every shot you've hit${rating.provisional ? ' (provisional)' : ''}`} />
+      )}
+      </button>
       <span className="flex items-center shrink-0">
         <button onClick={() => setRoute('scorecard')} className="p-1.5 rounded-full text-white/35 hover:text-white hover:bg-white/10" title="Open the Scorecard">
           <ExternalLink size={12} />

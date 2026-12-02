@@ -24,29 +24,22 @@ When something works, tell Claude and it comes off the list. Anything broken goe
 - [ ] **Home theme:** update Home to the new look (forest green + gold, like the Scorecard)
 - [ ] **Profile + scoring** *(next, once the test list above is done)*: use the Scorecard to summarize each session and the golfer's whole profile · keep **records**: fastest ball speed, longest carry, highest score, number of 100s (per club and overall)
 
-- [ ] **Read the sim screen — GSPro at home:** Settings → Launch Monitors → Read the sim screen → GSPro, pick the projector screen, press **Check tiles now**. If a popup asks for tiles, change them in GSPro. Then hit 5 shots → each lands in the Scorecard once, numbers match GSPro
-- [ ] **Read the sim screen — Trackman at GLGC:** same with Trackman (TPS or Range) on the bay PC
+- [ ] **Scorecard after the GSPro session (Dec 1):** pick a shot → **More numbers** shows Face angle, Club path, Face to path with a * · "What happened" starts with the shot's shape (e.g. "Push draw that over-curved") · Strike shows **—** not 0 · no-club shots have no Flight score · club + session summaries say how the ball curved
+- [ ] **Scorecard header:** no Live/Test switch any more · **Combine test · Coming soon** button is greyed out · a new club's target moves to your own carry within ~3 shots
+- [ ] **Shot + swing together (BEEF):** Buffered capture with screen reading on → hit a few → each one says "Shot tied to swing N" · open a swing in Analyze → its numbers + grade sit in the bottom bar, click it for the details popup · a swing with no shot shows the Scorecard strip instead
+- [ ] **Scorecard footer + popup (Capture and Analyze):** club picker sits just left of the Scorecard strip · click the strip → the popup opens above it (‹ › through shots, click away or Esc closes) · no club picked → "looks like a 7i" on each shot · All-time rating shows in the strip, popup and Scorecard tab
+- [ ] **Costing you the most:** once a club has 20 shots on this PC (any golfers), the popup and the club's summary list the numbers costing the most points vs everyone's good shots (e.g. "smash 1.28 vs 1.37 on good shots −6")
+- [ ] **Profiles:** a second profile with the same email is refused · Right/Left-handed are two buttons and must be picked · a profile without it gets asked in the Scorecard
+- [ ] **Read the sim screen — Trackman at GLGC:** Settings → Launch Monitors → Read the sim screen → Trackman (TPS or Range) on the bay PC → **Check tiles now** → hit 5 shots, each lands in the Scorecard once *(GSPro at home works ✓ Dec 1)*
 
-### Clean-up from the first-time test (Dec 1)
+### Clean-up from the first-time test (Dec 1) — built, check it
 
-**First launch**
-- [ ] Swing Database folder screen: a normal "choose a folder" step — drop the file-path diagram
-- [ ] Create your profile: only **name, email and right/left-handed** are required
-- [ ] Create your profile: add the **bag setup** (optional) above the "Keep me signed in" switch, which moves below the fields · skipped = default bag
-
-**Capture**
-- [ ] First-time tips by the tags: tag the camera angle and club · file names change when the tags change
-
-**Library**
-- [ ] Opens on **Pro Library** by default
-- [ ] Small note at the top of Pro Library: "Click a tour swing to download and analyze it"
-
-**Profile**
-- [ ] Wider page so 14 club badges fit on one line; a 15th club starts a second line
-
-**Settings**
-- [ ] Group the page into fold-open sections by category
-- [ ] Launch Monitors section lower down the page
+Do the user data wipe again first so you see the first-launch screens.
+- [ ] **First launch:** folder step is a plain folder box + Browse… · Create your profile: name, email and handed are required (marked *) · bag setup (optional) sits above "Stay signed in", which is now below the fields · skip the bag → default bag
+- [ ] **Capture:** a tip pops up over the club picker and one over CAM 1's angle buttons · "Got it" hides each for good
+- [ ] **Library:** opens on Pro Library (now the first tab) with the note at the top
+- [ ] **Profile:** page is wider · 14 clubs fit on one line, a 15th starts a second line
+- [ ] **Settings:** fold-open groups (General, Folders, Capture, Hotkeys, Stream Window, Launch Monitors last) · the app remembers which ones you left open
 
 ### Bugs found
 *(write them here as you test: what you did, what happened)*
@@ -103,7 +96,8 @@ When something works, tell Claude and it comes off the list. Anything broken goe
 
 ## Ideas (not scheduled)
 
-- **Scorecard:** high-score test · pop-out Scorecard window · estimate clubs a golfer hasn't hit yet · group shots by numbers when no club is picked
+- **Scorecard:** Combine test (a set test like the Trackman Combine; button already shows Coming soon) · pop-out Scorecard window · estimate clubs a golfer hasn't hit yet · group shots by numbers when no club is picked
+- **Scorecard that teaches itself:** shots from every golfer (Granite Links bays, home sim) go to sendaswing.com, the scoring re-tunes itself from them, and every app gets the update · live stats page on the site
 - **Shot data on video:** OpenFlight or GC3 numbers stamped on clips · shot tracer drawn from real numbers
 - **Lessons:** export an annotated video with voice-over to send back to a student
 - **Import:** pick an FO + DL pair and open them side by side

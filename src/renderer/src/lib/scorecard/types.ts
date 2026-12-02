@@ -52,7 +52,8 @@ export interface ShotScore {
   /** 0–100 */
   total: number
   /** e.g. [{ label: 'Distance control', value: 82 }, …] */
-  breakdown: Array<{ label: string; value: number; detail?: string }>
+  /** value undefined = not graded (no data for it), shown as "—" */
+  breakdown: Array<{ label: string; value?: number; detail?: string }>
   notes?: string
   /** The carry (yd) this shot was aimed at, if the engine sets one (plots: long/short of target) */
   target?: number
@@ -80,13 +81,17 @@ export interface SessionOptions {
     hand?: 'R' | 'L'
     memory?: unknown
     date?: string
+    /** The golfer (player folder, null = Guest): the master scorecard entry is per golfer per day */
+    player?: string | null
+    /** The master scorecard (<DB>/scorecard-master.json, every golfer on this PC) */
+    master?: unknown
   }
 }
 
 /** One thing that pushed a shot off its target (engine v3). */
 export interface ShotCause {
-  /** face = clubface to target (start line + the launch/spin it causes), path = face to path (curve), strike = smash, speed = swing speed, launchSpin = launch/spin not explained by the face, other = what's left */
-  key: 'face' | 'path' | 'strike' | 'speed' | 'launchSpin' | 'other'
+  /** face = clubface to target (start line + the launch/spin it causes), clubPath = the path's share of the start line, path = face to path (curve), strike = smash, speed = swing speed, launchSpin = launch/spin not explained by the face, other = what's left */
+  key: 'face' | 'clubPath' | 'path' | 'strike' | 'speed' | 'launchSpin' | 'other'
   /** The number behind it, e.g. 'faceAngle' */
   metric?: keyof ShotMetrics
   /** Golfer-relative value: + = open / slice side, or + = more than usual */
@@ -108,6 +113,8 @@ export interface ShotDiagnosis {
   /** Miss vs target: + = long / open side (golfer-relative) */
   depthYd: number
   sideYd: number
+  /** Coach's name for the shot, e.g. "Push draw that over-curved" (Dec 1 2026) */
+  shape?: string
 }
 
 /** A pattern across the session's low-scoring shots (engine v3). */
@@ -150,6 +157,8 @@ export interface ShotGrade {
   diagnosis?: ShotDiagnosis
   /** Engine v3: expected roll (supplementary, never graded) */
   expectedRoll?: number
+  /** No club picked: the club the shot looks like (v3/clubGuess.ts) */
+  guess?: { club: string; conf: number; switched: boolean }
 }
 
 export interface ClubSessionGrade {
@@ -178,6 +187,22 @@ export interface ClubSessionGrade {
   pattern?: SessionPattern
   /** Engine v3: the target now and how it has moved over time (oldest first) */
   targetTrack?: Array<{ date: string; target: number; ballSpeed: number; shots: number }>
+  /** Master scorecard: the numbers costing the most points vs good shots by everyone on this PC, biggest first */
+  costs?: ClubCost[]
+}
+
+/** One number costing a golfer points with a club (from the master scorecard, Dec 1 2026) */
+export interface ClubCost {
+  /** Master metric key (sm, fa, ld, ftp, ax, pa, lo, sr, aa) */
+  key: string
+  /** e.g. "smash 1.29 vs 1.36" */
+  text: string
+  /** The golfer's average and good shots' (golfer-relative, + = open side) */
+  you: number
+  good: number
+  /** Estimated points a shot it costs */
+  points: number
+  shots: number
 }
 
 export interface SessionGrade {
@@ -188,6 +213,8 @@ export interface SessionGrade {
   summary?: { text: string; pattern?: SessionPattern }
   /** Engine v3: what this session adds to the golfer's memory (saved by the store) */
   memory?: unknown
+  /** Engine v3: this session's entry in the master scorecard (saved by the store) */
+  master?: unknown
 }
 
 /**

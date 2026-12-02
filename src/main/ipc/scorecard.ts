@@ -173,6 +173,48 @@ async function readNoClub(): Promise<NoClubFile> {
   }
 }
 
+/**
+ * The master scorecard (Dec 1 2026): <DB>/scorecard-master.json, one entry per
+ * golfer per day built by the engine (renderer lib/scorecard/v3/master.ts:
+ * every shot's numbers per club, picked vs guessed, plus a log of every graded
+ * shot with its measured numbers, grade and club guess — ~170 bytes a shot).
+ * Main only stores it; the engine adds up the entries.
+ */
+const MASTER_FILE = 'scorecard-master.json'
+interface MasterFile { version: 1; about: string; updatedAt: string; sessions: Record<string, unknown> }
+
+function masterPath(): string {
+  return join(swingRoot(), MASTER_FILE)
+}
+
+async function readMaster(): Promise<MasterFile> {
+  const f = await readJson<MasterFile>(masterPath())
+  return {
+    version: 1,
+    about: 'Every Scorecard shot on this PC, per club, all golfers (Guest included), for learning what each club really does. One entry per golfer per day. Written by SaS Desktop.',
+    updatedAt: f?.updatedAt ?? new Date().toISOString(),
+    sessions: f?.sessions && typeof f.sessions === 'object' ? f.sessions : {}
+  }
+}
+
+let masterQueue: Promise<unknown> = Promise.resolve()
+
+/** Replace one golfer-day entry (null = remove it). */
+function saveMaster(player: string | null, date: string, entry: unknown): Promise<MasterFile> {
+  const run = async (): Promise<MasterFile> => {
+    const file = await readMaster()
+    const key = `${playerFolderName(player)}|${date}`
+    if (entry && typeof entry === 'object') file.sessions[key] = entry
+    else delete file.sessions[key]
+    file.updatedAt = new Date().toISOString()
+    await writeJson(masterPath(), file)
+    return file
+  }
+  const p = masterQueue.then(run, run)
+  masterQueue = p.catch(() => undefined)
+  return p
+}
+
 /** One write at a time: every golfer shares this file */
 let noClubQueue: Promise<unknown> = Promise.resolve()
 
@@ -229,6 +271,19 @@ export function registerScorecardHandlers(): void {
     return days
   })
 
+  /**
+   * One day's session for a golfer (Analyze footer: the shot hit with a saved
+   * swing, graded the way the Scorecard grades that day) + their memory.
+   */
+  ipcMain.handle('scorecard:day', async (_e, player: string | null, date: string) => {
+    if (typeof date !== 'string' || !ISO_DAY.test(date)) return null
+    const dir = playerDir(player)
+    const session = await readJson<unknown>(join(dir, date, FILE))
+    const memory = await readMemory(dir, player ?? null)
+    const master = await readMaster()
+    return { date, session, memory, master }
+  })
+
   /** The golfer's personal scorecard + today's session (if one was started). */
   ipcMain.handle('scorecard:load', async (_e, player: string | null) => {
     const dir = playerDir(player)
@@ -237,7 +292,8 @@ export function registerScorecardHandlers(): void {
     const session = await readJson<unknown>(join(dir, date, FILE))
     const noClub = (await readNoClub()).players[playerFolderName(player)] ?? emptyProfile(player ?? null)
     const memory = await readMemory(dir, player ?? null)
-    return { date, profile, session, profilePath: join(dir, FILE), noClub, noClubPath: noClubPath(), memory }
+    const master = await readMaster()
+    return { date, profile, session, profilePath: join(dir, FILE), noClub, noClubPath: noClubPath(), memory, master }
   })
 
   /**
@@ -252,6 +308,8 @@ export function registerScorecardHandlers(): void {
     summary: { shots: number; overall?: number; clubs: ClubAggs }
     /** Engine v3: this session's memory entry (null/absent = remove the date) */
     memory?: { pools?: Record<string, unknown> } | null
+    /** Engine v3: this session's master scorecard entry (null = remove it) */
+    master?: unknown
   }) => {
     try {
       const date = typeof req?.date === 'string' && ISO_DAY.test(req.date) ? req.date : todayFolderName()
@@ -287,7 +345,9 @@ export function registerScorecardHandlers(): void {
         memory.updatedAt = new Date().toISOString()
         await writeJson(join(dir, MEMORY_FILE), memory)
       }
-      return { ok: true, profile, noClub, memory }
+      let master: MasterFile | undefined
+      if ('master' in (req ?? {})) master = await saveMaster(req.player ?? null, date, req.master)
+      return { ok: true, profile, noClub, memory, master }
     } catch (err: any) {
       log.warn('[scorecard] save failed:', err?.message ?? err)
       return { ok: false, error: String(err?.message ?? err) }

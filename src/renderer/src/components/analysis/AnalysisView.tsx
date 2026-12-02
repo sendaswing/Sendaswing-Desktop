@@ -4,6 +4,7 @@ import { ClipBrowser } from './ClipBrowser'
 import { VideoPlayer } from './VideoPlayer'
 import { ToolPalette } from './ToolPalette'
 import { RightVideoPanel } from './RightVideoPanel'
+import { ShotFooter } from './ShotFooter'
 import { SyncControls } from '../comparison/SyncControls'
 import { useAnalysisStore } from '../../store/analysisStore'
 import { ImportView } from '../import/ImportView'
@@ -151,6 +152,9 @@ export function AnalysisView() {
           )}
         </div>
       </div>
+
+      {/* Footer: the Scorecard shot hit with this swing (or today's Scorecard strip) */}
+      <ShotFooter filePath={activeClip?.filePath} />
     </div>
   )
 }

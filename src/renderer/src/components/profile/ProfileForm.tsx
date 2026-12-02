@@ -26,21 +26,24 @@ import { BagSetup } from './BagEditor'
 /** "12.4", "+1.2", "54", "0": WHS handicap index range is +10 to 54. */
 const HANDICAP_RE = /^\+?\d{1,2}(\.\d)?$/
 
-function Field({ label, hint, error, children, wide, required }: {
+function Field({ label, hint, error, children, wide, required, group }: {
   label: string
   hint?: string
   error?: string
   children: React.ReactNode
   wide?: boolean
   required?: boolean
+  /** Holds buttons, not one input: a <div>, so a click on the label can't press the first button */
+  group?: boolean
 }) {
+  const Tag = group ? 'div' : 'label'
   return (
-    <label className={cn('flex flex-col gap-1 min-w-0', wide && 'col-span-2')}>
+    <Tag className={cn('flex flex-col gap-1 min-w-0', wide && 'col-span-2')}>
       <span className="text-[11px] font-medium text-white/55">{label}{required && <span className="text-accent-400"> *</span>}</span>
       {children}
       {error ? <span className="text-[11px] text-red-400">{error}</span>
         : hint ? <span className="text-[11px] text-white/35">{hint}</span> : null}
-    </label>
+    </Tag>
   )
 }
 
@@ -141,9 +144,15 @@ export function ProfileForm({
     else if (p.handicap.trim() && !p.handicap.startsWith('+') && parseFloat(p.handicap) > 54) e.handicap = 'Handicap index tops out at 54'
     if (p.ghin.trim() && !/^\d{5,10}$/.test(p.ghin.trim())) e.ghin = 'Numbers only'
     if (p.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email.trim())) e.email = 'Check the email address'
+    // One profile per email (Dec 1 2026): a second profile would start the golfer's Scorecard over
+    else if (p.email.trim()) {
+      const twin = players.find((x) => x.id !== p.id && (x.email ?? '').trim().toLowerCase() === p.email.trim().toLowerCase())
+      if (twin) e.email = `${twin.name} already uses this email. Use that profile so their Scorecard progress carries on`
+    }
     // Required on new profiles (older profiles saved without them can still be edited)
     if (isNew && !p.email.trim()) e.email = 'Enter an email'
-    if (isNew && !p.handedness) e.handedness = 'Pick right- or left-handed'
+    // Handedness is needed by every Scorecard reading (draw vs fade, open vs closed): required on every save
+    if (!p.handedness) e.handedness = 'Pick right- or left-handed'
     return e
   }, [p, players, isNew])
   const hasErrors = Object.keys(errors).length > 0
@@ -152,7 +161,7 @@ export function ProfileForm({
     if (touched) return errors[k]
     if (k === 'name' && !p.name.trim()) return undefined
     if (k === 'email' && !p.email.trim()) return undefined
-    if (k === 'handedness') return undefined
+    if (k === 'handedness' && isNew) return undefined
     return errors[k]
   }
 
@@ -219,12 +228,27 @@ export function ProfileForm({
             Recording folders keep the name "{original!.name}", so those swings won't show under the new name. Renaming folders comes with the Students tab.
           </p>
         )}
-        <Field label="Handed" required={isNew} error={err('handedness')}>
-          <select className={inputCls} value={p.handedness} onChange={(e) => set('handedness', e.target.value as PlayerProfile['handedness'])}>
-            <option value="">—</option>
-            <option value="Right">Right-handed</option>
-            <option value="Left">Left-handed</option>
-          </select>
+        <Field label="Handed" required group error={err('handedness')} hint={p.handedness ? undefined : 'The Scorecard needs this to read draws, fades and face angles'}>
+          {/* Two buttons, nothing picked until you pick (Dec 1 2026: a dropdown was easy to miss) */}
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Handed">
+            {([['Right', 'Right-handed'], ['Left', 'Left-handed']] as const).map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={p.handedness === v}
+                onClick={() => set('handedness', v)}
+                className={cn(
+                  'h-9 rounded-lg border text-sm transition-colors',
+                  p.handedness === v
+                    ? 'bg-accent-500/20 border-accent-400 text-white font-semibold'
+                    : err('handedness') ? 'border-red-400/60 text-white/60 hover:bg-white/5' : 'border-white/15 text-white/60 hover:bg-white/5 hover:text-white'
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </Field>
         <Field label="Email" required={isNew} error={err('email')}>
           <input type="email" className={inputCls} value={p.email} onChange={(e) => set('email', e.target.value)} placeholder="name@email.com" />

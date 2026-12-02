@@ -24,6 +24,8 @@ import { useRestoreCameras } from '../../hooks/useRestoreCameras'
 import { useCameraStore } from '../../store/cameraStore'
 import { useCameraProfileStore } from '../../store/cameraProfileStore'
 import { cn } from '../../lib/utils/cn'
+import { setLinkNotifier } from '../../lib/scorecard/swingLink'
+import { useSwingDbStore } from '../../store/swingDbStore'
 
 export function AppShell() {
   // Scorecard follows the active player: load their personal scorecard + today's session
@@ -31,6 +33,11 @@ export function AppShell() {
   useEffect(() => { void useScorecardStore.getState().loadFor(activePlayer ?? null) }, [activePlayer])
   // Launch monitor connections: shots arrive from main and go into the Scorecard
   useEffect(() => useLaunchMonitorStore.getState().init(), [])
+  // A launch-monitor shot was tied to the swing video it was hit with (Analyze shows it)
+  useEffect(() => setLinkNotifier((label) => {
+    useUiStore.getState().showToast(`Shot tied to ${label} — its numbers show under the video in Analyze`)
+    useSwingDbStore.setState((st) => ({ version: st.version + 1 }))
+  }), [])
   // GSPro-style monitors are told the club picked here and the golfer's handedness
   const currentClub = useScorecardStore((s) => s.currentClub)
   const handedness = usePlayerStore((s) => s.byName(activePlayer ?? null)?.handedness)

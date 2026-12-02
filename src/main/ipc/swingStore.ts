@@ -213,6 +213,21 @@ export interface SwingEntry {
   duration?: number
   fps?: number
   createdAt: string
+  /**
+   * Scorecard shots hit during this swing (Dec 1 2026): written when a
+   * launch-monitor shot and a captured swing land close together in time
+   * (renderer lib/scorecard/swingLink.ts). The shot itself lives in
+   * <Player>/<date>/scorecard.json; this is just the pointer.
+   */
+  shots?: ShotLink[]
+}
+
+export interface ShotLink {
+  id: string
+  /** The Scorecard player folder the shot was saved under (null = Guest) */
+  player: string | null
+  /** YYYY-MM-DD of the scorecard.json holding the shot */
+  date: string
 }
 
 interface IndexFile {
@@ -475,12 +490,51 @@ export async function updateSwing(absPath: string, patch: SwingPatch): Promise<{
   return { ok: true, favorite: !!entry.favorite, tags: entry.tags ?? [], notes: entry.notes ?? '' }
 }
 
-/** Index info for one file (Analyze's star), or null if it's not in the Swing Database. */
-export async function getSwing(absPath: string): Promise<{ favorite: boolean; tags: string[]; notes: string } | null> {
+export interface SwingInfo {
+  favorite: boolean
+  tags: string[]
+  notes: string
+  /** For linking the swing to Scorecard shots (Analyze footer) */
+  kind?: SwingKind
+  player?: string | null
+  date?: string
+  createdAt?: string
+  duration?: number
+  shots: ShotLink[]
+}
+
+/** Index info for one file (Analyze's star + shot footer), or null if it's not in the Swing Database. */
+export async function getSwing(absPath: string): Promise<SwingInfo | null> {
   if (!insideRoot(absPath)) return null
   const idx = await loadIndex()
   const e = idx.swings[relKey(absPath)]
-  return { favorite: !!e?.favorite, tags: e?.tags ?? [], notes: e?.notes ?? '' }
+  return {
+    favorite: !!e?.favorite, tags: e?.tags ?? [], notes: e?.notes ?? '',
+    kind: e?.kind, player: e?.player ?? null, date: e?.date, createdAt: e?.createdAt, duration: e?.duration,
+    shots: Array.isArray(e?.shots) ? e!.shots : []
+  }
+}
+
+/**
+ * Tie Scorecard shots to the swing videos they were hit with (all angles of
+ * one swing). Adds to what's there; the same shot is never added twice.
+ */
+export async function linkShot(paths: string[], link: ShotLink): Promise<{ ok: boolean; linked: number }> {
+  if (!link || typeof link.id !== 'string' || typeof link.date !== 'string') return { ok: false, linked: 0 }
+  const idx = await loadIndex()
+  let linked = 0
+  for (const p of paths) {
+    if (typeof p !== 'string' || !insideRoot(p) || !existsSync(p)) continue
+    const key = relKey(p)
+    const entry = idx.swings[key] ?? entryFromFacts(p)
+    const list = Array.isArray(entry.shots) ? entry.shots : []
+    if (!list.some((x) => x.id === link.id)) list.push({ id: link.id, player: link.player ?? null, date: link.date })
+    entry.shots = list
+    idx.swings[key] = entry
+    linked++
+  }
+  if (linked) await saveIndex()
+  return { ok: linked > 0, linked }
 }
 
 async function moveFile(from: string, to: string): Promise<void> {
@@ -716,6 +770,8 @@ export function registerSwingStoreHandlers(): void {
   ipcMain.handle('swings:retag', (_e, path: string, changes: RetagChanges) =>
     typeof path === 'string' ? retagSwing(path, changes ?? {}) : { ok: false, error: 'bad path' })
   ipcMain.handle('swings:rescan', () => rescanSwings())
+  ipcMain.handle('swings:link-shot', (_e, paths: string[], link: ShotLink) =>
+    Array.isArray(paths) ? linkShot(paths, link) : { ok: false, linked: 0 })
 
   /** The whole index (for My Swings / Home). */
   ipcMain.handle('swings:index', async () => {

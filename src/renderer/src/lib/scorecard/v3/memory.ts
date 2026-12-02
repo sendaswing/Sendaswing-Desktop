@@ -6,7 +6,8 @@
  * it twice. For every club key — and NOCLUB for shots with no club — a
  * session entry keeps:
  *  - what the target learning needs: carry ÷ physics target (ratio), ball
- *    speed, smash and club speed of the shots fit to learn from;
+ *    speed, smash and club speed of the shots fit to learn from, and the
+ *    golfer's own launch / spin vs the club's ideal (launchOff, spinRatio);
  *  - the target at the end of the session (TARGET TRACKING over time);
  *  - the session's main pattern ("face closed → misses left"), so the engine
  *    can say when the same thing keeps coming back.
@@ -24,6 +25,14 @@ export interface PoolMemory {
   ballSpeed?: Agg
   smash?: Agg
   clubSpeed?: Agg
+  /**
+   * The golfer's own launch and spin with this club (Dec 1 2026), speed-free:
+   * launch − the club's ideal launch at that shot's ball speed (°), and
+   * spin ÷ the ideal spin at that ball speed. Muscleback vs game-improvement
+   * irons show up here (more spin / less) without any setting.
+   */
+  launchOff?: Agg
+  spinRatio?: Agg
   /** Target carry (yd) and the ball speed (mph) it was set for, at the end of the session */
   target?: number
   targetBallSpeed?: number
@@ -64,6 +73,8 @@ export interface PoolPrior {
   ballSpeed?: Agg
   smash?: Agg
   clubSpeed?: Agg
+  launchOff?: Agg
+  spinRatio?: Agg
 }
 
 export function priorFor(memory: ScorecardMemory | null, pool: string, exceptDate?: string): PoolPrior {
@@ -77,6 +88,8 @@ export function priorFor(memory: ScorecardMemory | null, pool: string, exceptDat
     out.ballSpeed = combine(out.ballSpeed, p.ballSpeed)
     out.smash = combine(out.smash, p.smash)
     out.clubSpeed = combine(out.clubSpeed, p.clubSpeed)
+    out.launchOff = combine(out.launchOff, p.launchOff)
+    out.spinRatio = combine(out.spinRatio, p.spinRatio)
   }
   return out
 }

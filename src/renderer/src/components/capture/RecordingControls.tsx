@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Circle, Square, StretchHorizontal, LayoutDashboard, X, Save, Loader2 } from 'lucide-react'
 import { useCameraStore } from '../../store/cameraStore'
 import { useRecordingStore } from '../../store/recordingStore'
@@ -13,6 +13,7 @@ import { usePlayerStore, useBag } from '../../store/playerStore'
 import { selectClub } from '../../lib/clubSelection'
 import { cn } from '../../lib/utils/cn'
 import { ScorecardWidget } from '../scorecard/ScorecardWidget'
+import { ScorecardPopover, useTodayItems } from '../scorecard/ScorecardPopover'
 import { FirstTimeTip } from '../common/FirstTimeTip'
 import type { GridLayout } from '../../types/camera'
 
@@ -71,32 +72,37 @@ export function RecordingControls() {
   }, [])
 
   const bufferBusy = bufferStatus === 'capturing'
+  // Scorecard popup above the footer (Dec 1 2026)
+  const [scOpen, setScOpen] = useState(false)
+  const todayItems = useTodayItems()
 
   return (
-    <div className="flex flex-col gap-1.5 px-4 py-2 bg-surface-800 border-t border-white/5 shrink-0">
-      {/* Club (left) · Scorecard strip (center) · player (right) */}
+    <div className="relative flex flex-col gap-1.5 px-4 py-2 bg-surface-800 border-t border-white/5 shrink-0">
+      {scOpen && <ScorecardPopover items={todayItems} title="Scorecard · today" onClose={() => setScOpen(false)} />}
+      {/* Club + Scorecard strip (centre, club just left of it) · player (right) */}
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-        {/* Club for the next swing: badges from the player's bag (also the Scorecard's club) */}
-        <div className="relative flex items-center min-w-0">
-        <FirstTimeTip id="capture-club">
-          <b className="text-white/95">Tag the club</b> before you hit. Swings are saved by club and angle, like <span className="font-mono">7i-FO-01.mp4</span>. If you change a tag later, the file is renamed to match.
-        </FirstTimeTip>
-        <ClubSelect
-          value={pendingClub}
-          onChange={selectClub}
-          bag={bag}
-          player={activePlayer}
-          disabled={busy}
-          size={30}
-          up
-          caption=""
-          prompt
-          bagLink
-        />
-        </div>
-        {/* Scorecard runs alongside Capture; it only reads scorecard data */}
-        <div className="flex justify-center min-w-0">
-          <ScorecardWidget />
+        <div />
+        <div className="flex items-center justify-center gap-2 min-w-0">
+          {/* Club for the next swing: badges from the player's bag (also the Scorecard's club) */}
+          <div className="relative flex items-center shrink-0">
+            <FirstTimeTip id="capture-club">
+              <b className="text-white/95">Tag the club</b> before you hit. Swings are saved by club and angle, like <span className="font-mono">7i-FO-01.mp4</span>. If you change a tag later, the file is renamed to match. No club? The Scorecard guesses it from the ball flight.
+            </FirstTimeTip>
+            <ClubSelect
+              value={pendingClub}
+              onChange={selectClub}
+              bag={bag}
+              player={activePlayer}
+              disabled={busy}
+              size={30}
+              up
+              caption=""
+              prompt
+              bagLink
+            />
+          </div>
+          {/* Scorecard runs alongside Capture; it only reads scorecard data. Click → popup */}
+          <ScorecardWidget onOpen={() => setScOpen((x) => !x)} popupOpen={scOpen} />
         </div>
         <div className="flex justify-end min-w-0">
           <ActivePlayerPicker />

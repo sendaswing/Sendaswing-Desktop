@@ -5,6 +5,10 @@ import { useSettingsStore } from '../store/settingsStore'
 import { useCameraStore } from '../store/cameraStore'
 import { RecordingSession } from '../lib/recording/RecordingSession'
 import { usePlayerStore } from '../store/playerStore'
+import { noteRecording } from '../lib/scorecard/swingLink'
+
+/** When the current take started (epoch ms) and whose it is, for pairing with launch-monitor shots */
+let take: { start: number; player: string | null; number: number } | null = null
 
 const sessions = new Map<number, RecordingSession>()
 
@@ -37,6 +41,7 @@ export function useRecorder() {
     if (clip) addClip(clip)
     setSlotRecording(slotIndex, { status: 'saved', sessionId: null })
     setTimeout(() => setSlotRecording(slotIndex, { status: 'idle' }), 2000)
+    return clip ?? null
   }, [])
 
   const stopAll = useCallback(async () => {
@@ -44,7 +49,13 @@ export function useRecorder() {
     if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null }
     setIsRecordingAll(false)
     const indices = Array.from(sessions.keys())
-    await Promise.all(indices.map(stopRecording))
+    const stoppedAt = Date.now()
+    const t = take
+    take = null
+    const clips: Array<{ filePath: string } | null | undefined> = await Promise.all(indices.map(stopRecording))
+    // Tie the take to any launch-monitor shots hit while it was recording
+    const paths = clips.filter((c): c is { filePath: string } => !!c).map((c) => c.filePath)
+    if (t && paths.length) noteRecording(paths, t.start, stoppedAt, t.player, `recording ${t.number}`)
   }, [])
 
   const startAll = useCallback(async (activeSlots: Array<{ index: number; stream: MediaStream; label: string; cameraAngle: string; club: string }>) => {
@@ -72,6 +83,7 @@ export function useRecorder() {
     // Tagged swings are numbered per club (7i-FO-01, 7i-FO-02 …)
     const club = activeSlots.find((s) => s.club)?.club ?? ''
     const swingNumber: number = await (window as any).electronAPI.recording.nextSwingNumber(usePlayerStore.getState().activePlayer, club)
+    take = { start: Date.now(), player: usePlayerStore.getState().activePlayer ?? null, number: swingNumber }
     await Promise.all(activeSlots.map((s) => startRecording(s.index, s.stream, s.label, s.cameraAngle, s.club, swingNumber)))
 
     timerRef.current = setInterval(() => {

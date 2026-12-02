@@ -21,6 +21,7 @@ import { useComparisonStore } from '../../store/comparisonStore'
 import { pairedStart } from '../replay/pairedStart'
 import { usePlayerStore } from '../../store/playerStore'
 import type { Clip } from '../../types/clip'
+import { noteSwing } from '../scorecard/swingLink'
 
 export interface ArmSlot {
   index: number
@@ -121,6 +122,8 @@ class Controller {
     this.mic?.suppress()
     this.updateStatus()
 
+    // Wall-clock time of the strike, for pairing with a launch-monitor shot (swingLink)
+    const strikeAt = Date.now() - (performance.now() - at)
     const { preRollSec, postRollSec, autoReplay } = useSettingsStore.getState()
     const club = useRecordingStore.getState().pendingClub
     // Saved into this player's folder in the Swing Database (null = Guest)
@@ -190,6 +193,8 @@ class Controller {
 
     // Remembered for the stream window, which replays every angle of the swing
     if (clips.length) useRecordingStore.getState().setLastSwingClips(clips)
+    // Tie it to the launch-monitor shot hit with it (Scorecard → Analyze footer)
+    if (clips.length) noteSwing(clips.map((c) => c.filePath), strikeAt, player ?? null, `swing ${swingNumber}`)
 
     if (autoReplay && clips[0]) this.openInAnalyze(clips)
 

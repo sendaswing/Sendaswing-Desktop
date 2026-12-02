@@ -18,14 +18,17 @@ const electronAPI = {
   },
   scorecard: {
     /** The player's personal scorecard + today's session file (Swing Database). */
-    load: (player: string | null): Promise<{ date: string; profile: unknown; session: unknown; profilePath: string; noClub?: unknown; memory?: unknown }> =>
+    load: (player: string | null): Promise<{ date: string; profile: unknown; session: unknown; profilePath: string; noClub?: unknown; memory?: unknown; master?: unknown }> =>
       ipcRenderer.invoke('scorecard:load', player ?? null),
     /** Save today's session file and fold its summary into the personal scorecard (+ engine v3 memory entry). */
-    save: (req: { player: string | null; date: string; session: unknown; summary: unknown; memory?: unknown }): Promise<{ ok: boolean; profile?: unknown; noClub?: unknown; memory?: unknown; error?: string }> =>
+    save: (req: { player: string | null; date: string; session: unknown; summary: unknown; memory?: unknown; master?: unknown }): Promise<{ ok: boolean; profile?: unknown; noClub?: unknown; memory?: unknown; master?: unknown; error?: string }> =>
       ipcRenderer.invoke('scorecard:save', req),
     /** Every earlier day's session file for the player (shots), oldest first. */
     history: (player: string | null): Promise<Array<{ date: string; shots: unknown[] }>> =>
-      ipcRenderer.invoke('scorecard:history', player ?? null)
+      ipcRenderer.invoke('scorecard:history', player ?? null),
+    /** One day's session + memory (Analyze footer) */
+    day: (player: string | null, date: string): Promise<{ date: string; session: unknown; memory: unknown; master?: unknown } | null> =>
+      ipcRenderer.invoke('scorecard:day', player ?? null, date)
   },
   launchMonitor: {
     /** Settings, every connection's status, and this PC's network addresses. */
@@ -161,7 +164,14 @@ const electronAPI = {
     /** Every clip in the Swing Database (Tour Library left out), names + index merged, newest first. */
     list: (): Promise<unknown[]> => ipcRenderer.invoke('swings:list'),
     /** Favorite/tags/notes for one file, or null if it isn't in the Swing Database. */
-    get: (path: string): Promise<{ favorite: boolean; tags: string[]; notes: string } | null> => ipcRenderer.invoke('swings:get', path),
+    get: (path: string): Promise<{
+      favorite: boolean; tags: string[]; notes: string
+      kind?: string; player?: string | null; date?: string; createdAt?: string; duration?: number
+      shots: Array<{ id: string; player: string | null; date: string }>
+    } | null> => ipcRenderer.invoke('swings:get', path),
+    /** Tie a Scorecard shot to the saved swing videos it was hit with */
+    linkShot: (paths: string[], link: { id: string; player: string | null; date: string }): Promise<{ ok: boolean; linked: number }> =>
+      ipcRenderer.invoke('swings:link-shot', paths, link),
     /** Save favorite / tags / notes (index only; the file isn't touched). */
     update: (path: string, patch: { favorite?: boolean; tags?: string[]; notes?: string }): Promise<unknown> =>
       ipcRenderer.invoke('swings:update', path, patch),

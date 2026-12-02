@@ -4,8 +4,10 @@ import { getScoringEngine } from '../lib/scorecard/engine'
 import { canonicalClub, summarize, type ScorecardProfile } from '../lib/scorecard/profile'
 import type { ScoringMode, SessionGrade, SessionOptions, Shot } from '../lib/scorecard/types'
 import { asMemory, type ScorecardMemory } from '../lib/scorecard/v3/memory'
+import { asMasterFile, type MasterFile } from '../lib/scorecard/v3/master'
 import { handFrom } from '../lib/scorecard/physics/anatomy'
 import { usePlayerStore } from './playerStore'
+import { noteShot } from '../lib/scorecard/swingLink'
 
 /**
  * The Scorecard session, shared by the Scorecard tab and the small Scorecard
@@ -52,6 +54,8 @@ interface ScorecardStore {
   noClubProfile: ScorecardProfile | null
   /** Engine v3 memory (<DB>/<Player>/scorecard-memory.json) */
   memory: ScorecardMemory | null
+  /** Master scorecard (<DB>/scorecard-master.json): every golfer's shots per club (Dec 1 2026) */
+  master: MasterFile | null
   mode: ScoringMode
   testShots: number
   /** Club for new shots; '' = no club (optional; graded in the no-club pool) */
@@ -77,10 +81,14 @@ interface ScorecardStore {
   setWidgetCollapsed: (v: boolean) => void
 }
 
-/** What the engine may know about the golfer: handedness (Profile tab), memory, the session date. */
-export function scoringContext(player: string | null, memory: ScorecardMemory | null, date: string): NonNullable<SessionOptions['context']> {
+/**
+ * What the engine may know about the golfer: handedness (Profile tab), memory,
+ * the session date, who it is, and the master scorecard (every golfer on this
+ * PC; the store's copy unless one is passed).
+ */
+export function scoringContext(player: string | null, memory: ScorecardMemory | null, date: string, master?: MasterFile | null): NonNullable<SessionOptions['context']> {
   const handedness = usePlayerStore.getState().byName(player)?.handedness
-  return { hand: handFrom(handedness), memory, date: date || undefined }
+  return { hand: handFrom(handedness), memory, date: date || undefined, player, master: master ?? useScorecardStore.getState().master }
 }
 
 /** Grade the session with the installed engine (null if it has no whole-session grading). */
@@ -131,13 +139,16 @@ export const useScorecardStore = create<ScorecardStore>()(
             session: doc,
             summary: { shots: shots.length - invalid.size, overall: grade?.overall?.grade, clubs: summarize(shots, invalid) },
             // Engine v3 memory for today (sent only when the engine gives one, or to clear an emptied session)
-            ...(grade?.memory !== undefined || !shots.length ? { memory: grade?.memory ?? null } : {})
+            ...(grade?.memory !== undefined || !shots.length ? { memory: grade?.memory ?? null } : {}),
+            // Master scorecard entry for this golfer today (every shot, all golfers)
+            ...(grade?.master !== undefined || !shots.length ? { master: shots.length ? grade?.master ?? null : null } : {})
           })
           if (r?.ok) {
             set({
               profile: r.profile as ScorecardProfile,
               noClubProfile: (r.noClub as ScorecardProfile) ?? get().noClubProfile,
               memory: asMemory(r.memory) ?? get().memory,
+              master: asMasterFile(r.master) ?? get().master,
               saveError: null
             })
           }
@@ -156,6 +167,7 @@ export const useScorecardStore = create<ScorecardStore>()(
         profilePath: '',
         noClubProfile: null,
         memory: null,
+        master: null,
         mode: 'live',
         testShots: 15,
         currentClub: '',
@@ -179,10 +191,11 @@ export const useScorecardStore = create<ScorecardStore>()(
             profilePath: r?.profilePath ?? '',
             noClubProfile: (r?.noClub as ScorecardProfile) ?? null,
             memory: asMemory(r?.memory),
+            master: asMasterFile(r?.master),
             // Older sessions said "7 Iron"; shots use club keys (7i) now
             shots: Array.isArray(session?.shots) ? session!.shots.map((x) => ({ ...x, club: x.club ? canonicalClub(x.club) : x.club })) : [],
-            mode: session?.mode === 'test' ? 'test' : 'live',
-            testShots: typeof session?.testShots === 'number' ? session.testShots : get().testShots,
+            // Test mode is gone (the Combine test replaces it later); every session grades live
+            mode: 'live',
             saveError: null
           })
         },
@@ -197,6 +210,8 @@ export const useScorecardStore = create<ScorecardStore>()(
           }
           if (shot.club) shot.club = canonicalClub(shot.club)
           set((s) => ({ shots: [...s.shots, shot], currentClub: shot.club || s.currentClub }))
+          // A launch-monitor shot may belong to a swing being saved in Capture (Analyze footer)
+          if (shot.source === 'launch-monitor') noteShot(shot.id, player, get().date, shot.at)
           await save()
           return shot
         },

@@ -9,6 +9,10 @@
  * What can be filled, best source first:
  *  - Exact arithmetic: smash = ball ÷ club speed (and the other two from it);
  *    face to path = face − path (and the other two from it).
+ *  - Face, path and face to path from the start direction + spin axis when
+ *    the sim gives no club data (Dec 1 2026, physics/anatomy.ts
+ *    estimateFacePath: spin axis → face to path through the spin loft, start
+ *    line → face). Shown with *, never saved into the shot.
  *  - Start direction from face angle (+ path): face × share + path × rest
  *    (physics/anatomy.ts faceShare).
  *  - Physics (physics/flight.ts) from ball speed + launch + spin (+ spin axis
@@ -20,7 +24,7 @@ import type { ShotMetrics } from '../types'
 import { fittedFlight, type TourRow } from '../physics/tourTable'
 import { simulate } from '../physics/flight'
 import { rollOfFlight } from '../physics/rollout'
-import { ANATOMY_TUNING } from '../physics/anatomy'
+import { ANATOMY_TUNING, estimateFacePath } from '../physics/anatomy'
 
 export interface Filled {
   metrics: ShotMetrics
@@ -52,6 +56,19 @@ export function fillIn(src: ShotMetrics, row: TourRow | null): Filled {
   if (num(m.faceAngle) && num(m.clubPath)) put('faceToPath', m.faceAngle - m.clubPath)
   if (num(m.faceToPath) && num(m.clubPath)) put('faceAngle', m.faceToPath + m.clubPath)
   if (num(m.faceAngle) && num(m.faceToPath)) put('clubPath', m.faceAngle - m.faceToPath)
+
+  // No club data: face to path from the spin axis, face and path from the start line
+  if (!num(m.faceAngle) || !num(m.clubPath) || !num(m.faceToPath)) {
+    const fp = estimateFacePath(m, row, {
+      faceToPath: num(m.faceToPath) ? m.faceToPath : undefined,
+      faceAngle: num(m.faceAngle) ? m.faceAngle : undefined,
+      clubPath: num(m.clubPath) ? m.clubPath : undefined
+    })
+    if (fp.faceToPath !== undefined) put('faceToPath', fp.faceToPath)
+    if (fp.faceAngle !== undefined) put('faceAngle', fp.faceAngle)
+    if (fp.clubPath !== undefined) put('clubPath', fp.clubPath)
+    if (num(m.faceAngle) && num(m.clubPath)) put('faceToPath', m.faceAngle - m.clubPath)
+  }
 
   // Start direction from the face (and path): the ball starts mostly where the face points
   if (num(m.faceAngle)) {

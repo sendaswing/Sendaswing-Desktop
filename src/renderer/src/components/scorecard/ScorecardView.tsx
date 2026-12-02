@@ -30,6 +30,9 @@ import { useScorecardHistory } from '../../lib/scorecard/useScorecardHistory'
 import { missPoint, type MissPoint } from '../../lib/scorecard/analysis'
 import { CALIBRATED_SHOTS, clubShotCount, expectedFor, fmtNum, poolKey, type ClubAggs, type Deviation } from '../../lib/scorecard/profile'
 import { ScorecardIntro } from './ScorecardIntro'
+import { HandednessPrompt } from './HandednessPrompt'
+import { useRating } from '../../lib/scorecard/useRating'
+import type { Rating } from '../../lib/scorecard/rating'
 import { ClubPicker } from './ClubPicker'
 import { ShotPlot } from './ShotPlot'
 import { ClubBadge } from '../common/ClubBadge'
@@ -81,7 +84,7 @@ function Card({ title, icon, right, className, children }: {
 }
 
 /** A grade in a gold ring with ticks, like the art icons */
-function GradeRing({ value, size = 84, muted = false }: { value: number | undefined; size?: number; muted?: boolean }) {
+export function GradeRing({ value, size = 84, muted = false }: { value: number | undefined; size?: number; muted?: boolean }) {
   const has = value !== undefined
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" className={cn('shrink-0', has ? gradeColor(value) : 'text-gold-300/40')} aria-label={has ? `Grade ${Math.round(value!)}` : 'No grade yet'}>
@@ -191,7 +194,7 @@ const HEADLINE: Array<{ key: keyof ShotMetrics; icon: string }> = [
   { key: 'spinRate', icon: scSpin }
 ]
 
-function MetricTiles({ shot, devs, requires, filled, estimated, expectedRoll }: {
+export function MetricTiles({ shot, devs, requires, filled, estimated, expectedRoll }: {
   shot: Shot | null
   devs: Deviation[]
   requires?: Array<keyof ShotMetrics>
@@ -268,13 +271,13 @@ function MetricTiles({ shot, devs, requires, filled, estimated, expectedRoll }: 
   )
 }
 
-function ScoreBreakdown({ score }: { score: ShotScore }) {
+export function ScoreBreakdown({ score }: { score: ShotScore }) {
   return (
     <div className="flex flex-col gap-3">
       {score.breakdown.map((b) => (
-        <div key={b.label} className="flex flex-col gap-1">
-          <div className="flex justify-between text-xs"><span className="text-white/65">{b.label}</span><span className="font-semibold text-white/85 tabular-nums">{Math.round(b.value)}</span></div>
-          <Bar value={b.value} />
+        <div key={b.label} className={cn('flex flex-col gap-1', b.value === undefined && 'opacity-60')}>
+          <div className="flex justify-between text-xs"><span className="text-white/65">{b.label}</span><span className="font-semibold text-white/85 tabular-nums">{b.value !== undefined ? Math.round(b.value) : '—'}</span></div>
+          {b.value !== undefined ? <Bar value={b.value} /> : <div className="h-1.5 rounded-full border border-dashed border-white/15" />}
           {b.detail && <p className="text-[11px] text-white/40">{b.detail}</p>}
         </div>
       ))}
@@ -378,6 +381,27 @@ function SessionPanel({ session }: { session: SessionGrade }) {
 }
 
 /** What the app has learned about this golfer, per club (saved sessions + today). */
+/** All-time rating per club (lib/scorecard/rating.ts): the handicap replacement */
+function AllTimeCard({ rating }: { rating: Rating }) {
+  const shown = rating.clubs.filter((c) => c.shots >= 1)
+  return (
+    <Card title="All-time rating" icon={scBell} right={<span className="text-[11px] text-white/35">Every shot you’ve hit · average minus half the spread · harder to raise near the top · no-club shots count half for the club they look like</span>}>
+      <div className="grid gap-2 grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
+        {shown.map((c) => (
+          <div key={c.club} className="flex items-center gap-3 rounded-xl bg-forest-950/70 border border-white/[0.07] px-3 py-2">
+            <ClubBadge club={c.club} size={28} />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-white/75 truncate">{clubName(c.club) || clubLabel(c.club)}</p>
+              <p className="text-[10px] text-white/40">{Math.round(c.shots)} shots · avg {Math.round(c.mean)} ±{Math.round(c.spread)}</p>
+            </div>
+            <span className={cn('font-serif text-xl font-bold tabular-nums', c.shots < 5 ? 'text-white/35' : gradeColor(c.rating))} title={c.shots < 5 ? 'Counts toward your rating from 5 shots' : undefined}>{Math.round(c.rating)}</span>
+          </div>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
 function YourNumbers({ learned, clubs }: { learned: ClubAggs; clubs: string[] }) {
   // The bag plus any other club with shots, longest first; OTHER and no club share one row (No club, last)
   const rows = sortClubs([...new Set([...clubs, ...Object.keys(learned)].map(poolKey))]).filter((c) => clubShotCount(learned, c) > 0)
@@ -434,10 +458,7 @@ function dayTitle(date: string): string {
 export function ScorecardView() {
   const { engine, clubs, bag, shots, session, learned, deviationsFor } = useScorecard()
   const history = useScorecardHistory()
-  const mode = useScorecardStore((s) => s.mode)
-  const testShots = useScorecardStore((s) => s.testShots)
-  const setMode = useScorecardStore((s) => s.setMode)
-  const setTestShots = useScorecardStore((s) => s.setTestShots)
+  const { rating } = useRating()
   const currentClub = useScorecardStore((s) => s.currentClub)
   // Also sets Capture's club (one club for the session)
   const setClub = selectClub
@@ -504,7 +525,7 @@ export function ScorecardView() {
   const clubPicked = clubPool !== NO_CLUB
   const clubRow = clubPicked ? session?.clubs.find((c) => c.club === clubPool) : undefined
   const noClubRow = session?.clubs.find((c) => c.club === NO_CLUB)
-  const rowValue = (c: ClubSessionGrade | undefined): number | undefined => (c ? (mode === 'live' ? c.running ?? c.grade : c.grade) : undefined)
+  const rowValue = (c: ClubSessionGrade | undefined): number | undefined => (c ? c.running ?? c.grade : undefined)
   const plotClub = selected ? selected.club : currentClub
 
   return (
@@ -529,31 +550,8 @@ export function ScorecardView() {
             </p>
           </div>
           <div className="flex-1" />
-          {engine?.gradeSession && (
-            <div className="flex items-center gap-2">
-              <div className="flex rounded-lg bg-black/30 p-0.5 text-xs">
-                {(['live', 'test'] as const).map((m) => (
-                  <button
-                    key={m}
-                    onClick={() => setMode(m)}
-                    title={m === 'live' ? 'Running grade as shots come in' : 'A set number of shots per club, graded at the end'}
-                    className={cn('px-3 py-1.5 rounded-md capitalize', mode === m ? 'bg-gold-500 text-forest-950 font-semibold' : 'text-white/55 hover:text-white')}
-                  >{m}</button>
-                ))}
-              </div>
-              {mode === 'test' && (
-                <label className="flex items-center gap-1.5 text-xs text-white/50">
-                  <input
-                    type="number" min={3} max={50} value={testShots}
-                    onChange={(e) => setTestShots(Math.max(3, Math.min(50, Number(e.target.value) || 15)))}
-                    className="w-14 h-7 px-2 rounded-md bg-black/30 border border-white/10 text-white/85 outline-none"
-                  /> shots per club
-                </label>
-              )}
-            </div>
-          )}
-          <button disabled title="Coming later: a set test you can repeat, with high scores" className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs text-white/30 border border-white/10 cursor-not-allowed">
-            <Trophy size={13} /> High-score test · soon
+          <button disabled title="Coming soon: a standard test like the Trackman Combine — set targets per club, one score you can repeat and compare" className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs text-white/30 border border-white/10 cursor-not-allowed">
+            <Trophy size={13} /> Combine test · Coming soon
           </button>
           <button disabled title="Coming later: read the sim / launch monitor screen after each shot" className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs text-gold-300/50 border border-gold-500/30 cursor-not-allowed">
             <ScanLine size={13} /> Scan screen · soon
@@ -584,8 +582,10 @@ export function ScorecardView() {
 
           {entering && <ManualEntry clubs={clubs} defaultClub={currentClub} onAdd={(s) => { void addShot(s) }} onClose={() => setEntering(false)} />}
 
-          {/* The three scores */}
-          <div className="grid gap-3 grid-cols-1 lg:grid-cols-3">
+          <HandednessPrompt player={player} />
+
+          {/* The scores: session, this club, no club, all-time */}
+          <div className="grid gap-3 grid-cols-1 lg:grid-cols-2 2xl:grid-cols-4">
             <ScoreMedallion
               kicker="Session"
               icon={scTarget}
@@ -602,7 +602,7 @@ export function ScorecardView() {
               kicker="This club"
               value={rowValue(clubRow)}
               badge={<ClubBadge club={clubPicked ? clubPool : ''} size={28} selected={clubPicked} />}
-              title={clubPicked ? `${clubName(clubPool)}${mode === 'live' ? ' · running' : ''}` : 'No club picked'}
+              title={clubPicked ? `${clubName(clubPool)} · running` : 'No club picked'}
               lines={[
                 clubPicked
                   ? clubRow ? `${clubRow.shots} shot${clubRow.shots === 1 ? '' : 's'} today · ${clubShotCount(learned, clubPool) >= CALIBRATED_SHOTS ? 'numbers known' : 'learning'}` : 'No shots with this club yet today'
@@ -614,7 +614,17 @@ export function ScorecardView() {
               value={rowValue(noClubRow)}
               badge={<ClubBadge club="" size={28} />}
               title="Overall pattern"
-              lines={[noClubRow ? `${noClubRow.shots} shot${noClubRow.shots === 1 ? '' : 's'} today · graded by ball flight` : 'Shots hit without picking a club']}
+              lines={[noClubRow ? `${noClubRow.shots} shot${noClubRow.shots === 1 ? '' : 's'} today · club guessed from the ball flight` : 'Shots hit without picking a club']}
+            />
+            <ScoreMedallion
+              kicker="All-time"
+              icon={scBell}
+              value={rating?.overall}
+              title="Your rating"
+              lines={[
+                rating ? `${Math.round(rating.shots)} shots${rating.provisional ? ' · provisional' : ''}${rating.spread !== undefined ? ` · ±${Math.round(rating.spread)} spread` : ''}` : 'Builds with every shot you hit',
+                'Every shot counts · harder to raise the better you get'
+              ]}
             />
           </div>
 
@@ -733,7 +743,7 @@ export function ScorecardView() {
                   <div className="flex items-center gap-3 rounded-xl bg-forest-950/70 border border-white/[0.07] p-2">
                     <img src={strikeFace} alt="" className="w-16 h-16 rounded-lg object-cover" />
                     <div className="min-w-0">
-                      <p className="text-xs text-white/75">Strike {Math.round(strike.value)}</p>
+                      <p className="text-xs text-white/75">Strike {strike.value !== undefined ? Math.round(strike.value) : '— no data'}</p>
                       <p className="text-[11px] text-white/40">{strike.detail}</p>
                       <p className="text-[10px] text-white/25 mt-0.5">Where on the face: coming with screen scan</p>
                     </div>
@@ -755,6 +765,7 @@ export function ScorecardView() {
           </div>
 
           {session && <SessionPanel session={session} />}
+          {rating && <AllTimeCard rating={rating} />}
           <YourNumbers learned={learned} clubs={clubs} />
           {profilePath && (
             <p className="text-[10px] text-white/25">

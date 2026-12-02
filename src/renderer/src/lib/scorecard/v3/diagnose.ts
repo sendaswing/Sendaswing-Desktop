@@ -6,8 +6,10 @@
  * one can be named:
  *
  *   SIDE  (golfer-relative: + = open / slice side)
- *     face  — the clubface to the target sets the start line (face angle, or
- *             launch direction when the face isn't measured)
+ *     face  — the clubface to the target sets most of the start line (face
+ *             angle, or launch direction when the face isn't known)
+ *     clubPath — when face AND path are known (read, or worked out from start
+ *             line + spin axis, Dec 1 2026), the path's share of the start line
  *     path  — face to path (or spin axis) bends it: the curve
  *   DEPTH (+ = long)
  *     strike — smash below the golfer's usual: ball speed lost on the face
@@ -15,7 +17,9 @@
  *     face   — Brendan's rule: a closed face launches lower with less spin
  *              (longer), an open face higher with more (shorter). When launch
  *              and spin move the way the face says, those yards go to the FACE
- *     launchSpin — launch/spin away from ideal that the face doesn't explain
+ *     launchSpin — launch/spin away from the golfer's usual for this club
+ *              (learned; the club's ideal until they have shots) that the
+ *              face doesn't explain
  *     other — whatever is left
  *
  * Yards come from the physics (physics/flight.ts): e.g. the carry at the
@@ -28,7 +32,7 @@
  * saves it to memory and says when it keeps coming back.
  */
 import type { ShotCause, ShotDiagnosis, ShotMetrics, SessionPattern } from '../types'
-import { shotAnatomy, faceEffect, toOpenSide, type Hand } from '../physics/anatomy'
+import { ANATOMY_TUNING, shotAnatomy, shotShape, faceEffect, toOpenSide, type Hand } from '../physics/anatomy'
 import { fittedFlight, idealFlight, idealLaunch, type TourRow } from '../physics/tourTable'
 
 export const DIAG_TUNING = {
@@ -45,7 +49,9 @@ export const DIAG_TUNING = {
   patternMin: 2,
   patternShare: 0.4,
   /** Smash this far under the golfer's usual counts as a strike loss */
-  strikeTolerance: 0.01
+  strikeTolerance: 0.01,
+  /** Face + curve count as one clubface problem only when the face's start line is at least this share of the curve */
+  faceMergeShare: 0.3
 }
 
 const r0 = (v: number): string => String(Math.round(Math.abs(v)))
@@ -68,6 +74,22 @@ export interface DiagnoseInput {
   usualBallSpeed: number
   usualSmash?: number
   usualClubSpeed?: number
+  /**
+   * The golfer's own launch / spin with this club (learned, faded in from the
+   * ideal): launch = ideal + launchOff, spin = ideal × spinRatio. Launch and
+   * spin are judged against THIS, not the tour ideal (Dec 1 2026): a
+   * muscleback spins more than a game-improvement iron, and that's not a miss.
+   */
+  usualLaunch?: { launchOff: number; spinRatio: number; shots: number; from?: 'master' }
+}
+
+/** What this golfer usually launches and spins with this club at ball speed v */
+function refLaunch(row: TourRow, v: number, u: DiagnoseInput['usualLaunch']): { ballSpeed: number; launch: number; spin: number; label: string } {
+  const ideal = idealLaunch(row, v)
+  if (!u) return { ...ideal, label: 'ideal' }
+  // Starts from everyone's usual on this PC (master scorecard) once the club has 20 shots there
+  const label = u.shots > 0 ? 'your usual' : u.from === 'master' ? 'the usual here' : 'ideal'
+  return { ...ideal, launch: ideal.launch + u.launchOff, spin: ideal.spin * u.spinRatio, label }
 }
 
 export function diagnoseShot(x: DiagnoseInput): ShotDiagnosis {
@@ -82,13 +104,20 @@ export function diagnoseShot(x: DiagnoseInput): ShotDiagnosis {
 
   // ── Side: start line (face) + curve (path) ──
   let faceSide = 0
+  let pathStartSide = 0
   let pathSide = 0
   const faceMetric: keyof ShotMetrics | undefined = m.faceAngle !== undefined ? 'faceAngle' : m.launchDirection !== undefined ? 'launchDirection' : m.spinAxis !== undefined ? 'spinAxis' : undefined
   if (anat.startOpen !== undefined) {
     faceSide = anat.startOpen
     pathSide = anat.curveOpen ?? 0
+    // Face and path both known: the face starts it share × face, the path the rest
+    if (m.faceAngle !== undefined && m.clubPath !== undefined && carry > 0) {
+      const share = row.line === 'wood' ? ANATOMY_TUNING.faceShareWood : ANATOMY_TUNING.faceShareIron
+      faceSide = toOpenSide(carry * Math.tan((share * m.faceAngle * Math.PI) / 180), hand)
+      pathStartSide = anat.startOpen - faceSide
+    }
   }
-  let otherSide = side - faceSide - pathSide
+  let otherSide = side - faceSide - pathStartSide - pathSide
 
   // ── Depth: ball speed (strike + swing speed), launch/spin (face or not), rest ──
   const v = m.ballSpeed ?? x.usualBallSpeed
@@ -111,21 +140,22 @@ export function diagnoseShot(x: DiagnoseInput): ShotDiagnosis {
     }
   }
   let launchSpinDepth = 0
+  const ref = refLaunch(row, v, x.usualLaunch)
+  const refCarry = fittedFlight(row, ref).carry
   if (!x.noClub && m.launchAngle !== undefined && m.spinRate !== undefined) {
     const at = fittedFlight(row, { ballSpeed: v, launch: m.launchAngle, spin: m.spinRate }).carry
-    launchSpinDepth = (at - idealFlight(row, v).carry) * x.ratio
+    launchSpinDepth = (at - refCarry) * x.ratio
   }
   // Brendan's rule: launch and spin moving the way the face says → the face
   let faceDepth = 0
   const face = anat.face
   if (launchSpinDepth !== 0 && face && face.state !== 'square' && m.launchAngle !== undefined && m.spinRate !== undefined) {
-    const ideal = idealLaunch(row, v)
     const e = faceEffect(face.openDeg)
-    const lowAndLess = m.launchAngle < ideal.launch && m.spinRate < ideal.spin
-    const highAndMore = m.launchAngle > ideal.launch && m.spinRate > ideal.spin
+    const lowAndLess = m.launchAngle < ref.launch && m.spinRate < ref.spin
+    const highAndMore = m.launchAngle > ref.launch && m.spinRate > ref.spin
     if ((face.state === 'closed' && lowAndLess) || (face.state === 'open' && highAndMore)) {
       // The share the face explains: its expected carry change, capped at what happened
-      const expected = (fittedFlight(row, { ballSpeed: v, launch: ideal.launch + e.launchDeg, spin: ideal.spin * e.spin }).carry - idealFlight(row, v).carry) * x.ratio
+      const expected = (fittedFlight(row, { ballSpeed: v, launch: ref.launch + e.launchDeg, spin: ref.spin * e.spin }).carry - refCarry) * x.ratio
       faceDepth = Math.sign(launchSpinDepth) === Math.sign(expected) ? (Math.abs(expected) >= Math.abs(launchSpinDepth) ? launchSpinDepth : expected) : 0
       launchSpinDepth -= faceDepth
     }
@@ -145,14 +175,25 @@ export function diagnoseShot(x: DiagnoseInput): ShotDiagnosis {
       text: `Clubface ${r1(faceVal)}°${star(faceEst)} ${closed ? 'closed' : 'open'}${faceMetric === 'faceAngle' ? '' : ' (from start line)'} → ${parts.join('; ')}`
     })
   }
+  if (Math.abs(pathStartSide) >= T.minYd && m.clubPath !== undefined) {
+    const e = est('clubPath')
+    const pv = toOpenSide(m.clubPath, hand) // + = in-to-out for either hand
+    causes.push({
+      key: 'clubPath', metric: 'clubPath', value: pv, sideYd: pathStartSide, depthYd: 0, estimated: e,
+      text: `Club path ${r1(pv)}°${star(e)} ${pv >= 0 ? 'in-to-out' : 'out-to-in'} → started ${r0(pathStartSide)} yd ${sideWord(pathStartSide, hand)}`
+    })
+  }
   const ftp = m.faceToPath !== undefined ? toOpenSide(m.faceToPath, hand) : m.spinAxis !== undefined ? toOpenSide(m.spinAxis, hand) : undefined
   const ftpMetric: keyof ShotMetrics = m.faceToPath !== undefined ? 'faceToPath' : 'spinAxis'
   // One clubface problem: face closed (or open) to the target AND to the path
   // the same way → the start line and the curve are both the face's doing
   // (Brendan: "always misses left because the clubface was closed").
   const faceCause = causes.find((c) => c.key === 'face')
+  // Only when the face's own start line is a real part of it (Dec 1 2026: a
+  // 2°* closed face with a 16 yd hook is a face-to-path problem, not a face one)
   const sameWay = faceCause && faceVal !== undefined && ftp !== undefined && Math.abs(pathSide) >= T.minYd &&
-    Math.sign(faceVal) === Math.sign(ftp) && Math.sign(faceSide || pathSide) === Math.sign(pathSide)
+    Math.sign(faceVal) === Math.sign(ftp) && Math.sign(faceSide || pathSide) === Math.sign(pathSide) &&
+    Math.abs(faceSide) >= T.faceMergeShare * Math.abs(pathSide)
   if (faceCause && sameWay) {
     const closed = faceVal! < 0
     const e = est(ftpMetric)
@@ -195,12 +236,11 @@ export function diagnoseShot(x: DiagnoseInput): ShotDiagnosis {
     })
   }
   if (Math.abs(launchSpinDepth) >= T.minYd && m.launchAngle !== undefined && m.spinRate !== undefined) {
-    const ideal = idealLaunch(row, v)
     const e = est('launchAngle') || est('spinRate')
     causes.push({
-      key: 'launchSpin', metric: Math.abs(m.spinRate / ideal.spin - 1) > Math.abs(m.launchAngle / ideal.launch - 1) ? 'spinRate' : 'launchAngle',
-      value: m.spinRate - ideal.spin, sideYd: 0, depthYd: launchSpinDepth, estimated: e,
-      text: `Launch ${r1(m.launchAngle)}°${star(est('launchAngle'))} / spin ${Math.round(m.spinRate)}${star(est('spinRate'))} vs ideal ${r1(ideal.launch)}° / ${Math.round(ideal.spin)} → ${r0(launchSpinDepth)} yd ${depthWord(launchSpinDepth)}`
+      key: 'launchSpin', metric: Math.abs(m.spinRate / ref.spin - 1) > Math.abs(m.launchAngle / ref.launch - 1) ? 'spinRate' : 'launchAngle',
+      value: m.spinRate - ref.spin, sideYd: 0, depthYd: launchSpinDepth, estimated: e,
+      text: `Launch ${r1(m.launchAngle)}°${star(est('launchAngle'))} / spin ${Math.round(m.spinRate)}${star(est('spinRate'))} vs ${ref.label} ${r1(ref.launch)}° / ${Math.round(ref.spin)} → ${r0(launchSpinDepth)} yd ${depthWord(launchSpinDepth)}`
     })
   }
   if (anat.startOpen === undefined && Math.abs(side) >= T.minYd) otherSide = side
@@ -217,28 +257,35 @@ export function diagnoseShot(x: DiagnoseInput): ShotDiagnosis {
   }
   causes.sort((a, b) => Math.hypot(b.sideYd, b.depthYd) - Math.hypot(a.sideYd, a.depthYd))
 
+  // ── Shot shape (coach's words) ──
+  const launchOff = !x.noClub && m.launchAngle !== undefined ? m.launchAngle - ref.launch : undefined
+  const shape = shotShape(anat, m.carry, launchOff)
+
   // ── Shot summary ──
   const tol = Math.max(T.onTargetYd, T.onTargetShare * x.target)
   const missText = `${r0(depth)} yd ${depthWord(depth)}${m.offline !== undefined ? `, ${r0(side)} yd ${sideWord(side, hand)}` : ''} of the ${Math.round(x.target)} yd target`
   let summary: string
+  const lead = shape ? `${shape}: ` : ''
   if (Math.abs(depth) <= tol && Math.abs(side) <= tol) {
-    summary = `On target: ${missText}.`
+    summary = `On target${shape ? ` (${shape.toLowerCase()})` : ''}: ${missText}.`
   } else if (!causes.length) {
-    summary = `${missText[0].toUpperCase()}${missText.slice(1)}.`
+    summary = `${lead}${lead ? missText : missText[0].toUpperCase() + missText.slice(1)}.`
   } else {
     const [a, b] = causes
-    summary = `${missText[0].toUpperCase()}${missText.slice(1)}. Main cause: ${a.text}.`
+    summary = `${lead}${lead ? missText : missText[0].toUpperCase() + missText.slice(1)}. Main cause: ${a.text}.`
     const showB = !!b && Math.hypot(b.sideYd, b.depthYd) >= T.secondShare * Math.hypot(a.sideYd, a.depthYd)
     if (showB) summary += ` Also: ${b.text}.`
-    if (a.estimated || (showB && b.estimated)) summary += ' (* = filled in, not from the sim.)'
+    if (a.estimated || (showB && b.estimated)) summary += ' (* = worked out by the Scorecard, not measured by the sim.)'
   }
-  return { causes, summary, depthYd: depth, sideYd: side }
+  return { causes, summary, depthYd: depth, sideYd: side, shape }
 }
 
 // ── Session pattern ─────────────────────────────────────────────────────────
 const CAUSE_NAME: Record<ShotCause['key'], string> = {
-  face: 'Clubface', path: 'Face to path', strike: 'Strike', speed: 'Swing speed', launchSpin: 'Launch and spin', other: 'Distance/direction control'
+  face: 'Clubface', clubPath: 'Club path', path: 'Face to path', strike: 'Strike', speed: 'Swing speed', launchSpin: 'Launch and spin', other: 'Distance/direction control'
 }
+/** With no face-to-path number the curve cause is the spin axis itself: call it that (Dec 1 2026) */
+const causeName = (key: ShotCause['key'], metric?: keyof ShotMetrics): string => (key === 'path' && metric === 'spinAxis' ? 'Curve' : CAUSE_NAME[key])
 
 function causeSign(c: ShotCause): 1 | -1 {
   if (c.value !== undefined && c.value !== 0) return c.value > 0 ? 1 : -1
@@ -246,10 +293,13 @@ function causeSign(c: ShotCause): 1 | -1 {
   return main >= 0 ? 1 : -1
 }
 
-function directionWords(key: ShotCause['key'], sign: 1 | -1): string {
+function directionWords(key: ShotCause['key'], sign: 1 | -1, metric?: keyof ShotMetrics): string {
   switch (key) {
     case 'face': return sign < 0 ? 'closed' : 'open'
-    case 'path': return sign < 0 ? 'closed to the path' : 'open to the path'
+    case 'clubPath': return sign < 0 ? 'out-to-in' : 'in-to-out'
+    case 'path':
+      if (metric === 'spinAxis') return sign < 0 ? 'hook spin' : 'slice spin'
+      return sign < 0 ? 'closed to the path' : 'open to the path'
     case 'strike': return sign < 0 ? 'off-centre (smash below usual)' : 'better than usual'
     case 'speed': return sign < 0 ? 'slower than usual' : 'faster than usual'
     case 'launchSpin': return sign < 0 ? 'less spin than ideal' : 'more spin than ideal'
@@ -281,16 +331,22 @@ export function sessionPattern(shots: Array<{ grade: number; diagnosis?: ShotDia
   const avgValue = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : undefined
   const avgSideYd = best.list.reduce((a, x) => a + x.d.sideYd, 0) / n
   const avgDepthYd = best.list.reduce((a, x) => a + x.d.depthYd, 0) / n
-  const metric = best.list[0].c.metric
-  const unit = best.key === 'face' || best.key === 'path' ? '°' : best.key === 'speed' ? ' mph' : best.key === 'launchSpin' ? ' rpm' : ''
+  // The most common number behind it (face to path read or worked out, or the spin axis)
+  const metricCount = new Map<string, number>()
+  for (const x of best.list) if (x.c.metric) metricCount.set(x.c.metric, (metricCount.get(x.c.metric) ?? 0) + 1)
+  const metric = ([...metricCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? best.list[0].c.metric) as keyof ShotMetrics | undefined
+  const unit = best.key === 'face' || best.key === 'path' || best.key === 'clubPath' ? '°' : best.key === 'speed' ? ' mph' : best.key === 'launchSpin' ? ' rpm' : ''
+  const estStar = best.list.some((x) => x.c.estimated) ? '*' : ''
   const valText = avgValue !== undefined
-    ? best.key === 'strike' ? ` (avg smash ${avgValue >= 0 ? '+' : '−'}${Math.abs(avgValue).toFixed(2)} vs usual)` : ` (avg ${r1(avgValue)}${unit} ${directionWords(best.key, best.sign).split(' ')[0]})`
+    ? best.key === 'strike' ? ` (avg smash ${avgValue >= 0 ? '+' : '−'}${Math.abs(avgValue).toFixed(2)} vs usual)`
+      : best.key === 'path' && metric === 'spinAxis' ? ` (avg spin axis ${r1(avgValue)}°${estStar})`
+      : ` (avg ${r1(avgValue)}${unit}${unit === '°' ? estStar : ''} ${directionWords(best.key, best.sign, metric).split(' ')[0]})`
     : ''
   const missParts: string[] = []
   if (Math.abs(avgSideYd) >= 2) missParts.push(`${r0(avgSideYd)} yd ${sideWord(avgSideYd, hand)}`)
   if (Math.abs(avgDepthYd) >= 2) missParts.push(`${r0(avgDepthYd)} yd ${depthWord(avgDepthYd)}`)
   const estimated = best.list.some((x) => x.c.estimated)
-  const dir = directionWords(best.key, best.sign)
-  const text = `${CAUSE_NAME[best.key]} was the problem: ${dir ? `${dir} on` : 'no single number behind'} ${n} of ${low.length} low-scoring shots${valText}${missParts.length ? ` → misses ${missParts.join(', ')} on average` : ''}.${estimated ? ' (Some numbers filled in *.)' : ''}`
+  const dir = directionWords(best.key, best.sign, metric)
+  const text = `${causeName(best.key, metric)} was the problem: ${dir ? `${dir} on` : 'no single number behind'} ${n} of ${low.length} low-scoring shots${valText}${missParts.length ? ` → misses ${missParts.join(', ')} on average` : ''}.${estimated ? ' (* = worked out by the Scorecard, not measured by the sim.)' : ''}`
   return { key: best.key, sign: best.sign, count: n, of: low.length, avgValue, metric, avgSideYd, avgDepthYd, text }
 }
