@@ -145,7 +145,8 @@ Merge it into main only after Beta 1 has shipped.
 - [x] Online profiles live on **sendaswing.com** (WordPress), login = your site account — plan in `docs/ONLINE-PROFILES.md`
 - [x] **Terms & Conditions:** new profiles tick "I agree to the Terms & Conditions" (the terms say 18+ use; no separate age box). Older profiles are asked, not blocked. **Read the draft wording** (tap the link on the profile form) and tell Claude what to change
 - [x] Plan: **one account** — sign up on the site or in the app (same email, name, terms); the other side picks it up
-- [ ] Website: Terms page with the same 18+ line, and the sign-up form's terms checkbox pointing to it
+- [x] Website: Terms updated (18+, one account, usernames, leaderboards/tournaments) + sign-up form has the Terms checkbox
+- [ ] Website: look over the 3 **draft** pages (Sendaswing Desktop, Leaderboards, Tournaments) → publish + add to the menu when ready
 - [x] **Email + username required** on profiles; the username shows on leaderboards (older beta profiles are asked when next edited)
 - [ ] Check: does your web host allow custom plugins + database tables?
 - [ ] Scorecard engine updates as beta testing finds them
