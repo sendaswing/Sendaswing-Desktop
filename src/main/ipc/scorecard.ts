@@ -40,7 +40,7 @@
  */
 import { ipcMain } from 'electron'
 import { existsSync, mkdirSync } from 'fs'
-import { readFile, writeFile, rename, readdir } from 'fs/promises'
+import { readFile, writeFile, rename, readdir, unlink } from 'fs/promises'
 import { join } from 'path'
 import log from 'electron-log/main'
 import { swingRoot, playerFolderName, todayFolderName } from './swingStore'
@@ -238,6 +238,121 @@ function saveNoClub(player: string | null, date: string, agg: Record<string, Agg
   const p = noClubQueue.then(run, run)
   noClubQueue = p.catch(() => undefined)
   return p
+}
+
+// ── Golfer moves (D23, Dec 2 2026; used by golferMove.ts) ────────────────────
+//
+// The day file (<Player>/<date>/scorecard.json) holds the shots. Everything else
+// for that day (personal summary, memory, no-club pool, master entry) is built
+// from those shots by the engine, so after a move the old golfer's entries are
+// removed and the renderer regrades the day for the new golfer (and for the old
+// one if shots are left), which writes fresh entries with the right golfer's
+// targets. Nothing is merged by hand.
+
+type DayFile = { player?: string | null; shots?: Array<{ id?: string; player?: string | null; at?: unknown } & Record<string, unknown>> } & Record<string, unknown>
+
+/** Remove one golfer's summary / memory / no-club / master entries for a date. */
+export async function removeScorecardDay(player: string | null, date: string): Promise<void> {
+  const dir = playerDir(player)
+  const profile = await readJson<ProfileFile>(join(dir, FILE))
+  if (profile?.sessions?.[date]) {
+    delete profile.sessions[date]
+    profile.learned = learnedFrom(profile.sessions)
+    profile.updatedAt = new Date().toISOString()
+    await writeJson(join(dir, FILE), profile)
+  }
+  if (existsSync(join(dir, MEMORY_FILE))) {
+    const memory = await readMemory(dir, player)
+    if (memory.sessions[date]) {
+      delete memory.sessions[date]
+      memory.updatedAt = new Date().toISOString()
+      await writeJson(join(dir, MEMORY_FILE), memory)
+    }
+  }
+  if ((await readNoClub()).players[playerFolderName(player)]?.sessions?.[date]) await saveNoClub(player, date, undefined)
+  if ((await readMaster()).sessions[`${playerFolderName(player)}|${date}`]) await saveMaster(player, date, null)
+}
+
+/**
+ * Move Scorecard shots of one date from one golfer to another (all of them, or
+ * only `ids`). The receiving day file keeps its own shots too (no duplicates by
+ * id). Returns the golfer-days the renderer must regrade.
+ */
+export async function moveScorecardShots(
+  from: string | null, to: string | null, date: string, ids?: Set<string>
+): Promise<Array<{ player: string | null; date: string }>> {
+  const srcFile = join(playerDir(from), date, FILE)
+  const dstDir = join(playerDir(to), date)
+  const dstFile = join(dstDir, FILE)
+  const src = await readJson<DayFile>(srcFile)
+  const regrade: Array<{ player: string | null; date: string }> = []
+  const srcShots = Array.isArray(src?.shots) ? src!.shots : []
+  const moving = srcShots.filter((s) => !ids || (s.id && ids.has(s.id)))
+  // The day folder may already have been renamed to the new golfer, file and all:
+  // then there's nothing left to move, only the old golfer's entries to remove
+  if (!src) {
+    await removeScorecardDay(from, date)
+    if (existsSync(dstFile)) {
+      const dst = await readJson<DayFile>(dstFile)
+      if (dst) {
+        dst.player = to
+        dst.shots = (dst.shots ?? []).map((s) => ({ ...s, player: to }))
+        await writeJson(dstFile, dst)
+        regrade.push({ player: to, date })
+      }
+    }
+    return regrade
+  }
+  if (!moving.length) return regrade
+
+  const dst = (await readJson<DayFile>(dstFile)) ?? { ...src, shots: [] }
+  const have = new Set((dst.shots ?? []).map((s) => s.id))
+  dst.player = to
+  dst.shots = [...(dst.shots ?? []), ...moving.filter((s) => !have.has(s.id)).map((s) => ({ ...s, player: to }))]
+  dst.shots.sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? '')))
+  if (!existsSync(dstDir)) mkdirSync(dstDir, { recursive: true })
+  await writeJson(dstFile, dst)
+  regrade.push({ player: to, date })
+
+  const left = srcShots.filter((s) => !moving.includes(s))
+  await removeScorecardDay(from, date)
+  if (left.length) {
+    await writeJson(srcFile, { ...src, shots: left })
+    regrade.push({ player: from, date })
+  } else {
+    try { await unlink(srcFile) } catch { /* ignore */ }
+  }
+  return regrade
+}
+
+/** A golfer's folder was renamed: re-key the shared files (no-club pool, master) and the player fields. */
+export async function renameScorecardGolfer(oldName: string, newName: string): Promise<void> {
+  const oldF = playerFolderName(oldName)
+  const newF = playerFolderName(newName)
+  const nc = await readNoClub()
+  if (nc.players[oldF]) {
+    nc.players[newF] = { ...nc.players[oldF], player: newName }
+    if (oldF !== newF) delete nc.players[oldF]
+    nc.updatedAt = new Date().toISOString()
+    await writeJson(noClubPath(), nc)
+  }
+  const m = await readMaster()
+  let changed = false
+  for (const key of Object.keys(m.sessions)) {
+    const [p, d] = key.split('|')
+    if (p.toLowerCase() === oldF.toLowerCase()) {
+      const v = m.sessions[key]
+      delete m.sessions[key]
+      m.sessions[`${newF}|${d}`] = v
+      changed = true
+    }
+  }
+  if (changed) { m.updatedAt = new Date().toISOString(); await writeJson(masterPath(), m) }
+  const dir = playerDir(newName)
+  for (const f of [FILE, MEMORY_FILE]) {
+    const doc = await readJson<{ player?: string | null }>(join(dir, f))
+    if (doc) { doc.player = newName; await writeJson(join(dir, f), doc) }
+  }
 }
 
 /** Most days of history sent to the Scorecard plot */

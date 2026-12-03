@@ -19,7 +19,7 @@
  * secret). Without it the phone card says phone upload isn't set up.
  */
 import { app, net } from 'electron'
-import { createWriteStream, existsSync, renameSync, unlinkSync } from 'fs'
+import { createWriteStream, existsSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { hostname } from 'os'
 import { Readable } from 'stream'
@@ -31,7 +31,11 @@ const POLL_MS = 3000
 /** A code stays open this long after it's made or after the last video activity. */
 const OPEN_WINDOW_MS = 15 * 60 * 1000
 
-export interface RelaySession { id: string; url: string; expiresAt: number; closesAt: number }
+export interface RelaySession {
+  id: string; url: string; expiresAt: number; closesAt: number
+  /** The golfer picked when this code was made: every video sent to it goes into their folder (null = Guest). */
+  player: string | null
+}
 export interface RelayUsage { objects: number; bytes: number; limitBytes: number }
 
 type Notify = (channel: string, payload: unknown) => void
@@ -104,17 +108,20 @@ function bump(): void {
   session.closesAt = Math.min(session.expiresAt, Date.now() + OPEN_WINDOW_MS)
 }
 
-/** Open a code and start checking it. Reuses the open one unless fresh (old link stops working). */
-export async function startRelay(fresh = false): Promise<RelaySession> {
+/**
+ * Open a code and start checking it. Reuses the open one unless fresh (old link stops working).
+ * `player` is only used for a new code: an open code keeps the golfer it was made for.
+ */
+export async function startRelay(fresh = false, player: string | null = null): Promise<RelaySession> {
   if (!relayConfigured()) throw new Error('No relay token on this PC (MAIN_VITE_RELAY_TOKEN in .env).')
   if (fresh || !session || Date.now() > session.closesAt - 60_000) {
     const old = session
     const data = await api('POST', '/api/session', { pcName: hostname() })
-    session = { id: data.id, url: data.url, expiresAt: data.expiresAt, closesAt: Math.min(data.expiresAt, Date.now() + OPEN_WINDOW_MS) }
+    session = { id: data.id, url: data.url, expiresAt: data.expiresAt, closesAt: Math.min(data.expiresAt, Date.now() + OPEN_WINDOW_MS), player }
     handled.clear()
     failures.clear()
     deleteSession(old)
-    log.info('[relay] code opened', session.id)
+    log.info('[relay] code opened', session.id, 'for', player ?? 'Guest')
   }
   if (!timer) timer = setInterval(() => { void poll() }, POLL_MS)
   void poll()
@@ -161,7 +168,7 @@ async function poll(): Promise<void> {
       bump()
       downloading++
       try {
-        await download(f)
+        await download(f, s.player)
         failures.delete(f.key)
       } catch (err) {
         const n = (failures.get(f.key) ?? 0) + 1
@@ -181,7 +188,7 @@ async function poll(): Promise<void> {
   }
 }
 
-async function download(f: { key: string; name: string; size: number }): Promise<void> {
+async function download(f: { key: string; name: string; size: number }, player: string | null): Promise<void> {
   const name = f.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 120) || 'phone-video.mp4'
   const final = join(inboxDir(), `${Date.now()}-${name}`)
   const part = `${final}.part`
@@ -206,17 +213,23 @@ async function download(f: { key: string; name: string; size: number }): Promise
   try {
     await pipeline(source, createWriteStream(part))
     if (received !== f.size) throw new Error(`Incomplete download (${received} of ${f.size} bytes)`)
+    // Note beside the video saying whose it is, written BEFORE the video gets its final
+    // name, so a video in the inbox always knows its golfer (restart recovery, D23)
+    writeFileSync(`${final}.json`, JSON.stringify({ name, player, receivedAt: Date.now(), tries: 0 }))
     renameSync(part, final)
   } catch (err) {
     try { if (existsSync(part)) unlinkSync(part) } catch { /* ignore */ }
+    try { if (existsSync(`${final}.json`) && !existsSync(final)) unlinkSync(`${final}.json`) } catch { /* ignore */ }
     throw err
   }
 
-  // Safe on this PC now; free the relay space.
+  // Safe on this PC now (the inbox copy is only removed after a successful import,
+  // and unfinished ones are picked up again at the next launch); free the relay space.
+  // Keeping it on the relay wouldn't help: closing the app deletes the whole session there.
   await api('DELETE', `/api/file?key=${encodeURIComponent(f.key)}`).catch((err) => log.warn('[relay] delete failed', err))
   log.info('[relay] received', name, received, 'bytes')
   notify('phone:activity', { name, state: 'received' })
-  notify('phone:received', { path: final, name })
+  notify('phone:received', { path: final, name, player })
 }
 
 app.on('before-quit', () => {

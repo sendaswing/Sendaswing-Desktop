@@ -4,7 +4,8 @@ import {
   User, UserPlus, Crosshair, ArrowLeftRight, CheckCircle2, Activity, PanelRightClose, PanelRightOpen, Check, X, Star
 } from 'lucide-react'
 import { create } from 'zustand'
-import { useFavoritePaths } from '../../store/swingDbStore'
+import { useFavoritePaths, useSwingDbStore } from '../../store/swingDbStore'
+import { MoveGolferMenu } from './MoveGolferMenu'
 import { FavoriteStar, AngleClubTags } from '../common/FavoriteStar'
 import { videoThumbnail } from '../../lib/utils/videoThumb'
 import { useUiStore } from '../../store/uiStore'
@@ -86,7 +87,19 @@ function Thumb({ filePath, favorite }: { filePath: string; favorite: boolean }) 
   )
 }
 
-function SwingCard({ swing, onOpen, favs, className }: { swing: Swing; onOpen: (s: Swing) => void; favs: Set<string>; className?: string }) {
+/** Date folder (YYYY-MM-DD) a clip sits in: <DB>/<Player>/<date>/file */
+function dateFolderOf(filePath: string): string {
+  return filePath.split(/[\\/]/).slice(-2, -1)[0] ?? ''
+}
+
+function SwingCard({ swing, onOpen, favs, className, player }: {
+  swing: Swing; onOpen: (s: Swing) => void; favs: Set<string>; className?: string
+  /** Whose swing this is (null = Guest); shows the Move button when given */
+  player?: string | null
+}) {
+  const [moveFrom, setMoveFrom] = useState<HTMLElement | null>(null)
+  const moveSwing = useSwingDbStore((s) => s.moveSwing)
+  const showToast = useUiStore((s) => s.showToast)
   const shown = swing.clips.slice(0, 2)
   const extra = swing.clips.length - shown.length
   const title = swing.clips.map((c) => c.name).join(' + ')
@@ -99,8 +112,33 @@ function SwingCard({ swing, onOpen, favs, className }: { swing: Swing; onOpen: (
       onClick={() => onOpen(swing)}
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen(swing) }}
       title={`Open in Analyze: ${title}`}
-      className={cn('group flex flex-col gap-2 p-2 rounded-xl bg-surface-800 border border-white/5 hover:border-accent-500/50 transition-colors text-left cursor-pointer', className)}
+      className={cn('group relative flex flex-col gap-2 p-2 rounded-xl bg-surface-800 border border-white/5 hover:border-accent-500/50 transition-colors text-left cursor-pointer', className)}
     >
+      {/* Wrong golfer? Move this swing (every angle) to someone else (D23) */}
+      {player !== undefined && (
+        <button
+          onClick={(e) => { e.stopPropagation(); setMoveFrom(moveFrom ? null : e.currentTarget) }}
+          onKeyDown={(e) => e.stopPropagation()}
+          title="Wrong golfer? Move this swing to someone else"
+          className={cn('absolute top-3 right-3 z-10 p-1.5 rounded-md bg-black/60 text-white/70 hover:text-white hover:bg-black/80 transition-opacity',
+            moveFrom ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100')}
+        >
+          <ArrowLeftRight size={13} />
+        </button>
+      )}
+      {moveFrom && player !== undefined && (
+        <MoveGolferMenu
+          anchor={moveFrom}
+          current={player}
+          what="this swing"
+          onClose={() => setMoveFrom(null)}
+          onMove={async (to) => {
+            const err = await moveSwing(swing.clips[0].filePath, to)
+            if (!err) showToast(`Moved to ${to ?? 'Guest'}`)
+            return err
+          }}
+        />
+      )}
       {/* 4:5 thumbnails (FO + DL side by side); the card is as wide as its thumbnails */}
       <div className="flex gap-1.5">
         {shown.map((c) => <Thumb key={c.filePath} filePath={c.filePath} favorite={favs.has(c.filePath.toLowerCase())} />)}
@@ -152,11 +190,12 @@ function GolferRows({ dayKey, swings, onOpen, forceOpen = false }: {
         const favCount = g.swings.reduce((n, s) => n + s.clips.filter((c) => favs.has(c.filePath.toLowerCase())).length, 0)
         return (
           <section key={key} className="flex flex-col rounded-xl bg-surface-800/60 border border-white/5">
+            <div className="group/row flex items-center rounded-xl hover:bg-white/[0.03] transition-colors">
             <button
               onClick={() => toggle(key)}
               aria-expanded={isOpen}
               disabled={forceOpen}
-              className="flex items-center gap-3 min-h-[52px] px-3 rounded-xl text-left hover:bg-white/[0.03] transition-colors disabled:cursor-default"
+              className="flex-1 min-w-0 flex items-center gap-3 min-h-[52px] px-3 rounded-xl text-left disabled:cursor-default"
             >
               {isOpen ? <ChevronDown size={15} className="text-white/45" /> : <ChevronRight size={15} className="text-white/45" />}
               {g.player ? <Avatar name={g.player} size={30} /> : <span className="w-[30px] h-[30px] rounded-full bg-white/10 flex items-center justify-center"><User size={15} className="text-white/50" /></span>}
@@ -166,10 +205,12 @@ function GolferRows({ dayKey, swings, onOpen, forceOpen = false }: {
               <span className="flex-1" />
               <span className="text-xs text-white/35 shrink-0">last {timeLabel(g.swings[0].time)}</span>
             </button>
+            <SessionMoveButton player={g.player} date={dateFolderOf(g.swings[0].clips[0].filePath)} count={g.swings.length} />
+            </div>
             {isOpen && (
               <div className="flex gap-3 overflow-x-auto px-3 pb-3 pt-1 snap-x scroll-px-3 [scrollbar-width:thin]">
                 {g.swings.map((s) => (
-                  <SwingCard key={s.key} swing={s} onOpen={onOpen} favs={favs} className="w-max shrink-0 snap-start" />
+                  <SwingCard key={s.key} swing={s} onOpen={onOpen} favs={favs} player={g.player ?? null} className="w-max shrink-0 snap-start" />
                 ))}
               </div>
             )}
@@ -177,6 +218,39 @@ function GolferRows({ dayKey, swings, onOpen, forceOpen = false }: {
         )
       })}
     </div>
+  )
+}
+
+/** Golfer row's "Move" button: the whole session (this golfer, this day) → another golfer (D23). */
+function SessionMoveButton({ player, date, count }: { player: string | null | undefined; date: string; count: number }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const moveSession = useSwingDbStore((s) => s.moveSession)
+  const showToast = useUiStore((s) => s.showToast)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
+  return (
+    <>
+      <button
+        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
+        title="Wrong golfer? Move this whole session to someone else"
+        className={cn('mr-2 flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-white/45 hover:text-white hover:bg-white/10 transition-opacity',
+          anchor ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100 focus:opacity-100')}
+      >
+        <ArrowLeftRight size={12} /> Move
+      </button>
+      {anchor && (
+        <MoveGolferMenu
+          anchor={anchor}
+          current={player ?? null}
+          what={count === 1 ? '1 swing' : `${count} swings`}
+          onClose={() => setAnchor(null)}
+          onMove={async (to) => {
+            const err = await moveSession(player ?? null, date, to)
+            if (!err) showToast(`Session moved to ${to ?? 'Guest'}`)
+            return err
+          }}
+        />
+      )}
+    </>
   )
 }
 

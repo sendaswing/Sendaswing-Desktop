@@ -105,6 +105,60 @@ export function gradeSessionNow(shots: Shot[], mode: ScoringMode, testShots: num
 
 let loadSeq = 0
 
+/**
+ * Grade a whole day's shots and write the day file + the golfer's summary,
+ * memory, no-club pool and master entry for that date. Used for today's live
+ * session and for regrading a day whose shots moved to another golfer (D23).
+ */
+async function writeDay(
+  player: string | null, date: string, shots: Shot[], mode: ScoringMode, testShots: number,
+  memory: ScorecardMemory | null, master?: MasterFile | null
+): Promise<any> {
+  const engine = getScoringEngine()
+  const grade = gradeSessionNow(shots, mode, testShots, scoringContext(player, memory, date, master))
+  const invalid = new Set(Object.entries(grade?.shots ?? {}).filter(([, g]) => g.status === 'invalid').map(([id]) => id))
+  const doc: SessionFile = {
+    version: 1,
+    player,
+    date,
+    engine: engine ? { id: engine.id, version: engine.version } : null,
+    mode,
+    testShots,
+    shots,
+    grades: grade
+      ? {
+          overall: grade.overall?.grade,
+          clubs: grade.clubs.map((c) => ({ club: c.club, grade: c.grade, shots: c.shots, flags: c.flags }))
+        }
+      : undefined,
+    updatedAt: new Date().toISOString()
+  }
+  return api()?.scorecard?.save?.({
+    player,
+    date,
+    session: doc,
+    summary: { shots: shots.length - invalid.size, overall: grade?.overall?.grade, clubs: summarize(shots, invalid) },
+    // Engine v3 memory for the day (sent only when the engine gives one, or to clear an emptied session)
+    ...(grade?.memory !== undefined || !shots.length ? { memory: grade?.memory ?? null } : {}),
+    // Master scorecard entry for this golfer that day (every shot, all golfers)
+    ...(grade?.master !== undefined || !shots.length ? { master: shots.length ? grade?.master ?? null : null } : {})
+  })
+}
+
+/**
+ * Shots moved to `player` (wrong golfer fixed, D23): regrade that day with
+ * THEIR numbers and save it. Call loadFor(activePlayer) afterwards so the live
+ * session matches what's on disk.
+ */
+export async function regradeDay(player: string | null, date: string): Promise<void> {
+  const day = await api()?.scorecard?.day?.(player ?? null, date).catch(() => null)
+  const session = day?.session as SessionFile | null
+  if (!session || !Array.isArray(session.shots)) return
+  const shots = session.shots.map((x) => ({ ...x, player, club: x.club ? canonicalClub(x.club) : x.club }))
+  const r = await writeDay(player, date, shots, 'live', session.testShots ?? 15, asMemory(day?.memory), asMasterFile(day?.master))
+  if (r && !r.ok) console.warn('[Scorecard] regrade failed', player, date, r.error)
+}
+
 export const useScorecardStore = create<ScorecardStore>()(
   persist(
     (set, get) => {
@@ -112,37 +166,9 @@ export const useScorecardStore = create<ScorecardStore>()(
       const save = async (): Promise<void> => {
         const { player, date, shots, mode, testShots, memory } = get()
         if (!date) return
-        const engine = getScoringEngine()
-        const grade = gradeSessionNow(shots, mode, testShots, scoringContext(player, memory, date))
-        const invalid = new Set(Object.entries(grade?.shots ?? {}).filter(([, g]) => g.status === 'invalid').map(([id]) => id))
-        const doc: SessionFile = {
-          version: 1,
-          player,
-          date,
-          engine: engine ? { id: engine.id, version: engine.version } : null,
-          mode,
-          testShots,
-          shots,
-          grades: grade
-            ? {
-                overall: grade.overall?.grade,
-                clubs: grade.clubs.map((c) => ({ club: c.club, grade: c.grade, shots: c.shots, flags: c.flags }))
-              }
-            : undefined,
-          updatedAt: new Date().toISOString()
-        }
         set({ saving: true })
         try {
-          const r = await api()?.scorecard?.save?.({
-            player,
-            date,
-            session: doc,
-            summary: { shots: shots.length - invalid.size, overall: grade?.overall?.grade, clubs: summarize(shots, invalid) },
-            // Engine v3 memory for today (sent only when the engine gives one, or to clear an emptied session)
-            ...(grade?.memory !== undefined || !shots.length ? { memory: grade?.memory ?? null } : {}),
-            // Master scorecard entry for this golfer today (every shot, all golfers)
-            ...(grade?.master !== undefined || !shots.length ? { master: shots.length ? grade?.master ?? null : null } : {})
-          })
+          const r = await writeDay(player, date, shots, mode, testShots, memory)
           if (r?.ok) {
             set({
               profile: r.profile as ScorecardProfile,

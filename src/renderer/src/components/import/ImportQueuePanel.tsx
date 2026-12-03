@@ -28,6 +28,10 @@ export function ImportQueuePanel() {
   if (jobs.length === 0) return null
 
   const done = jobs.filter((j) => j.status === 'done').length
+  // Whose folder: one name in the header, or per row when the batch is mixed
+  const who = (p: string | null): string => p ?? 'Guest'
+  const owners = Array.from(new Set(counted.map((j) => who(j.player))))
+  const mixed = owners.length > 1
   const pct = current ? Math.round(current.pct * 100) : 100
 
   return (
@@ -42,6 +46,7 @@ export function ImportQueuePanel() {
           {running
             ? counted.length > 1 ? `Importing ${position} of ${counted.length}` : 'Importing'
             : `Imported ${done} of ${counted.length}`}
+          {!mixed && owners[0] && <span className="text-white/45 font-normal"> → {owners[0]}</span>}
         </span>
         {running ? (
           <button onClick={cancelAll} className="px-2 py-0.5 rounded text-[11px] text-white/50 hover:text-white hover:bg-white/10">
@@ -78,6 +83,7 @@ export function ImportQueuePanel() {
               <span className={cn('flex-1 truncate', j.status === 'converting' ? 'text-white/80' : 'text-white/45')} title={j.error ?? j.name}>
                 {j.name}
               </span>
+              {mixed && <span className="shrink-0 max-w-[6rem] truncate text-white/40">→ {who(j.player)}</span>}
             </li>
           ))}
         </ul>

@@ -46,6 +46,22 @@ Do the user data wipe again first so you see the first-launch screens.
 
 -
 
+## 1b. Fix before Beta 1 · Dec 2–10 *(from the Dec 2 review)*
+
+Claude builds these one at a time; you test each one.
+
+- [ ] **Imports stay with their golfer.** Drop 5 videos as Mike, switch to Sarah while they convert → all 5 are Mike's. The import card shows "→ Mike". Phone videos go to whoever was picked when the QR code was opened
+- [ ] **Phone videos can't get lost.** Removed from the relay only after the import works; close the app mid-import → on restart it finishes
+- [ ] **Wrong golfer? Fix it.** Switch golfer during a session · in session history, move a whole session or single swings to another golfer (files, folders and that day's scorecard move too) · renaming a golfer renames their folder and files
+- [ ] **Shared PCs:** if nobody is set to stay signed in, the golfer is logged out after 30 min idle · with no golfer picked, a gold "Who's hitting?" prompt shows (like Select Club)
+- [ ] **Profile saves are safe.** Quick edits never overwrite each other; a backup copy is kept; a failed save says so
+- [ ] **Real frame rate** read from every recording (unflipped Standard was labelled 30 fps)
+- [ ] **Failed saves say so** (disk full, folder missing, encoder error) instead of failing quietly
+- [ ] **One test command:** `npm test` runs all the built-in checks; fix or remove `npm run lint`
+- [ ] **Version + Open log folder** (moved here from section 2; no longer cuttable)
+
+Decided: drawings stay on a clip while the app is open, clean after a restart · phone-relay per-PC keys wait until after Beta 1 (before the semi-private round)
+
 ---
 
 ## 2. Build the installer · Dec 8–13
@@ -58,7 +74,6 @@ Do the user data wipe again first so you see the first-launch screens.
 
 **Claude**
 - [ ] Version `1.0.0-beta.1`, "Beta 1" shown in the title bar
-- [ ] "Open log folder" button in Settings, so testers can send you logs
 - [ ] Shrink the installer (move packages it doesn't need)
 - [ ] Build the installer → you install it on the *other* PC and spot-check: Home, Capture, Import, scrubbing, Library, Scorecard
 - [ ] One-page tester note: how to install (Windows will warn "unknown publisher": click **More info → Run anyway**), what to try, how to report problems
@@ -72,7 +87,7 @@ Do the user data wipe again first so you see the first-launch screens.
 - [ ] Semi-private location after the first round of fixes
 - [ ] Start a feedback list (bottom of this file)
 
-**If time runs short, cut:** the log-folder button. **Never cut:** the test pass, the installer test on the second PC.
+**Never cut:** the log-folder button, the test pass, the installer test on the second PC.
 
 ---
 

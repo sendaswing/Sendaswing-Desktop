@@ -87,7 +87,17 @@ interface SwingDbStore {
   /** Angle / club / player. Returns an error message, or null when it worked. */
   retag: (filePath: string, changes: RetagChanges) => Promise<string | null>
   rescan: () => Promise<{ total: number; added: number; removed: number; renamed?: number } | null>
+  /** Wrong golfer (D23): every swing of `from` on `date` → `to` (with that day's Scorecard shots). Error message or null. */
+  moveSession: (from: string | null, date: string, to: string | null) => Promise<string | null>
+  /** Wrong golfer (D23): one swing, every angle, → `to` (with its Scorecard shots). Error message or null. */
+  moveSwing: (filePath: string, to: string | null) => Promise<string | null>
+  /** A profile is being renamed: rename its folder first. Error message or null. */
+  renameGolfer: (oldName: string, newName: string) => Promise<string | null>
 }
+
+type MoveResult =
+  | { ok: true; renames: Renames; regrade: Array<{ player: string | null; date: string }>; moved: number }
+  | { ok: false; error: string }
 
 export const useSwingDbStore = create<SwingDbStore>()((set, get) => ({
   records: null,
@@ -137,6 +147,16 @@ export const useSwingDbStore = create<SwingDbStore>()((set, get) => ({
   },
 
   retag: async (filePath, changes) => {
+    // A golfer change goes through moveSwing so the swing's Scorecard shots move too (D23);
+    // any angle/club change is then applied to the moved file
+    if (changes.player !== undefined) {
+      const { player, ...rest } = changes
+      const r: MoveResult | undefined = await api()?.swings?.moveSwing?.(filePath, player)
+      const err = await afterMove(r)
+      if (err || (rest.angle === undefined && rest.club === undefined)) return err
+      const moved = r && r.ok ? r.renames.find((x) => x.from.toLowerCase() === filePath.toLowerCase())?.to : undefined
+      return get().retag(moved ?? filePath, rest)
+    }
     const r = await api()?.swings?.retag?.(filePath, changes)
     if (!r) return 'Renaming isn’t available in this build.'
     if (!r.ok) return r.error as string
@@ -146,6 +166,21 @@ export const useSwingDbStore = create<SwingDbStore>()((set, get) => ({
     return null
   },
 
+  moveSession: async (from, date, to) => {
+    const r: MoveResult | undefined = await api()?.swings?.moveSession?.(from, date, to)
+    return afterMove(r)
+  },
+
+  moveSwing: async (filePath, to) => {
+    const r: MoveResult | undefined = await api()?.swings?.moveSwing?.(filePath, to)
+    return afterMove(r)
+  },
+
+  renameGolfer: async (oldName, newName) => {
+    const r: MoveResult | undefined = await api()?.swings?.renameGolfer?.(oldName, newName)
+    return afterMove(r)
+  },
+
   rescan: async () => {
     const r = await api()?.swings?.rescan?.()
     await get().load()
@@ -153,6 +188,27 @@ export const useSwingDbStore = create<SwingDbStore>()((set, get) => ({
     return r ?? null
   }
 }))
+
+/**
+ * After a golfer move/rename: re-point open clips, regrade the Scorecard days
+ * whose shots moved (with the new golfer's numbers), reload the live Scorecard
+ * session, and refresh every list. Returns an error message or null.
+ */
+async function afterMove(r: MoveResult | undefined): Promise<string | null> {
+  if (!r) return 'Moving swings isn’t available in this build.'
+  if (!r.ok) return r.error
+  applyRenames(r.renames)
+  if (r.regrade.length) {
+    // Loaded here (not imported at the top) to keep the stores free of import loops
+    const { regradeDay, useScorecardStore } = await import('./scorecardStore')
+    for (const d of r.regrade) await regradeDay(d.player, d.date)
+    const { usePlayerStore } = await import('./playerStore')
+    await useScorecardStore.getState().loadFor(usePlayerStore.getState().activePlayer ?? null)
+  }
+  useSwingDbStore.setState((s) => ({ version: s.version + 1, renameVersion: s.renameVersion + 1 }))
+  if (useSwingDbStore.getState().records) await useSwingDbStore.getState().load()
+  return null
+}
 
 /**
  * Favorite file paths (lower-cased) for stars on thumbnails anywhere in the app.

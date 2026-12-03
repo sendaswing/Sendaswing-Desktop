@@ -724,6 +724,68 @@ export async function rescanSwings(): Promise<{ total: number; added: number; re
   return { total: files.length, added, removed, renamed }
 }
 
+// ── Golfer moves (D23, Dec 2 2026; used by golferMove.ts) ────────────────────
+
+/** Index value for a golfer: null for Guest, else the folder name. */
+export function indexPlayer(player: string | null | undefined): string | null {
+  const f = playerFolderName(player)
+  return f === GUEST_FOLDER ? null : f
+}
+
+/**
+ * A folder was renamed/moved as a whole (`Mike/2026-12-02` → `Sarah/2026-12-02`,
+ * or `Mike` → `Michael`): re-key every index entry under it and set its golfer.
+ * Paths are relative to the root, forward slashes, no trailing slash.
+ */
+export async function moveIndexPrefix(fromRel: string, toRel: string, player: string | null): Promise<void> {
+  const idx = await loadIndex()
+  const from = fromRel.toLowerCase() + '/'
+  const next: Record<string, SwingEntry> = {}
+  let changed = false
+  for (const [key, entry] of Object.entries(idx.swings)) {
+    if (key.toLowerCase().startsWith(from)) {
+      next[toRel + key.slice(fromRel.length)] = { ...entry, player: indexPlayer(player) }
+      changed = true
+    } else {
+      next[key] = entry
+    }
+  }
+  if (!changed) return
+  idx.swings = next
+  await saveIndex()
+}
+
+/** One file moved by hand (not through retagSwing): move its index entry along. */
+export async function moveIndexEntry(fromAbs: string, toAbs: string, player: string | null): Promise<void> {
+  const idx = await loadIndex()
+  const entry = idx.swings[relKey(fromAbs)]
+  if (!entry) return
+  delete idx.swings[relKey(fromAbs)]
+  idx.swings[relKey(toAbs)] = { ...entry, player: indexPlayer(player) }
+  await saveIndex()
+}
+
+/**
+ * Scorecard shots moved to another golfer: point the swing links at them there.
+ * `date` null = every date (a golfer rename); `ids` = only these shots.
+ */
+export async function relinkShots(fromPlayer: string | null, toPlayer: string | null, date: string | null, ids?: Set<string>): Promise<void> {
+  const idx = await loadIndex()
+  const fromF = playerFolderName(fromPlayer).toLowerCase()
+  const to = indexPlayer(toPlayer)
+  let changed = false
+  for (const entry of Object.values(idx.swings)) {
+    for (const link of entry.shots ?? []) {
+      if (playerFolderName(link.player).toLowerCase() !== fromF) continue
+      if (date && link.date !== date) continue
+      if (ids && !ids.has(link.id)) continue
+      link.player = to
+      changed = true
+    }
+  }
+  if (changed) await saveIndex()
+}
+
 // ── IPC ──────────────────────────────────────────────────────────────────────
 
 export function registerSwingStoreHandlers(): void {

@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Smartphone, RefreshCw, Loader2, QrCode, X } from 'lucide-react'
 import { makeQrMatrix, qrSvgPath } from '../../lib/qr/qrcode'
 import { cn } from '../../lib/utils/cn'
+import { usePlayerStore } from '../../store/playerStore'
 
 const api = (): any => (window as any).electronAPI
 
-type Open = { url: string; expiresAt: number; closesAt: number }
+/** player = the golfer the code was made for; their folder gets every video (null = Guest) */
+type Open = { url: string; expiresAt: number; closesAt: number; player: string | null }
 type StartResult =
   | ({ ok: true; host: string } & Open)
   | { ok: false; code: 'not-configured' | 'unavailable'; error: string }
@@ -44,7 +46,10 @@ function QrSvg({ text, size, className }: { text: string; size: number; classNam
  * already open; nothing talks to the relay until the card is opened. After
  * Close (or an error) a "New QR code" button makes another. The code closes itself after 15 quiet minutes (a phone
  * opening it or sending a video restarts the clock), or with Close. Videos are
- * Quick Imported for the active player (AppShell listens for phone:received).
+ * Quick Imported for the golfer who was picked when the code was made (D23),
+ * even if someone else is picked by the time they arrive. If the golfer changes
+ * while a code is open, the card says so and offers a new code for the new one.
+ * (AppShell listens for phone:received.)
  * Up to 400 MB per code.
  */
 export function PhoneUploadCard({ compact = false, onClose }: {
@@ -58,6 +63,8 @@ export function PhoneUploadCard({ compact = false, onClose }: {
   const [busy, setBusy] = useState(false)
   const [activity, setActivity] = useState<Activity | null>(null)
   const [now, setNow] = useState(Date.now())
+  const activePlayer = usePlayerStore((s) => s.activePlayer) ?? null
+  const who = (p: string | null): string => p ?? 'Guest'
 
   const refreshUsage = (): void => {
     api()?.phone?.usage?.().then((u: Usage) => setUsage(u)).catch(() => setUsage(null))
@@ -66,7 +73,7 @@ export function PhoneUploadCard({ compact = false, onClose }: {
   /** Pick up a code that's already open (e.g. after switching tabs) and its latest close time. */
   const refreshStatus = (): void => {
     api()?.phone?.status?.().then((s: any) => {
-      if (s?.open) setOpen({ url: s.url, expiresAt: s.expiresAt, closesAt: s.closesAt })
+      if (s?.open) setOpen({ url: s.url, expiresAt: s.expiresAt, closesAt: s.closesAt, player: s.player ?? null })
       else setOpen(null)
     }).catch(() => {})
   }
@@ -75,9 +82,11 @@ export function PhoneUploadCard({ compact = false, onClose }: {
     setBusy(true)
     setError(null)
     try {
-      const r: StartResult = fresh ? await api().phone.newKey() : await api().phone.start()
+      // Read the golfer at the moment of the click (not a stale render value)
+      const player = usePlayerStore.getState().activePlayer ?? null
+      const r: StartResult = fresh ? await api().phone.newKey(player) : await api().phone.start(player)
       if (r.ok) {
-        setOpen({ url: r.url, expiresAt: r.expiresAt, closesAt: r.closesAt })
+        setOpen({ url: r.url, expiresAt: r.expiresAt, closesAt: r.closesAt, player: r.player ?? null })
         refreshUsage()
       } else {
         setOpen(null)
@@ -101,7 +110,7 @@ export function PhoneUploadCard({ compact = false, onClose }: {
   useEffect(() => {
     api()?.phone?.status?.().then((s: any) => {
       if (s?.open) {
-        setOpen({ url: s.url, expiresAt: s.expiresAt, closesAt: s.closesAt })
+        setOpen({ url: s.url, expiresAt: s.expiresAt, closesAt: s.closesAt, player: s.player ?? null })
       } else if (!autoStarted.current) {
         autoStarted.current = true
         void generate()
@@ -149,6 +158,18 @@ export function PhoneUploadCard({ compact = false, onClose }: {
       ) : open ? (
         <>
           <QrSvg text={open.url} size={qrSize} />
+          <p className="text-xs text-white/75">Videos go to <span className="font-semibold text-white">{who(open.player)}</span></p>
+          {open.player !== activePlayer && (
+            <div className="max-w-[16rem] rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1.5 text-[11px] text-amber-200">
+              This code is for {who(open.player)}, but {who(activePlayer)} is picked now.
+              <button
+                onClick={() => generate(true)}
+                className="mt-1 block w-full rounded bg-amber-400/20 px-2 py-0.5 font-medium text-amber-100 hover:bg-amber-400/30"
+              >
+                New code for {who(activePlayer)}
+              </button>
+            </div>
+          )}
           <p className="text-[11px] text-white/45">Scan with the phone’s camera. Any Wi-Fi or cellular.</p>
           <p className="text-[10px] text-white/30">
             Closes in {fmtLeft(open.closesAt - now)} · up to 400 MB

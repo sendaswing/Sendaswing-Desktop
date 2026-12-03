@@ -1,8 +1,12 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 type PhoneStartResult =
-  | { ok: true; url: string; expiresAt: number; closesAt: number; host: string }
+  | { ok: true; url: string; expiresAt: number; closesAt: number; host: string; player: string | null }
   | { ok: false; code: 'not-configured' | 'unavailable'; error: string }
+
+type GolferMoveResult =
+  | { ok: true; renames: Array<{ from: string; to: string }>; regrade: Array<{ player: string | null; date: string }>; moved: number }
+  | { ok: false; error: string }
 
 const electronAPI = {
   recording: {
@@ -179,13 +183,21 @@ const electronAPI = {
     retag: (path: string, changes: { angle?: string; club?: string; player?: string | null }): Promise<unknown> =>
       ipcRenderer.invoke('swings:retag', path, changes),
     /** Rebuild/repair swing-index.json from the folders. */
-    rescan: (): Promise<{ total: number; added: number; removed: number; renamed: number }> => ipcRenderer.invoke('swings:rescan')
+    rescan: (): Promise<{ total: number; added: number; removed: number; renamed: number }> => ipcRenderer.invoke('swings:rescan'),
+    /** Wrong golfer (D23): every swing of `from` on `date` (YYYY-MM-DD) → `to`, with that day's Scorecard shots. */
+    moveSession: (from: string | null, date: string, to: string | null): Promise<GolferMoveResult> =>
+      ipcRenderer.invoke('swings:move-session', from, date, to),
+    /** Wrong golfer (D23): one swing (every angle) → `to`, with the Scorecard shots tied to it. */
+    moveSwing: (path: string, to: string | null): Promise<GolferMoveResult> => ipcRenderer.invoke('swings:move-swing', path, to),
+    /** A profile was renamed: rename its Swing Database folder too. */
+    renameGolfer: (oldName: string, newName: string): Promise<GolferMoveResult> => ipcRenderer.invoke('swings:rename-golfer', oldName, newName)
   },
   phone: {
-    /** Open (or reuse) a phone upload code on the relay (any network). Closes itself after 15 quiet minutes. */
-    start: (): Promise<PhoneStartResult> => ipcRenderer.invoke('phone:start'),
+    /** Open (or reuse) a phone upload code on the relay (any network). Closes itself after 15 quiet minutes.
+     *  A new code belongs to `player` (videos go into their folder); an open code keeps its golfer. */
+    start: (player?: string | null): Promise<PhoneStartResult> => ipcRenderer.invoke('phone:start', player ?? null),
     /** The open code, if any (closesAt moves later whenever a video arrives). */
-    status: (): Promise<{ open: true; url: string; expiresAt: number; closesAt: number; host: string } | { open: false; configured: boolean }> =>
+    status: (): Promise<{ open: true; url: string; expiresAt: number; closesAt: number; host: string; player: string | null } | { open: false; configured: boolean }> =>
       ipcRenderer.invoke('phone:status'),
     /** The code closed (quiet too long, or Close was clicked). Returns an unsubscribe function. */
     onClosed: (cb: () => void): (() => void) => {
@@ -194,14 +206,16 @@ const electronAPI = {
       return () => { ipcRenderer.removeListener('phone:closed', handler) }
     },
     /** Make a new link/QR code (old ones stop working). */
-    newKey: (): Promise<PhoneStartResult> => ipcRenderer.invoke('phone:new-key'),
+    newKey: (player?: string | null): Promise<PhoneStartResult> => ipcRenderer.invoke('phone:new-key', player ?? null),
     stop: (): Promise<boolean> => ipcRenderer.invoke('phone:stop'),
+    /** Phone videos left from an earlier run (app closed mid-import), each with its golfer. Each is handed out once per run. */
+    pending: (): Promise<Array<{ path: string; name: string; player: string | null }>> => ipcRenderer.invoke('phone:pending'),
     /** How much is waiting on the relay right now (for monitoring the free-tier limit). */
     usage: (): Promise<{ ok: true; objects: number; bytes: number; limitBytes: number } | { ok: false; error: string }> =>
       ipcRenderer.invoke('phone:usage'),
     /** A video finished arriving from the phone. Returns an unsubscribe function. */
-    onReceived: (cb: (f: { path: string; name: string }) => void): (() => void) => {
-      const handler = (_e: unknown, f: { path: string; name: string }) => cb(f)
+    onReceived: (cb: (f: { path: string; name: string; player: string | null }) => void): (() => void) => {
+      const handler = (_e: unknown, f: { path: string; name: string; player: string | null }) => cb(f)
       ipcRenderer.on('phone:received', handler)
       return () => { ipcRenderer.removeListener('phone:received', handler) }
     },

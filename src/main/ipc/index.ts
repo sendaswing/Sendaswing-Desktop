@@ -12,6 +12,7 @@ import { registerPhoneUploadHandlers } from './phoneUpload'
 import { registerSystemStatsHandlers } from './systemStats'
 import { registerScorecardHandlers } from './scorecard'
 import { registerLaunchMonitorHandlers } from './launchMonitor'
+import { registerGolferMoveHandlers } from './golferMove'
 
 export function registerIpcHandlers(win: BrowserWindow): void {
   registerRecordingHandlers()
@@ -27,4 +28,5 @@ export function registerIpcHandlers(win: BrowserWindow): void {
   registerSystemStatsHandlers()
   registerScorecardHandlers()
   registerLaunchMonitorHandlers(win)
+  registerGolferMoveHandlers()
 }

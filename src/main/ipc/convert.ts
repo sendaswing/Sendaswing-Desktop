@@ -24,7 +24,7 @@ import { spawn, execFile, type ChildProcess } from 'child_process'
 import { existsSync, unlinkSync } from 'fs'
 import { importPath, recordSwing } from './swingStore'
 import { clubFromText } from '../../shared/clubs'
-import { isPhoneInboxFile, phoneOriginalName } from './phoneUpload'
+import { finishPhoneInboxFile, isPhoneInboxFile, phoneOriginalName } from './phoneUpload'
 
 //  Binary paths 
 // Inside a packaged app these live in app.asar.unpacked (see electron-builder.yml).
@@ -359,8 +359,9 @@ export function registerConvertHandlers(win: BrowserWindow): void {
     })
     jobs.delete(jobId)
     if (!result.ok) return { jobId, ok: false, error: result.error }
-    // A video sent from the phone was only parked in the inbox: remove it now it's imported
-    if (fromPhone) { try { unlinkSync(srcPath) } catch { /* ignore */ } }
+    // A video sent from the phone was only parked in the inbox: remove it (and its
+    // golfer note) now it's imported. Failed imports stay for the next launch (D23).
+    if (fromPhone && existsSync(outPath)) finishPhoneInboxFile(srcPath)
 
     const out = await probe(outPath).catch(() => null)
     const fps = out?.fps ?? src.fps

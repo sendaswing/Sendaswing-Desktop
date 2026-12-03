@@ -6,6 +6,9 @@
  *
  * Trim & Import (the Import screen with in/out points) is separate and still
  * goes through analysisStore.pendingImportPath.
+ *
+ * Each job keeps the golfer it was added for (D23, Dec 2 2026): switching
+ * golfers while a batch converts never moves files that were already queued.
  */
 import { create } from 'zustand'
 import type { Clip } from '../types/clip'
@@ -28,13 +31,20 @@ export interface ImportJob {
   pct: number
   error?: string
   clip?: Clip
+  /** Whose folder this goes into, fixed when the file was added (null = Guest). */
+  player: string | null
+  /** false = don't jump to Analyze when it finishes (e.g. leftovers finished at launch) */
+  open: boolean
 }
 
 interface ImportQueueStore {
   jobs: ImportJob[]
   running: boolean
-  /** Add videos to the queue (non-videos are ignored with a message). Returns how many were queued. */
-  quickImport: (paths: string[]) => number
+  /**
+   * Add videos to the queue (non-videos are ignored with a message). Returns how many were queued.
+   * `player` = whose folder they go into; leave it out for the golfer active right now.
+   */
+  quickImport: (paths: string[], player?: string | null, opts?: { open?: boolean }) => number
   /** Stop the current conversion and drop everything still waiting. */
   cancelAll: () => void
   /** Hide the finished batch. */
@@ -78,7 +88,7 @@ export const useImportQueueStore = create<ImportQueueStore>()((set, get) => {
 
         let res: { ok: true; clip: Clip } | { ok: false; error: string }
         try {
-          res = await api().convert.quick(next.srcPath, usePlayerStore.getState().activePlayer)
+          res = await api().convert.quick(next.srcPath, next.player)
         } catch (err) {
           res = { ok: false, error: String(err) }
         }
@@ -90,7 +100,7 @@ export const useImportQueueStore = create<ImportQueueStore>()((set, get) => {
         if (res.ok) {
           update(next.key, { status: 'done', pct: 1, clip: res.clip })
           useClipStore.getState().addClip(res.clip)
-          if (!openedThisBatch) {
+          if (!openedThisBatch && next.open) {
             openedThisBatch = true
             openInAnalyze(res.clip)
           }
@@ -122,12 +132,14 @@ export const useImportQueueStore = create<ImportQueueStore>()((set, get) => {
     jobs: [],
     running: false,
 
-    quickImport: (paths) => {
+    quickImport: (paths, player, opts) => {
       const videos = paths.filter((p) => p && VIDEO_FILE.test(p))
       if (videos.length === 0) {
         if (paths.length) useUiStore.getState().showToast('That isn’t a video file (MP4, MOV, WebM, M4V, MKV or AVI)', 'error')
         return 0
       }
+      // The golfer is fixed now, when the files are added, not when each one converts
+      const owner = player !== undefined ? player : (usePlayerStore.getState().activePlayer ?? null)
       // A new batch replaces a finished one; while running, new files join the queue
       const keep = get().running ? get().jobs : []
       const added: ImportJob[] = videos.map((srcPath) => ({
@@ -136,7 +148,9 @@ export const useImportQueueStore = create<ImportQueueStore>()((set, get) => {
         // Phone uploads are parked as "<timestamp>-<name>"; show just the name
         name: (srcPath.split(/[\\/]/).pop() ?? srcPath).replace(/^\d{10,}-/, ''),
         status: 'waiting',
-        pct: 0
+        pct: 0,
+        player: owner,
+        open: opts?.open !== false
       }))
       set({ jobs: [...keep, ...added] })
       void run()

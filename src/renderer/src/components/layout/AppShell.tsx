@@ -77,10 +77,27 @@ export function AppShell() {
     return () => off?.()
   }, [])
 
-  // A video sent from the phone (Home's QR code) arrived: Quick Import it for the active player
+  // Phone videos left from last time (app closed mid-import): finish them for the
+  // golfer they were sent for, without jumping to Analyze (D23). Main hands each
+  // one out only once per run, so a double-run effect can't import twice.
   useEffect(() => {
-    const off = (window as any).electronAPI?.phone?.onReceived?.((f: { path: string; name: string }) => {
-      useImportQueueStore.getState().quickImport([f.path])
+    const api = (window as any).electronAPI
+    api?.phone?.pending?.().then((list: Array<{ path: string; player: string | null }>) => {
+      if (!list?.length) return
+      const byPlayer = new Map<string | null, string[]>()
+      for (const f of list) byPlayer.set(f.player, [...(byPlayer.get(f.player) ?? []), f.path])
+      for (const [player, paths] of byPlayer) useImportQueueStore.getState().quickImport(paths, player, { open: false })
+      useUiStore.getState().showToast(
+        list.length === 1 ? 'Finishing 1 phone video from last time' : `Finishing ${list.length} phone videos from last time`
+      )
+    }).catch(() => {})
+  }, [])
+
+  // A video sent from the phone (Home's QR code) arrived: Quick Import it for the golfer
+  // the code was made for, even if someone else is active now (D23)
+  useEffect(() => {
+    const off = (window as any).electronAPI?.phone?.onReceived?.((f: { path: string; name: string; player?: string | null }) => {
+      useImportQueueStore.getState().quickImport([f.path], f.player !== undefined ? f.player : undefined)
     })
     return () => off?.()
   }, [])

@@ -3,6 +3,7 @@ import { Trash2, Info, KeyRound } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
 import { emptyProfile, sameName, usePlayerStore, DEFAULT_BAG, type PlayerProfile } from '../../store/playerStore'
 import { BagSetup } from './BagEditor'
+import { useSwingDbStore } from '../../store/swingDbStore'
 
 /**
  * The player profile form, shown in place (Profile tab, first-launch setup,
@@ -185,9 +186,22 @@ export function ProfileForm({
         ? new Date().toISOString()
         : p.handicapUpdatedAt
     }
+    // Renamed: their Swing Database folder is renamed first (D23), so their swings,
+    // Scorecard and links follow. If that can't be done, nothing is saved.
+    const renaming = !!original && original.name.trim() !== out.name.trim()
+    if (renaming) {
+      const err = await useSwingDbStore.getState().renameGolfer(original!.name, out.name.trim())
+      if (err) {
+        setSaving(false)
+        setSaveError(err)
+        return
+      }
+    }
     const ok = await upsert(out)
     setSaving(false)
     if (!ok) {
+      // Put the folder back so it still matches the saved profile
+      if (renaming) await useSwingDbStore.getState().renameGolfer(out.name.trim(), original!.name)
       setSaveError("Couldn't save to this PC. Your changes are still here. Try Save again.")
       return
     }
@@ -225,7 +239,7 @@ export function ProfileForm({
         {renamed && (
           <p className="col-span-2 -mt-1 flex gap-2 text-[11px] text-amber-400/90">
             <Info size={13} className="shrink-0 mt-px" />
-            Recording folders keep the name "{original!.name}", so those swings won't show under the new name. Renaming folders comes with the Students tab.
+            Saving renames {original!.name}’s swing folder to “{p.name.trim()}” too. Their swings and Scorecard stay with them.
           </p>
         )}
         <Field label="Handed" required group error={err('handedness')} hint={p.handedness ? undefined : 'The Scorecard needs this to read draws, fades and face angles'}>
