@@ -35,8 +35,25 @@ front-door cache if traffic ever grows.
 - The site's pages read the same tables (shortcodes / Elementor widgets for leaderboards,
   member stats, tournament entries).
 
-**2. Login = the golfer's sendaswing.com account.** The plugin adds a "Connect the app" page:
-log in as usual → the page gives the app a device token. The app never sees the password.
+**2. One account, sign up once — on the site OR in the app** (Brendan, Dec 3). Email is the key:
+one email = one golfer, on the site and in every copy of the app.
+- **Sign up on the website** (existing sign-up form): in the app, "Log in with sendaswing.com"
+  → the app gets a device token plus the account's name, email and terms agreement, and makes
+  (or matches, by email) the local profile. No second sign-up.
+- **Sign up in the app** (profile form with an email): when the PC is online the plugin creates
+  the sendaswing.com account with the same email + name + terms agreement, and WordPress emails
+  a "set your password" link. Offline → queued and sent later. The profile works on the PC
+  straight away either way.
+- **Same email already on the site** → nothing new is created; the golfer gets a
+  "this email already has an account — log in to link it" step (an email link), so nobody can
+  take over an account by typing someone else's email at a bay.
+- **Unconfirmed until the email link is clicked**: an app-made account can't appear on
+  leaderboards or be logged into until the golfer confirms the email.
+- **Name + handed + terms stay in step**: edited on either side, last change wins; a name change
+  from the site renames the golfer's folder in the app (the existing rename-golfer step).
+- **Terms agreed once** covers both (same terms text + version on the site and in the app).
+- **Profiles with no email** (quick bay use, guests) stay local to that PC until an email is added.
+- The app never sees or stores a password; logging in happens on the website's own page.
 
 **3. Keeping the website fast** (it doesn't need to be instant, so it's easy):
 - Each PC sends **one small batch at the end of a session** (and at most every ~15 minutes while
@@ -70,7 +87,7 @@ the website stays hosted, only the API runs at home.
 
 ## Build order (when it's time)
 
-1. "Sendaswing Connect" plugin: tables + `/wp-json/sas/v1/` (link, profile, me, leaderboard) + Connect the app page
+1. "Sendaswing Connect" plugin: tables + `/wp-json/sas/v1/` (register, link, profile, me, leaderboard) + Log in with sendaswing.com page + hook on the site's sign-up so site accounts are app-ready
 3. App: link button on the Profile tab's Online profile card, push queue, leaderboard view
 4. Sim rounds online (needs the Sim tab working)
 5. Site pages: leaderboards, member stats, tournament registration

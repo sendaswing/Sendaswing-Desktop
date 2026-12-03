@@ -18,6 +18,24 @@ export const ONLINE_API_VERSION = 1
 /** Where this PC's scores come from — lets leaderboards show "verified at a bay". */
 export type DeviceKind = 'bay' | 'home' | 'unknown'
 
+/**
+ * One account everywhere (Brendan, Dec 3): sign up once, on the site or in the
+ * app; email is the key. What the app sends to create the site account.
+ */
+export interface RegisterRequest {
+  email: string
+  name: string
+  handed: 'Right' | 'Left' | ''
+  termsAcceptedAt: string
+  termsVersion: string
+  deviceId: string
+}
+
+export type RegisterResult =
+  | { status: 'created'; accountId: string; confirmed: false }   // set-password email sent
+  | { status: 'exists' }                                          // log in to link instead
+  | { status: 'error'; message: string }
+
 /** A golfer's link between a local profile and their sendaswing.com account. */
 export interface OnlineLink {
   /** Local profile id (players.json). */
@@ -73,6 +91,8 @@ export interface LeaderboardEntry {
 
 /** Planned endpoints (server side not built). Kept here so both ends agree. */
 export const ONLINE_ENDPOINTS = {
+  /** App sign-up → creates the sendaswing.com account (same email, name, terms); WordPress emails a set-password link. */
+  register: 'POST /wp-json/sas/v1/register',
   link: 'POST /wp-json/sas/v1/link',
   push: 'POST /wp-json/sas/v1/profile',
   me: 'GET /wp-json/sas/v1/me',

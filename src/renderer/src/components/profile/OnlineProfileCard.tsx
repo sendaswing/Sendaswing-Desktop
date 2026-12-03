@@ -22,8 +22,8 @@ export function OnlineProfileCard({ profile }: { profile?: PlayerProfile }) {
         </span>
       </div>
       <p className="text-xs text-white/50 leading-relaxed">
-        Link this profile to a sendaswing.com account to carry your rating and records between PCs and
-        compete on leaderboards — highest rating, fastest ball speed, longest carry, most 100s, and Sim
+        One account for the app and sendaswing.com: sign up on either and you're signed up on both.
+        Carry your rating and records between PCs and compete on leaderboards — highest rating, fastest ball speed, longest carry, most 100s, and Sim
         rounds. Your videos stay on this PC.
       </p>
       {!profile?.termsAcceptedAt && (
