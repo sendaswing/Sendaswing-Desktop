@@ -87,7 +87,9 @@ the website stays hosted, only the API runs at home.
 - Where sendaswing.com is hosted and whether it allows **custom plugins and database tables**
   (most paid hosts do; WordPress.com needs a Business plan or higher).
 
-## Build order (when it's time)
+## Build order
+
+*Status Dec 3: step 1 done (plugin 0.1.1 on the staging site); step 3 started (Log in with sendaswing.com + link/unlink; pushing scores next).*
 
 1. "Sendaswing Connect" plugin: tables + `/wp-json/sas/v1/` (register, link, profile, me, leaderboard) + Log in with sendaswing.com page + hook on the site's sign-up so site accounts are app-ready
 3. App: link button on the Profile tab's Online profile card, push queue, leaderboard view

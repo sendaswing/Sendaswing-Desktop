@@ -207,7 +207,7 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
   const memory = asMemory(opts.context?.memory)
   const date = opts.context?.date
   const player = opts.context?.player ?? null
-  const master = masterTotals(asMasterFile(opts.context?.master), date ? masterKey(player, date) : undefined)
+  const master = masterTotals(asMasterFile(opts.context?.master), opts.context?.masterKey ?? (date ? masterKey(player, date) : undefined))
   const masterOut = new MasterBuilder()
   const out: Record<string, ShotGrade> = {}
   const pools = new Map<string, PoolState>()

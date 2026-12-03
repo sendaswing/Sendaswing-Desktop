@@ -85,6 +85,8 @@ export interface SessionOptions {
     player?: string | null
     /** The master scorecard (<DB>/scorecard-master.json, every golfer on this PC) */
     master?: unknown
+    /** This session's own master entry key when it isn't player|date (guest sessions, v1.0.1) */
+    masterKey?: string
   }
 }
 

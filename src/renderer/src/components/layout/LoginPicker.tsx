@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { create } from 'zustand'
-import { UserPlus, User, ArrowLeft, X, Search, Check } from 'lucide-react'
+import { UserPlus, User, ArrowLeft, X, Search, Check, Globe } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
 import { usePlayerStore, sameName, type PlayerProfile } from '../../store/playerStore'
 import { ProfileForm, Toggle } from '../profile/ProfileForm'
 import { Avatar } from '../profile/ProfileView'
 import { RatingBadge } from '../common/RatingBadge'
+import { connectToSite, linkProfile } from '../../lib/online/account'
 
 /**
  * Log in / switch golfer (Dec 2 2026, Brendan): one clean list of every
@@ -52,6 +53,8 @@ export function LoginPicker({ onDone, launch = false }: { onDone: () => void; la
   const [adding, setAdding] = useState(false)
   const [keep, setKeep] = useState(false)
   const [query, setQuery] = useState('')
+  const [siteBusy, setSiteBusy] = useState(false)
+  const [siteError, setSiteError] = useState<string | null>(null)
 
   useEffect(() => {
     if (launch) return
@@ -68,6 +71,22 @@ export function LoginPicker({ onDone, launch = false }: { onDone: () => void; la
     if (i > 0) out.unshift(out.splice(i, 1)[0])
     return out
   }, [players, activePlayer, query])
+
+  // One account for the site + app (v1.0.1): log in or sign up on sendaswing.com in a small locked
+  // window; the golfer's profile on this PC is found (or made) from the account and they're signed in
+  const logInWithSite = async () => {
+    setSiteBusy(true)
+    setSiteError(null)
+    try {
+      const r = await connectToSite()
+      if (!r.account) { if (r.error) setSiteError(r.error); return }
+      const l = await linkProfile(r.account)
+      if (l.profile) await pick(l.profile)
+      else setSiteError(l.error ?? 'Couldn’t sign in.')
+    } finally {
+      setSiteBusy(false)
+    }
+  }
 
   const pick = async (p: PlayerProfile | null) => {
     if (p && keep && !p.staySignedIn) await upsert({ ...p, staySignedIn: true })
@@ -117,7 +136,7 @@ export function LoginPicker({ onDone, launch = false }: { onDone: () => void; la
   return shell(
     <>
       <h2 className="text-xl font-semibold text-white/90">Who's hitting?</h2>
-      <p className="text-sm text-white/50 mt-1 mb-4">Swings and Scorecard shots are saved under the golfer you pick.</p>
+      <p className="text-sm text-white/50 mt-1 mb-4">Swings and Scorecard shots are saved under the golfer you pick. As Guest, Scorecard shots aren’t kept.</p>
 
       {players.length > 6 && (
         <label className="flex items-center gap-2 mb-2 px-3 h-9 rounded-lg bg-white/5 border border-white/10 focus-within:border-gold-500/50">
@@ -157,6 +176,15 @@ export function LoginPicker({ onDone, launch = false }: { onDone: () => void; la
         })}
         {list.length === 0 && <p className="px-3 py-4 text-sm text-white/40">{query ? 'No golfer by that name.' : 'No profiles yet.'}</p>}
       </div>
+
+      <button
+        onClick={() => void logInWithSite()}
+        disabled={siteBusy}
+        className={cn(row, 'mt-3 justify-center bg-gold-500/15 text-gold-300 hover:bg-gold-500/25 disabled:opacity-60')}
+      >
+        <Globe size={16} /> {siteBusy ? 'Finish in the log-in window…' : 'Log in with sendaswing.com'}
+      </button>
+      {siteError && <p className="mt-1 px-1 text-xs text-red-300">{siteError}</p>}
 
       <div className="flex gap-2 mt-3 pt-3 border-t border-white/5">
         <button onClick={() => setAdding(true)} className={cn(row, 'flex-1 justify-center border border-dashed border-gold-500/40 text-gold-400 hover:bg-gold-500/10')}>

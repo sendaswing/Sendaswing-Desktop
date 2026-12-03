@@ -86,9 +86,21 @@ interface ScorecardStore {
  * the session date, who it is, and the master scorecard (every golfer on this
  * PC; the store's copy unless one is passed).
  */
+/**
+ * Guest sessions (v1.0.1): nothing is saved but the master learning, and every guest session
+ * starts fresh, so each one gets its own master entry (Guest|date|g<time>) instead of sharing
+ * one per day (a second guest would otherwise replace the first one's shots).
+ */
+let guestSessionId = `g${Date.now()}`
+function guestMasterKey(date: string): string { return `Guest|${date}|${guestSessionId}` }
+
 export function scoringContext(player: string | null, memory: ScorecardMemory | null, date: string, master?: MasterFile | null): NonNullable<SessionOptions['context']> {
   const handedness = usePlayerStore.getState().byName(player)?.handedness
-  return { hand: handFrom(handedness), memory, date: date || undefined, player, master: master ?? useScorecardStore.getState().master }
+  return {
+    hand: handFrom(handedness), memory, date: date || undefined, player,
+    master: master ?? useScorecardStore.getState().master,
+    ...(player || !date ? {} : { masterKey: guestMasterKey(date) })
+  }
 }
 
 /** Grade the session with the installed engine (null if it has no whole-session grading). */
@@ -136,6 +148,7 @@ async function writeDay(
   return api()?.scorecard?.save?.({
     player,
     date,
+    ...(player ? {} : { masterKey: guestMasterKey(date) }),
     session: doc,
     summary: { shots: shots.length - invalid.size, overall: grade?.overall?.grade, clubs: summarize(shots, invalid) },
     // Engine v3 memory for the day (sent only when the engine gives one, or to clear an emptied session)
@@ -206,6 +219,7 @@ export const useScorecardStore = create<ScorecardStore>()(
 
         loadFor: async (player) => {
           const seq = ++loadSeq
+          if (!player) guestSessionId = `g${Date.now()}`
           const r = await api()?.scorecard?.load?.(player ?? null).catch(() => null)
           if (seq !== loadSeq) return
           const session = r?.session as SessionFile | null

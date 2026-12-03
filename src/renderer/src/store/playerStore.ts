@@ -28,6 +28,8 @@ export interface PlayerProfile {
   username: string
   /** Required from v1.0.1 (one account for the app + sendaswing.com, keyed by email). */
   email: string
+  /** The sendaswing.com account this profile is linked to on this PC ('' = not linked). main/ipc/online.ts */
+  onlineAccountId: string
   phone: string
   handedness: '' | 'Right' | 'Left'
   homeCourse: string
@@ -103,6 +105,7 @@ export function emptyProfile(name = ''): PlayerProfile {
     name,
     username: '',
     email: '',
+    onlineAccountId: '',
     phone: '',
     handedness: '',
     homeCourse: '',

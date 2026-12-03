@@ -38,7 +38,7 @@ const electronAPI = {
     load: (player: string | null): Promise<{ date: string; profile: unknown; session: unknown; profilePath: string; noClub?: unknown; memory?: unknown; master?: unknown }> =>
       ipcRenderer.invoke('scorecard:load', player ?? null),
     /** Save today's session file and fold its summary into the personal scorecard (+ engine v3 memory entry). */
-    save: (req: { player: string | null; date: string; session: unknown; summary: unknown; memory?: unknown; master?: unknown }): Promise<{ ok: boolean; profile?: unknown; noClub?: unknown; memory?: unknown; master?: unknown; error?: string }> =>
+    save: (req: { player: string | null; date: string; session: unknown; summary: unknown; memory?: unknown; master?: unknown; masterKey?: string }): Promise<{ ok: boolean; profile?: unknown; noClub?: unknown; memory?: unknown; master?: unknown; error?: string }> =>
       ipcRenderer.invoke('scorecard:save', req),
     /** Every earlier day's session file for the player (shots), oldest first. */
     history: (player: string | null): Promise<Array<{ date: string; shots: unknown[] }>> =>
@@ -262,6 +262,15 @@ const electronAPI = {
     load: (): Promise<unknown[]> => ipcRenderer.invoke('players:load'),
     /** Replace the saved list. Resolves false if the file couldn't be written. */
     save: (players: unknown[]): Promise<boolean> => ipcRenderer.invoke('players:save', players)
+  },
+  /** One account for sendaswing.com + the app (v1.0.1, D25): main/ipc/online.ts */
+  online: {
+    site: (): Promise<string> => ipcRenderer.invoke('online:site'),
+    /** Opens the small locked "Log in with sendaswing.com" window; resolves when linked, closed or failed. */
+    connect: (): Promise<unknown> => ipcRenderer.invoke('online:connect'),
+    accounts: (): Promise<unknown[]> => ipcRenderer.invoke('online:accounts'),
+    me: (accountId: string): Promise<unknown> => ipcRenderer.invoke('online:me', accountId),
+    unlink: (accountId: string): Promise<unknown> => ipcRenderer.invoke('online:unlink', accountId)
   },
   /** Clean up old swings (Settings → Folders; off by default, v1.0.1). */
   autoClean: {

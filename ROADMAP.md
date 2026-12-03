@@ -148,7 +148,10 @@ Merge it into main only after Beta 1 has shipped.
 - [x] Website: Terms updated (18+, one account, usernames, leaderboards/tournaments) + sign-up form has the Terms checkbox
 - [ ] Website: look over the 3 **draft** pages (Sendaswing Desktop, Leaderboards, Tournaments) → publish + add to the menu when ready
 - [x] **Email + username required** on profiles; the username shows on leaderboards (older beta profiles are asked when next edited)
-- [ ] Check: does your web host allow custom plugins + database tables?
+- [x] Website can run the **Sendaswing Connect** plugin (it's on the staging copy and works)
+- [ ] **Try Log in with sendaswing.com** (on the branch): in `.env` add `MAIN_VITE_SAS_SITE=https://staging-0dfc-sendaswing.wpcomstaging.com`, run `npm run dev`, Who's hitting? → **Log in with sendaswing.com**
+- [ ] When happy: Claude installs the plugin on the live site and puts the leaderboard codes on the Leaderboards page
+- [ ] Guest: should guest **swing videos** also be cleared (Scorecard shots already aren't kept)?
 - [ ] Scorecard engine updates as beta testing finds them
 - [ ] Clean-up items (tell Claude which ones)
 
