@@ -20,6 +20,13 @@ import { getClub, sortClubs, toClubKey } from '../../../shared/clubs'
 export interface PlayerProfile {
   id: string
   name: string
+  /**
+   * Username (Brendan, Dec 3 2026, v1.0.1): required, unique, what shows on
+   * leaderboards and the online profile. 3–20 letters, numbers, . or _.
+   * `name` stays the real name / Swing Database folder name.
+   */
+  username: string
+  /** Required from v1.0.1 (one account for the app + sendaswing.com, keyed by email). */
   email: string
   phone: string
   handedness: '' | 'Right' | 'Left'
@@ -86,11 +93,15 @@ export interface PlayerProfile {
  */
 export const DEFAULT_BAG: readonly string[] = ['DR', '3W', '3H', '4i', '5i', '6i', '7i', '8i', '9i', 'PW', 'GW', 'SW', 'LW', 'PT']
 
+/** Usernames: 3–20 letters, numbers, . or _ (shown on leaderboards). */
+export const USERNAME_RE = /^[A-Za-z0-9._]{3,20}$/
+
 export function emptyProfile(name = ''): PlayerProfile {
   const now = new Date().toISOString()
   return {
     id: `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
     name,
+    username: '',
     email: '',
     phone: '',
     handedness: '',

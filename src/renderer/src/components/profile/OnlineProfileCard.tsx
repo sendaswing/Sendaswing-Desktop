@@ -31,9 +31,9 @@ export function OnlineProfileCard({ profile }: { profile?: PlayerProfile }) {
       )}
       <div className="flex items-center gap-2 text-xs text-white/40">
         <Trophy size={13} className="text-white/30" />
-        {email
-          ? <span>Will link using <span className="text-white/60">{email}</span></span>
-          : <span>Add an email to this profile to link it later.</span>}
+        {email && profile?.username
+          ? <span>Leaderboards will show <span className="text-white/60">{profile.username}</span> · account <span className="text-white/60">{email}</span></span>
+          : <span>Add a username and email below to link this profile later.</span>}
       </div>
     </section>
   )

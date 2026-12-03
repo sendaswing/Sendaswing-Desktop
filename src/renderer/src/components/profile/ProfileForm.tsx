@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Trash2, Info, KeyRound, Check } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
-import { emptyProfile, sameName, usePlayerStore, DEFAULT_BAG, type PlayerProfile } from '../../store/playerStore'
+import { emptyProfile, sameName, usePlayerStore, DEFAULT_BAG, USERNAME_RE, type PlayerProfile } from '../../store/playerStore'
 import { BagSetup } from './BagEditor'
 import { TERMS_TEXT, TERMS_TITLE, TERMS_VERSION } from '../../../../shared/terms'
 import { useSwingDbStore } from '../../store/swingDbStore'
@@ -177,7 +177,7 @@ export function ProfileForm({
   const dirty = isNew || JSON.stringify(p) !== baseline
 
   const errors = useMemo(() => {
-    const e: Partial<Record<'name' | 'handicap' | 'ghin' | 'email' | 'handedness' | 'terms', string>> = {}
+    const e: Partial<Record<'name' | 'username' | 'handicap' | 'ghin' | 'email' | 'handedness' | 'terms', string>> = {}
     const name = p.name.trim()
     if (!name) e.name = 'Enter a name'
     else if (/[\\/:*?"<>|]/.test(name)) e.name = 'Leave out \\ / : * ? " < > | (it becomes a folder name)'
@@ -186,7 +186,14 @@ export function ProfileForm({
     if (p.handicap.trim() && !HANDICAP_RE.test(p.handicap.trim())) e.handicap = 'Use a number like 12.4, or +1.2 for a plus handicap'
     else if (p.handicap.trim() && !p.handicap.startsWith('+') && parseFloat(p.handicap) > 54) e.handicap = 'Handicap index tops out at 54'
     if (p.ghin.trim() && !/^\d{5,10}$/.test(p.ghin.trim())) e.ghin = 'Numbers only'
-    if (p.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email.trim())) e.email = 'Check the email address'
+    // Username + email required on every save (Brendan, Dec 3 2026, v1.0.1): one account for the app +
+    // sendaswing.com (email is the key), username is what leaderboards show
+    const uname = (p.username ?? '').trim()
+    if (!uname) e.username = 'Pick a username (shown on leaderboards)'
+    else if (!USERNAME_RE.test(uname)) e.username = '3–20 letters, numbers, . or _ (no spaces)'
+    else if (players.some((x) => x.id !== p.id && (x.username ?? '').trim().toLowerCase() === uname.toLowerCase())) e.username = 'That username is taken on this PC'
+    if (!p.email.trim()) e.email = 'Enter an email (it’s your login for the app and sendaswing.com)'
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email.trim())) e.email = 'Check the email address'
     // One profile per email (Dec 1 2026): a second profile would start the golfer's Scorecard over
     else if (p.email.trim()) {
       const twin = players.find((x) => x.id !== p.id && (x.email ?? '').trim().toLowerCase() === p.email.trim().toLowerCase())
@@ -204,7 +211,8 @@ export function ProfileForm({
   const err = (k: keyof typeof errors) => {
     if (touched) return errors[k]
     if (k === 'name' && !p.name.trim()) return undefined
-    if (k === 'email' && !p.email.trim()) return undefined
+    if (k === 'email' && !p.email.trim() && isNew) return undefined
+    if (k === 'username' && !(p.username ?? '').trim() && isNew) return undefined
     if (k === 'handedness' && isNew) return undefined
     if (k === 'terms' && isNew) return undefined
     return errors[k]
@@ -308,7 +316,10 @@ export function ProfileForm({
             ))}
           </div>
         </Field>
-        <Field label="Email" error={err('email')}>
+        <Field label="Username" required error={err('username')} hint={err('username') ? undefined : 'Shown on leaderboards'}>
+          <input className={inputCls} value={p.username ?? ''} onChange={(e) => set('username', e.target.value.replace(/\s+/g, ''))} placeholder="birdiemaker22" maxLength={20} />
+        </Field>
+        <Field label="Email" required error={err('email')} hint={err('email') ? undefined : 'Your login for the app and sendaswing.com'}>
           <input type="email" className={inputCls} value={p.email} onChange={(e) => set('email', e.target.value)} placeholder="name@email.com" />
         </Field>
         {!setup && (

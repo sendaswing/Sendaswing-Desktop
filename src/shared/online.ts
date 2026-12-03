@@ -24,6 +24,7 @@ export type DeviceKind = 'bay' | 'home' | 'unknown'
  */
 export interface RegisterRequest {
   email: string
+  username: string
   name: string
   handed: 'Right' | 'Left' | ''
   termsAcceptedAt: string
@@ -33,7 +34,8 @@ export interface RegisterRequest {
 
 export type RegisterResult =
   | { status: 'created'; accountId: string; confirmed: false }   // set-password email sent
-  | { status: 'exists' }                                          // log in to link instead
+  | { status: 'exists' }                                          // email has an account: log in to link instead
+  | { status: 'username-taken' }                                  // pick another username
   | { status: 'error'; message: string }
 
 /** A golfer's link between a local profile and their sendaswing.com account. */
@@ -42,8 +44,8 @@ export interface OnlineLink {
   localId: string
   /** Account id on the server (from the sendaswing.com login). */
   accountId: string
-  /** Name shown on leaderboards — chosen by the golfer, not their full name by default. */
-  publicName: string
+  /** Username — what leaderboards show (required, unique across the site + app). */
+  username: string
   /** When the golfer agreed to the Terms (which state 18+ use) + which version. The server refuses a link without it. */
   termsAcceptedAt: string
   termsVersion: string
@@ -81,7 +83,7 @@ export type LeaderboardKind = 'rating' | 'ball-speed' | 'carry' | 'hundreds' | '
 
 export interface LeaderboardEntry {
   rank: number
-  publicName: string
+  username: string
   value: number
   /** Club key for per-club boards, course seed for sim boards. */
   scope: string | null

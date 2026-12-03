@@ -13,14 +13,13 @@ identity.
 
 | Goes online (light, a few KB per golfer) | Stays on the PC |
 |---|---|
-| Public name (chosen by the golfer), handed | Swing videos, drawings |
+| Username (required, shown on leaderboards), handed | Swing videos, drawings |
 | All-time rating (overall + per club), model version | Every raw shot (until D21's opt-in data sharing) |
 | Records (ball speed, carry, highest grade, 100s) | Email/phone/coach notes |
 | Sim rounds (course seed + scores) | |
 | Which PC kind it came from (bay / home) | |
 
-Off by default. A golfer turns it on by linking their account; leaderboards only show golfers
-who chose to be public.
+Off by default. A golfer turns it on by linking their account; leaderboards show usernames, never real names or emails.
 
 ## Setup — Brendan's choice (Dec 3): hosted on sendaswing.com
 
@@ -36,7 +35,8 @@ front-door cache if traffic ever grows.
   member stats, tournament entries).
 
 **2. One account, sign up once — on the site OR in the app** (Brendan, Dec 3). Email is the key:
-one email = one golfer, on the site and in every copy of the app.
+one email = one golfer, on the site and in every copy of the app. **Email and username are
+required** (Brendan, Dec 3); the username is what leaderboards show, unique across site + app.
 - **Sign up on the website** (existing sign-up form): in the app, "Log in with sendaswing.com"
   → the app gets a device token plus the account's name, email and terms agreement, and makes
   (or matches, by email) the local profile. No second sign-up.
@@ -52,7 +52,9 @@ one email = one golfer, on the site and in every copy of the app.
 - **Name + handed + terms stay in step**: edited on either side, last change wins; a name change
   from the site renames the golfer's folder in the app (the existing rename-golfer step).
 - **Terms agreed once** covers both (same terms text + version on the site and in the app).
-- **Profiles with no email** (quick bay use, guests) stay local to that PC until an email is added.
+- **Guest sessions** (no profile) stay local to that PC. Older beta profiles without an email or
+  username are asked to add them the next time they're edited.
+- **Username taken** on the site → the golfer picks another before the account is created.
 - The app never sees or stores a password; logging in happens on the website's own page.
 
 **3. Keeping the website fast** (it doesn't need to be instant, so it's easy):
@@ -96,5 +98,5 @@ the website stays hosted, only the API runs at home.
 ## Questions for Brendan
 
 - ~~Where it lives~~ — decided Dec 3: WordPress on sendaswing.com, Cloudflare optional in front
-- Public name: free text, or first name + last initial by default?
+- ~~Public name~~ — decided Dec 3: the required **username** (WordPress user_login / a plugin field)
 - ~~Juniors~~ — decided Dec 3: **18+ use, stated in the Terms & Conditions.** The only sign-up checkbox (app and website) is "I agree to the Terms & Conditions"; no separate age box. The plugin refuses to link an account that hasn't agreed
