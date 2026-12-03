@@ -1,0 +1,80 @@
+/**
+ * Online profiles + leaderboards — v1.0.1 PLACEHOLDER (Dec 3 2026).
+ *
+ * Plan (docs/ONLINE-PROFILES.md, decision D25 in AI-NOTES): a small web API on
+ * sendaswing.com's side keeps a light record per golfer — public name, handed,
+ * all-time rating, records and sim rounds — so golfers on different PCs (home
+ * sims, Granite Links bays) can compare. Videos and raw shots never go up
+ * through this. Everything is OFF until a golfer links their account.
+ *
+ * Nothing here talks to the network yet. These types fix the shape so the app,
+ * the simulator (shared/simBridge.ts) and the server can be built separately.
+ */
+
+import type { SimRound } from './simBridge'
+
+export const ONLINE_API_VERSION = 1
+
+/** Where this PC's scores come from — lets leaderboards show "verified at a bay". */
+export type DeviceKind = 'bay' | 'home' | 'unknown'
+
+/** A golfer's link between a local profile and their sendaswing.com account. */
+export interface OnlineLink {
+  /** Local profile id (players.json). */
+  localId: string
+  /** Account id on the server (from the sendaswing.com login). */
+  accountId: string
+  /** Name shown on leaderboards — chosen by the golfer, not their full name by default. */
+  publicName: string
+  /** Show on public leaderboards at all. Off until the golfer turns it on. */
+  public: boolean
+  linkedAt: string
+}
+
+/** Personal bests, overall and per club (Profile + scoring roadmap item). */
+export interface OnlineRecords {
+  fastestBallSpeed: { mph: number; club: string | null; date: string } | null
+  longestCarry: { yards: number; club: string | null; date: string } | null
+  highestGrade: { grade: number; club: string | null; date: string } | null
+  hundreds: number
+  perClub: Record<string, { fastestBallSpeed?: number; longestCarry?: number; highestGrade?: number; hundreds?: number }>
+}
+
+/** What one PC pushes for one golfer (only what changed since the last push). */
+export interface ProfilePush {
+  apiVersion: number
+  accountId: string
+  deviceId: string
+  deviceKind: DeviceKind
+  appVersion: string
+  /** Scoring model the rating was made with, so old and new ratings aren't mixed blindly. */
+  scoringModel: string
+  handed: 'Right' | 'Left' | ''
+  rating: { overall: number | null; provisional: boolean; clubs: Record<string, number> } | null
+  records: OnlineRecords | null
+  rounds: SimRound[]
+  pushedAt: string
+}
+
+export type LeaderboardKind = 'rating' | 'ball-speed' | 'carry' | 'hundreds' | 'sim-course'
+
+export interface LeaderboardEntry {
+  rank: number
+  publicName: string
+  value: number
+  /** Club key for per-club boards, course seed for sim boards. */
+  scope: string | null
+  deviceKind: DeviceKind
+  at: string
+}
+
+/** Planned endpoints (server side not built). Kept here so both ends agree. */
+export const ONLINE_ENDPOINTS = {
+  link: 'POST /v1/link',
+  push: 'POST /v1/profile',
+  me: 'GET /v1/me',
+  leaderboard: 'GET /v1/leaderboard/:kind'
+} as const
+
+/** Until the server exists the app always reports this. */
+export const ONLINE_ENABLED = false

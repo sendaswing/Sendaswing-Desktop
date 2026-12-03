@@ -135,6 +135,18 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 
 ---
 
+## v1.0.1 — started Dec 3 (separate branch, doesn't touch Beta 1)
+
+Work happens on the GitHub branch **claude/v1.0.1**, so the Beta 1 installer is never affected.
+Merge it into main only after Beta 1 has shipped.
+- [x] Sim tab placeholder ("Coming soon") + the handoff note for the GPT simulator build: `docs/SIM-INTEGRATION.md`
+- [x] Online profile placeholder card on the Profile tab
+- [ ] **Decide:** where online profiles live + login through sendaswing.com (see `docs/ONLINE-PROFILES.md`, 3 questions at the bottom)
+- [ ] Scorecard engine updates as beta testing finds them
+- [ ] Clean-up items (tell Claude which ones)
+
+---
+
 ## 4. After the beta → v1.0 · January
 
 - [ ] Fix what testers report

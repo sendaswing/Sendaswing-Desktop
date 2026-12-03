@@ -15,6 +15,7 @@ import { LoginPickerHost } from './LoginPicker'
 import { useIdleLogout } from '../../hooks/useIdleLogout'
 import { ProfileView } from '../profile/ProfileView'
 import { ScorecardView } from '../scorecard/ScorecardView'
+import { SimView } from '../sim/SimView'
 import { useImportQueueStore } from '../../store/importQueueStore'
 import { useScorecardStore } from '../../store/scorecardStore'
 import { useLaunchMonitorStore } from '../../store/launchMonitorStore'
@@ -123,6 +124,7 @@ export function AppShell() {
           {route === 'analyze' && <AnalysisView />}
           {route === 'library' && <LibraryView onNavigate={setRoute} />}
           {route === 'scorecard' && <ScorecardView />}
+          {route === 'sim' && <SimView />}
           {route === 'settings' && <SettingsView />}
           {sasMounted && (
             // visibility, not display:none — a webview reloads when un-hidden from display:none

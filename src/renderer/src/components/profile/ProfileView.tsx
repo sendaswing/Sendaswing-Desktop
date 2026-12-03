@@ -8,6 +8,7 @@ import { ProfileForm } from './ProfileForm'
 import { PlayerStats } from './PlayerStats'
 import { PlayerData } from './PlayerData'
 import { BagEditor } from './BagEditor'
+import { OnlineProfileCard } from './OnlineProfileCard'
 
 /**
  * Profile tab: every player on the left, the selected profile on the right
@@ -197,6 +198,9 @@ export function ProfileView() {
 
               {/* Numbers + tendencies from their Scorecard and swings (no typing) */}
               <PlayerData name={selectedName} profile={profile} />
+
+              {/* Online profile + leaderboards: placeholder for v1.0.1 (D25) */}
+              <OnlineProfileCard profile={profile} />
 
               <ProfileForm
                 key={`form:${profile?.id ?? selectedName}`}
