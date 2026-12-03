@@ -86,6 +86,31 @@ function parseFrac(s: string | undefined): number {
   return d === 0 ? 0 : n / d
 }
 
+/**
+ * The frame rate a recording REALLY has (Dec 2 2026): count the video packets
+ * and divide by the time they span. Camera settings and MediaRecorder/WebM
+ * headers often claim a nominal rate (or none at all); this is what arrived.
+ * Null when it can't be measured (too few frames, unreadable file).
+ */
+export async function measureFps(filePath: string): Promise<number | null> {
+  const args = ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', filePath]
+  const out = await new Promise<string>((resolve, reject) => {
+    execFile(ffprobePath(), args, { maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+      if (err) reject(new Error(`ffprobe failed: ${stderr || err.message}`))
+      else resolve(stdout)
+    })
+  }).catch(() => '')
+  const times = out.split(/\r?\n/).map((l) => parseFloat(l)).filter((t) => Number.isFinite(t))
+  if (times.length < 10) return null
+  let min = Infinity
+  let max = -Infinity
+  for (const t of times) { if (t < min) min = t; if (t > max) max = t }
+  const span = max - min
+  if (span <= 0) return null
+  const fps = (times.length - 1) / span
+  return fps > 1 && fps <= 480 ? Math.round(fps * 100) / 100 : null
+}
+
 export async function probe(filePath: string): Promise<ProbeResult> {
   const args = [
     '-v', 'error',

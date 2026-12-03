@@ -9,6 +9,11 @@ type GolferMoveResult =
   | { ok: false; error: string }
 
 const electronAPI = {
+  /** Version, build (commit + date) and where the log is: Settings → About & help. */
+  appInfo: {
+    get: (): Promise<Record<string, string>> => ipcRenderer.invoke('app:info'),
+    openLogs: (): Promise<boolean> => ipcRenderer.invoke('app:open-logs')
+  },
   /** Write a line to main.log (renderer errors; see renderer main.tsx). */
   log: (level: 'info' | 'warn' | 'error', msg: string): void => ipcRenderer.send('log:renderer', level, msg),
   recording: {

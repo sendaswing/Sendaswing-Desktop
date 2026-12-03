@@ -6,6 +6,7 @@ import { useCameraStore } from '../store/cameraStore'
 import { RecordingSession } from '../lib/recording/RecordingSession'
 import { usePlayerStore } from '../store/playerStore'
 import { noteRecording } from '../lib/scorecard/swingLink'
+import { useUiStore } from '../store/uiStore'
 
 /** When the current take started (epoch ms) and whose it is, for pairing with launch-monitor shots */
 let take: { start: number; player: string | null; number: number } | null = null
@@ -36,8 +37,16 @@ export function useRecorder() {
     const session = sessions.get(slotIndex)
     if (!session) return
     setSlotRecording(slotIndex, { status: 'stopping' })
-    const clip = await session.stop()
+    const result = await session.stop()
     sessions.delete(slotIndex)
+    // A failed save says so (Dec 2 2026) instead of quietly showing "saved"
+    if (result && 'error' in result) {
+      useUiStore.getState().showToast(`Recording not saved — ${result.error}`, 'error')
+      setSlotRecording(slotIndex, { status: 'idle', sessionId: null })
+      return null
+    }
+    const clip = result
+    if (clip?.warning) useUiStore.getState().showToast(clip.warning, 'error')
     if (clip) addClip(clip)
     setSlotRecording(slotIndex, { status: 'saved', sessionId: null })
     setTimeout(() => setSlotRecording(slotIndex, { status: 'idle' }), 2000)

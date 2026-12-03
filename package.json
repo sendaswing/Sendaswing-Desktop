@@ -1,6 +1,6 @@
 {
   "name": "sendaswing-desktop",
-  "version": "1.0.0",
+  "version": "1.0.0-beta.1",
   "description": "Golf swing video analysis studio",
   "author": "Send a Swing",
   "license": "MIT",
@@ -10,7 +10,7 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "dist": "npm run build && electron-builder",
-    "lint": "eslint . --ext ts,tsx",
+    "test": "tsx src/renderer/src/lib/scorecard/physics/checks.ts && tsx src/renderer/src/lib/scorecard/v3/checks.ts && tsx src/shared/launchMonitorChecks.ts && tsx src/shared/screenTilesChecks.ts && tsx src/main/ipc/launchMonitor/checks.ts",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json"
   },
@@ -43,6 +43,7 @@
     "electron-vite": "^5.0.0",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
+    "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vite": "^5.4.11"
   }

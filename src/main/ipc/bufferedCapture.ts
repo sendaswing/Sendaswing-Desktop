@@ -15,10 +15,11 @@
  */
 import { ipcMain, app } from 'electron'
 import { spawn } from 'child_process'
-import { mkdirSync, existsSync, unlinkSync } from 'fs'
+import { mkdirSync, existsSync, unlinkSync, renameSync, copyFileSync } from 'fs'
 import { writeFile } from 'fs/promises'
-import { join } from 'path'
-import { ffmpegPath, probe } from './convert'
+import { join, dirname } from 'path'
+import { ffmpegPath, probe, measureFps } from './convert'
+import log from 'electron-log/main'
 import { capturePath, recordSwing } from './swingStore'
 
 export interface SaveBufferedRequest {
@@ -92,7 +93,14 @@ async function saveBuffered(req: SaveBufferedRequest): Promise<unknown> {
     try {
       await writeFile(tmpPath, Buffer.from(req.data))
 
-      const fps = req.fps > 0 && req.fps <= 480 ? Math.round(req.fps) : 60
+      // The real frame rate the camera delivered into the buffer (Dec 2 2026), not the nominal one
+      const nominal = req.fps > 0 && req.fps <= 480 ? Math.round(req.fps) : 60
+      const measured = await measureFps(tmpPath)
+      const fps = measured ? Math.round(measured) : nominal
+      if (measured && Math.abs(measured - nominal) / nominal > 0.1) {
+        log.warn(`[buffered] ${req.cameraAngle || 'camera'}: set to ${nominal} fps but delivered ${measured.toFixed(1)} fps`)
+      }
+      mkdirSync(dirname(outPath), { recursive: true })
       const start = Math.max(0, req.startSec)
       const duration = Math.max(0.1, req.durationSec)
       const filters = [
@@ -126,13 +134,17 @@ async function saveBuffered(req: SaveBufferedRequest): Promise<unknown> {
       const result = await runFfmpeg(args)
       if (!result.ok) {
         try { if (existsSync(outPath)) unlinkSync(outPath) } catch { /* ignore */ }
-        return { ok: false, error: result.error }
+        // Keep the raw buffer beside the swings so the swing isn't lost (Dec 2 2026)
+        const keep = outPath.replace(/\.mp4$/i, '') + '.unconverted.' + ext
+        try { try { renameSync(tmpPath, keep) } catch { copyFileSync(tmpPath, keep) } } catch { /* nothing more to do */ }
+        log.error('[buffered] encode failed; raw kept at', keep, result.error)
+        return { ok: false, error: `couldn’t convert (raw footage kept as ${keep.split(/[\\/]/).pop()})` }
       }
 
       const out = await probe(outPath).catch(() => null)
       const outFps = out?.fps || fps
       const outDuration = out?.duration || duration
-      void recordSwing(outPath, {
+      await recordSwing(outPath, {
         kind: 'capture',
         player: req.player ?? null,
         angle: req.cameraAngle || 'Other',
@@ -140,7 +152,7 @@ async function saveBuffered(req: SaveBufferedRequest): Promise<unknown> {
         number: target.number,
         duration: outDuration,
         fps: outFps
-      })
+      }).catch((err) => log.warn('[buffered] saved, but the swing index wasn’t updated (Rescan fixes it):', err?.message ?? err))
       return {
         ok: true,
         clip: {

@@ -69,7 +69,8 @@ export class RecordingSession {
     return this.sessionId!
   }
 
-  async stop(): Promise<Clip | null> {
+  /** The saved clip (maybe with a `warning`), `{ error }` when nothing could be saved, or null. */
+  async stop(): Promise<(Clip & { warning?: string }) | { error: string } | null> {
     if (!this.recorder || !this.sessionId) return null
 
     return new Promise((resolve) => {

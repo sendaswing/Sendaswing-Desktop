@@ -195,4 +195,7 @@ if (/v3[\\/]checks\.ts$/.test(argv[1] ?? '')) {
   const r = runV3Checks()
   for (const line of r.lines) console.log(line)
   console.log(r.failed.length ? `${r.failed.length} FAILED` : `ALL PASSED (${r.passed})`)
+  // npm test stops on a failure (Dec 2 2026)
+  const proc = (globalThis as { process?: { exitCode?: number } }).process
+  if (r.failed.length && proc) proc.exitCode = 1
 }

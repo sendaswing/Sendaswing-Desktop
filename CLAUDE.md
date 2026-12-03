@@ -423,7 +423,7 @@ npm run dev
 | `npm run dist` | Build + produce the Windows installer in `dist/` |
 | `npm run typecheck:node` | Type-check main/preload code |
 | `npm run typecheck:web` | Type-check renderer (React) code |
-| `npm run lint` | ESLint |
+| `npm test` | Every built-in check (physics, Target Grade v3, launch-monitor readers + sockets, screen tiles); stops with an error if any fail. Needs `tsx` (devDependency since Dec 2 2026). There is no lint command (ESLint was never set up) |
 
 Before saying a change is done, run both typecheck scripts. If the change touches
 the UI, run `npm run dev` and confirm the window opens without console errors.

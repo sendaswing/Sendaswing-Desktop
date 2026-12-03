@@ -54,11 +54,11 @@ Claude builds these one at a time; you test each one.
 - [ ] **Phone videos can't get lost.** Removed from the relay only after the import works; close the app mid-import → on restart it finishes *(built Dec 2 ✓ typechecks — keep testing in the beta)*
 - [ ] **Wrong golfer? Fix it.** Switch golfer during a session · in session history, move a whole session or single swings to another golfer (files, folders and that day's scorecard move too) · renaming a golfer renames their folder and files *(built Dec 2 ✓ typechecks — more testing at Granite)*
 - [ ] **Login + shared PCs** *(built Dec 2 night — test it)*: one login list (names + all-time rating medallion, New player, Guest) at launch, from the gold **Log in** banner on Home, Switch, and Capture's gold player box · **Log out** button on Home · golfers not set to stay signed in are logged out after 30 min idle (hitting counts as activity) · new profiles need name + handed, email optional · new profiles start with "stay signed in" off
-- [ ] *(pushed for now)* **Profile saves are safe.** Quick edits never overwrite each other; a backup copy is kept; a failed save says so
-- [ ] **Real frame rate** read from every recording (unflipped Standard was labelled 30 fps)
-- [ ] *(pushed for now)* **Failed saves say so** (disk full, folder missing, encoder error) instead of failing quietly
-- [ ] *(pushed for now)* **One test command:** `npm test` runs all the built-in checks; fix or remove `npm run lint`
-- [ ] **Next, with real frame rate:** **Version + Open log folder** (moved here from section 2; no longer cuttable)
+- [ ] **Profile saves are safe** *(built Dec 2 night — test)*: saves go one at a time · last good copy kept as `players.json.bak` · an unreadable players.json is set aside (never overwritten) and the backup loads · a failed save says so and the screen goes back
+- [ ] **Real frame rate** *(built Dec 2 night — test on BEEF)*: every Standard recording is now converted to the studio format like Buffered (scrubs smoothly), at the frame rate the camera REALLY delivered (counted from the file). A camera delivering well under its setting (e.g. 60 of 120 in low light) shows a warning
+- [ ] **Failed saves say so** *(built Dec 2 night)*: disk full / folder missing / conversion failed → a red message instead of "saved"; raw footage is kept as `*.unconverted.*` beside the swings instead of deleted (Standard and Buffered)
+- [ ] **One test command** *(built Dec 2 night)*: run `npm install --legacy-peer-deps` once (adds `tsx`), then `npm test` runs all the built-in checks and stops on a failure · `npm run lint` removed (ESLint was never set up)
+- [ ] **Version + Open log folder** *(built Dec 2 night)*: version is `1.0.0-beta.1`, "Beta 1" in the title bar (hover = build: git commit + date) · Settings → **About & help**: version, build, PC, Swing Database, **Open log folder**, **Copy diagnostics** · every crash and screen error now goes to the log, with a "Something went wrong · Reload" page
 
 Decided: drawings stay on a clip while the app is open, clean after a restart · phone-relay per-PC keys wait until after Beta 1 (before the semi-private round)
 
@@ -73,7 +73,7 @@ Decided: drawings stay on a clip while the app is open, clean after a restart ·
 - [ ] ⚠️ **Before building the installer:** wipe the test data (or point the app at a fresh Swing Database folder) so the first-launch screens and intro popups show again — test them once more before compiling
 
 **Claude**
-- [ ] Version `1.0.0-beta.1`, "Beta 1" shown in the title bar
+- [x] Version `1.0.0-beta.1`, "Beta 1" shown in the title bar *(done Dec 2)*
 - [ ] Shrink the installer (move packages it doesn't need)
 - [ ] Build the installer → you install it on the *other* PC and spot-check: Home, Capture, Import, scrubbing, Library, Scorecard
 - [ ] One-page tester note: how to install (Windows will warn "unknown publisher": click **More info → Run anyway**), what to try, how to report problems

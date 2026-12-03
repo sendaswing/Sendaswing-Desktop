@@ -1,9 +1,11 @@
 import { ipcMain, app } from 'electron'
 import { spawn } from 'child_process'
-import { createWriteStream, mkdirSync, existsSync, unlinkSync, renameSync, copyFileSync } from 'fs'
-import { join } from 'path'
+import { once } from 'events'
+import { createWriteStream, mkdirSync, existsSync, unlinkSync, renameSync, copyFileSync, statSync } from 'fs'
+import { join, dirname } from 'path'
 import type { WriteStream } from 'fs'
-import { ffmpegPath, probe } from './convert'
+import log from 'electron-log/main'
+import { ffmpegPath, probe, measureFps } from './convert'
 import { sessionDir, nextNumber, capturePath, recordSwing } from './swingStore'
 
 interface RecordingSession {
@@ -13,15 +15,17 @@ interface RecordingSession {
   cameraAngle: string
   club: string
   startTime: number
-  /** Where the bytes are being written (a temp file when a flip is pending). */
+  /** Where the raw bytes are being written (always a temp file). */
   path: string
-  /** Final location in the recordings folder. Same as `path` when no flip. */
+  /** Final location in the Swing Database (.mp4, or *.unconverted.* if the encode failed). */
   finalPath: string
   flipH: boolean
   flipV: boolean
   fps: number
   player: string | null
   number: number
+  /** Set when writing the raw bytes failed (disk full, folder gone…) */
+  error?: string
 }
 
 const sessions = new Map<string, RecordingSession>()
@@ -89,23 +93,19 @@ export function registerRecordingHandlers(): void {
 
   ipcMain.handle('recording:init', (_event, { filename, cameraLabel, cameraAngle, club, flipH, flipV, fps, player, swingNumber }: { filename: string; cameraLabel: string; cameraAngle: string; club: string; flipH?: boolean; flipV?: boolean; fps?: number; player?: string | null; swingNumber?: number }) => {
     const sessionId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-    const flip = !!(flipH || flipV)
 
-    // Saved as <Swing Database>/<Player>/<today>/capture.<Angle>.NN.<ext>, or
-    // <Club>-<Angle>-NN.<ext> when a club is tagged.
-    // A flipped recording is written raw to a temp file first; finalize flips it
-    // into place as an .mp4.
-    const recordedExt = filename.match(/\.(webm|mp4)$/i)?.[1]?.toLowerCase() ?? 'webm'
-    const target = capturePath(player ?? null, cameraAngle ?? '', swingNumber ?? nextSwingNumber(player, club), club ?? '', flip ? 'mp4' : recordedExt)
+    // Standard recordings (Dec 2 2026): ALWAYS written raw to a temp file, then
+    // finalize measures the real frame rate and encodes the studio format
+    // (all-intra MP4, CFR at that rate, flips applied) into
+    // <Swing Database>/<Player>/<today>/capture.<Angle>.NN.mp4 / <Club>-<Angle>-NN.mp4.
+    // Before, unflipped takes were kept as raw MediaRecorder files labelled 30 fps.
+    const target = capturePath(player ?? null, cameraAngle ?? '', swingNumber ?? nextSwingNumber(player, club), club ?? '', 'mp4')
     const finalPath = target.path
     const finalName = finalPath.split(/[\\/]/).pop()!
-    let filePath = finalPath
-    if (flip) {
-      const tmpDir = join(app.getPath('temp'), 'sendaswing-standard')
-      mkdirSync(tmpDir, { recursive: true })
-      const ext = filename.match(/\.(webm|mp4)$/i)?.[1] ?? 'webm'
-      filePath = join(tmpDir, `rec-${sessionId}.${ext}`)
-    }
+    const tmpDir = join(app.getPath('temp'), 'sendaswing-standard')
+    mkdirSync(tmpDir, { recursive: true })
+    const ext = filename.match(/\.(webm|mp4)$/i)?.[1]?.toLowerCase() ?? 'webm'
+    const filePath = join(tmpDir, `rec-${sessionId}.${ext}`)
     const stream = createWriteStream(filePath)
 
     sessions.set(sessionId, {
@@ -123,77 +123,124 @@ export function registerRecordingHandlers(): void {
       player: player ?? null,
       number: target.number
     })
+    stream.on('error', (err) => {
+      const sess = sessions.get(sessionId)
+      if (sess && !sess.error) sess.error = err.message
+      log.error('[recording] writing the raw recording failed:', err.message)
+    })
 
     return sessionId
   })
 
-  ipcMain.handle('recording:chunk', (_event, { sessionId, chunk }: { sessionId: string; chunk: Uint8Array }) => {
+  ipcMain.handle('recording:chunk', async (_event, { sessionId, chunk }: { sessionId: string; chunk: Uint8Array }) => {
     const session = sessions.get(sessionId)
-    if (!session) return false
-    session.stream.write(Buffer.from(chunk))
-    return true
+    if (!session || session.error) return false
+    try {
+      // Wait when the disk falls behind instead of piling chunks up in memory
+      if (!session.stream.write(Buffer.from(chunk))) await once(session.stream, 'drain')
+      return true
+    } catch (err: any) {
+      session.error = session.error ?? String(err?.message ?? err)
+      return false
+    }
   })
 
-  ipcMain.handle('recording:finalize', (_event, { sessionId }: { sessionId: string }) => {
+  /**
+   * Stop a Standard recording and save it (Dec 2 2026, fixes 6 + 7):
+   * measure the real frame rate, encode the studio format, probe the result,
+   * index it, THEN answer. Answers the clip (maybe with a `warning`), or
+   * `{ error }` when nothing usable could be saved. Raw footage is never thrown
+   * away when the encode fails: it's kept beside the swings as *.unconverted.*.
+   */
+  ipcMain.handle('recording:finalize', async (_event, { sessionId }: { sessionId: string }) => {
     const session = sessions.get(sessionId)
     if (!session) return null
+    sessions.delete(sessionId)
 
-    return new Promise((resolve) => {
-      session.stream.end(async () => {
-        sessions.delete(sessionId)
-        let duration = (Date.now() - session.startTime) / 1000
-        let fps = 30
-
-        if (session.flipH || session.flipV) {
-          const result = await flipToStudio(session.path, session.finalPath, session.flipH, session.flipV, session.fps)
-          if (result.ok) {
-            try { unlinkSync(session.path) } catch { /* ignore */ }
-            const out = await probe(session.finalPath).catch(() => null)
-            fps = out?.fps || session.fps
-            duration = out?.duration || duration
-          } else {
-            // Don't lose the swing: keep the unflipped raw recording instead.
-            console.error('[recording] flip failed, keeping unflipped file:', result.error)
-            try { if (existsSync(session.finalPath)) unlinkSync(session.finalPath) } catch { /* ignore */ }
-            const ext = session.path.split('.').pop()
-            const fallback = session.finalPath.replace(/\.mp4$/i, '') + '.' + ext
-            try {
-              try { renameSync(session.path, fallback) } catch { copyFileSync(session.path, fallback); unlinkSync(session.path) }
-              session.finalPath = fallback
-              session.filename = fallback.split(/[\\/]/).pop()!
-            } catch (err) {
-              console.error('[recording] could not move raw recording:', err)
-              session.finalPath = session.path
-            }
-          }
-        }
-
-        void recordSwing(session.finalPath, {
-          kind: 'capture',
-          player: session.player,
-          angle: session.cameraAngle,
-          club: session.club,
-          number: session.number,
-          duration,
-          fps
-        })
-
-        resolve({
-          id: `clip-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-          name: session.filename,
-          filePath: session.finalPath,
-          duration,
-          fps,
-          frameCount: Math.round(duration * fps),
-          thumbnailPath: null,
-          recordedAt: new Date().toISOString(),
-          cameraLabel: session.cameraLabel,
-          cameraAngle: session.cameraAngle,
-          club: session.club,
-          tags: [],
-          annotations: []
-        })
-      })
+    await new Promise<void>((resolve) => {
+      if (session.stream.destroyed) return resolve()
+      session.stream.once('error', () => resolve())
+      session.stream.end(() => resolve())
     })
+
+    const raw = session.path
+    let size = 0
+    try { size = statSync(raw).size } catch { /* missing */ }
+    if (!size) {
+      try { if (existsSync(raw)) unlinkSync(raw) } catch { /* ignore */ }
+      const why = session.error ? `: ${session.error}` : ''
+      log.error('[recording] nothing was recorded', session.filename, why)
+      return { error: `Nothing was recorded for ${session.cameraAngle || session.cameraLabel}${why}` }
+    }
+
+    let warning: string | undefined
+    if (session.error) warning = `Recording stopped early (${session.error}). What was recorded is saved.`
+
+    // The real frame rate (what the camera actually delivered), not the setting
+    const measured = await measureFps(raw)
+    let fps = measured ? Math.round(measured) : session.fps
+    if (measured && Math.abs(measured - session.fps) / session.fps > 0.1) {
+      log.warn(`[recording] ${session.cameraAngle || session.cameraLabel}: camera set to ${session.fps} fps but delivered ${measured.toFixed(1)} fps`)
+      warning = warning ?? `${session.cameraAngle || 'Camera'} delivered ${Math.round(measured)} fps (set to ${session.fps}). More light or a faster shutter usually fixes this.`
+    }
+    let duration = (Date.now() - session.startTime) / 1000
+
+    try { mkdirSync(dirname(session.finalPath), { recursive: true }) } catch { /* reported by the encode */ }
+    const result = await flipToStudio(raw, session.finalPath, session.flipH, session.flipV, fps)
+    if (result.ok) {
+      try { unlinkSync(raw) } catch { /* ignore */ }
+      const out = await probe(session.finalPath).catch(() => null)
+      fps = out?.fps || fps
+      duration = out?.duration || duration
+    } else {
+      // Don't lose the swing: keep the raw recording beside the swings
+      log.error('[recording] studio encode failed, keeping the raw recording:', result.error)
+      try { if (existsSync(session.finalPath)) unlinkSync(session.finalPath) } catch { /* ignore */ }
+      const ext = raw.split('.').pop()
+      const fallback = session.finalPath.replace(/\.mp4$/i, '') + '.unconverted.' + ext
+      try {
+        try { renameSync(raw, fallback) } catch { copyFileSync(raw, fallback); unlinkSync(raw) }
+        session.finalPath = fallback
+        session.filename = fallback.split(/[\\/]/).pop()!
+        warning = 'Saved, but it couldn’t be converted for smooth scrubbing (the original is kept). Details are in the log.'
+      } catch (err: any) {
+        log.error('[recording] could not move the raw recording into the Swing Database:', err?.message ?? err)
+        return { error: `Couldn’t save into the Swing Database folder. The raw recording is kept at ${raw}` }
+      }
+      const out = await probe(session.finalPath).catch(() => null)
+      duration = out?.duration || duration
+    }
+
+    // Index it before saying it's saved (the file name alone is enough to rebuild it with Rescan)
+    try {
+      await recordSwing(session.finalPath, {
+        kind: 'capture',
+        player: session.player,
+        angle: session.cameraAngle,
+        club: session.club,
+        number: session.number,
+        duration,
+        fps
+      })
+    } catch (err: any) {
+      log.warn('[recording] saved, but the swing index wasn’t updated (Rescan fixes it):', err?.message ?? err)
+    }
+
+    return {
+      id: `clip-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      name: session.filename,
+      filePath: session.finalPath,
+      duration,
+      fps,
+      frameCount: Math.round(duration * fps),
+      thumbnailPath: null,
+      recordedAt: new Date().toISOString(),
+      cameraLabel: session.cameraLabel,
+      cameraAngle: session.cameraAngle,
+      club: session.club,
+      tags: [],
+      annotations: [],
+      ...(warning ? { warning } : {})
+    }
   })
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { FolderOpen, FolderInput, CheckCircle, Keyboard, MonitorPlay, Camera, RotateCw, Home, ChevronDown, ChevronRight, Radar } from 'lucide-react'
+import { FolderOpen, FolderInput, CheckCircle, Keyboard, MonitorPlay, Camera, RotateCw, Home, ChevronDown, ChevronRight, Radar, Info, FileText, Copy } from 'lucide-react'
 import { useSettingsStore } from '../../store/settingsStore'
 import { keyLabel } from '../../hooks/useGlobalHotkeys'
 import { cn } from '../../lib/utils/cn'
@@ -68,6 +68,51 @@ function readOpen(): string[] {
 }
 
 /** One fold-open Settings category (Dec 1 2026): title + one-line summary, sections inside. */
+/** Settings → About & help (Dec 2 2026): which build this is, the log, and a copyable summary for bug reports. */
+function AboutPanel() {
+  const [info, setInfo] = useState<Record<string, string> | null>(null)
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    Promise.resolve((window as any).electronAPI?.appInfo?.get?.()).then((i) => setInfo(i ?? null)).catch(() => {})
+  }, [])
+  const rows: Array<[string, string]> = info ? [
+    ['Version', info.version],
+    ['Build', info.build],
+    ['Running as', info.packaged],
+    ['Windows', info.os],
+    ['Processor', info.cpu],
+    ['Memory', info.memory],
+    ['Swing Database', info.swingDatabase || 'not chosen'],
+    ['Log file', info.logFile]
+  ] : []
+  const copy = async (): Promise<void> => {
+    const text = ['SaS Desktop diagnostics', ...rows.map(([k, v]) => `${k}: ${v}`), `Electron ${info?.electron} · Chrome ${info?.chrome}`, `Copied ${new Date().toLocaleString()}`].join('\n')
+    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500) } catch { /* ignore */ }
+  }
+  const btn = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/10 text-xs text-white/75 hover:text-white hover:bg-white/5'
+  return (
+    <div className="flex flex-col gap-3">
+      <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1 text-xs">
+        {rows.map(([k, v]) => (
+          <React.Fragment key={k}>
+            <dt className="text-white/40">{k}</dt>
+            <dd className="text-white/80 break-all select-text">{v}</dd>
+          </React.Fragment>
+        ))}
+      </dl>
+      <div className="flex flex-wrap gap-2">
+        <button onClick={() => void (window as any).electronAPI?.appInfo?.openLogs?.()} className={btn}>
+          <FileText size={13} /> Open log folder
+        </button>
+        <button onClick={() => void copy()} disabled={!info} className={btn}>
+          <Copy size={13} /> {copied ? 'Copied' : 'Copy diagnostics'}
+        </button>
+      </div>
+      <p className="text-[11px] text-white/40">Reporting a problem? Send the copied diagnostics and the main.log file from the log folder. They hold no golfer details.</p>
+    </div>
+  )
+}
+
 function Category({ id, title, icon, summary, children }: {
   id: string
   title: string
@@ -407,6 +452,9 @@ export function SettingsView() {
         </Category>
         <Category id="launch" title="Launch Monitors" icon={<Radar size={15} />} summary="Garmin R10, GSPro, CSV and more · all off until you switch one on">
           <LaunchMonitorSettings bare />
+        </Category>
+        <Category id="about" title="About & help" icon={<Info size={15} />} summary="Version, build, log folder">
+          <AboutPanel />
         </Category>
       </div>
     </div>

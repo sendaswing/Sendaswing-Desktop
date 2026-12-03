@@ -203,13 +203,19 @@ interface PlayerStore {
 export const usePlayerStore = create<PlayerStore>()(
   persist(
     (set, get) => {
+      // Shows the change straight away; if the save fails the list goes back to
+      // what's on disk and the caller shows the error (Dec 2 2026, fix 5)
       const writeAll = async (players: PlayerProfile[]): Promise<boolean> => {
+        const before = get().players
         set({ players })
+        let ok = false
         try {
-          return (await api()?.players?.save(players)) === true
+          ok = (await api()?.players?.save(players)) === true
         } catch {
-          return false
+          ok = false
         }
+        if (!ok && get().players === players) set({ players: before })
+        return ok
       }
 
       return {
