@@ -80,4 +80,4 @@ the website stays hosted, only the API runs at home.
 
 - ~~Where it lives~~ — decided Dec 3: WordPress on sendaswing.com, Cloudflare optional in front
 - Public name: free text, or first name + last initial by default?
-- Juniors: leave them off public leaderboards unless a parent/coach turns it on?
+- ~~Juniors~~ — decided Dec 3: **18+ only**. The app's profile form requires "I'm 18 or older"; the website's registration form gets a required 18+ checkbox (and a line in the Terms); the plugin refuses to link an account without it

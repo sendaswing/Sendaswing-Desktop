@@ -143,7 +143,9 @@ Merge it into main only after Beta 1 has shipped.
 - [x] Online profile placeholder card on the Profile tab
 - [x] **Clean up old swings** setting (Settings → Folders, off by default): unstarred videos older than 30 days go to the Recycle Bin
 - [x] Online profiles live on **sendaswing.com** (WordPress), login = your site account — plan in `docs/ONLINE-PROFILES.md`
-- [ ] Check: does your web host allow custom plugins + database tables? · public name default · juniors on leaderboards?
+- [x] **18+ only:** new profiles must tick "I'm 18 or older" (older profiles are asked, not blocked; needed to link online)
+- [ ] Website: add a required 18+ checkbox to the sign-up form + a line in the Terms
+- [ ] Check: does your web host allow custom plugins + database tables? · public name default
 - [ ] Scorecard engine updates as beta testing finds them
 - [ ] Clean-up items (tell Claude which ones)
 

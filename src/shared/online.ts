@@ -26,6 +26,8 @@ export interface OnlineLink {
   accountId: string
   /** Name shown on leaderboards — chosen by the golfer, not their full name by default. */
   publicName: string
+  /** Golfer confirmed 18+ (ISO time). The server refuses a link without it — Sendaswing is 18+ only. */
+  adultConfirmedAt: string
   /** Show on public leaderboards at all. Off until the golfer turns it on. */
   public: boolean
   linkedAt: string

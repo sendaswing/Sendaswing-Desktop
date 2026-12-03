@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Trash2, Info, KeyRound } from 'lucide-react'
+import { Trash2, Info, KeyRound, Check } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
 import { emptyProfile, sameName, usePlayerStore, DEFAULT_BAG, type PlayerProfile } from '../../store/playerStore'
 import { BagSetup } from './BagEditor'
@@ -58,6 +58,36 @@ function Section({ title, children, note }: { title: string; children: React.Rea
       {note}
       <div className="grid grid-cols-2 gap-x-4 gap-y-3">{children}</div>
     </section>
+  )
+}
+
+/** "I'm 18 or older" — Sendaswing is 18+ only (Dec 3 2026). */
+export function AdultConfirm({ value, onChange, error }: { value: boolean; onChange: (v: boolean) => void; error?: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={value}
+        onClick={() => onChange(!value)}
+        className={cn(
+          'flex items-center gap-3 p-3 rounded-lg border text-left transition-colors',
+          error ? 'border-red-400/60 bg-red-500/5' : 'border-white/5 bg-white/[0.04] hover:bg-white/[0.07]'
+        )}
+      >
+        <span className={cn(
+          'w-5 h-5 rounded border flex items-center justify-center shrink-0',
+          value ? 'bg-accent-500 border-accent-500' : 'border-white/30'
+        )}>
+          {value && <Check size={14} className="text-white" />}
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm text-white/85">I'm 18 or older<span className="text-accent-400"> *</span></span>
+          <span className="block text-[11px] text-white/40">Sendaswing profiles are for adults only.</span>
+        </span>
+      </button>
+      {error && <span className="text-[11px] text-red-300">{error}</span>}
+    </div>
   )
 }
 
@@ -135,7 +165,7 @@ export function ProfileForm({
   const dirty = isNew || JSON.stringify(p) !== baseline
 
   const errors = useMemo(() => {
-    const e: Partial<Record<'name' | 'handicap' | 'ghin' | 'email' | 'handedness', string>> = {}
+    const e: Partial<Record<'name' | 'handicap' | 'ghin' | 'email' | 'handedness' | 'adult', string>> = {}
     const name = p.name.trim()
     if (!name) e.name = 'Enter a name'
     else if (/[\\/:*?"<>|]/.test(name)) e.name = 'Leave out \\ / : * ? " < > | (it becomes a folder name)'
@@ -153,6 +183,8 @@ export function ProfileForm({
     // Required on new profiles (older profiles saved without them can still be edited)
     // Handedness is needed by every Scorecard reading (draw vs fade, open vs closed): required on every save
     if (!p.handedness) e.handedness = 'Pick right- or left-handed'
+    // 18+ only (Dec 3 2026): required on new profiles; older ones are asked but not blocked
+    if (isNew && !p.adultConfirmedAt) e.adult = 'Sendaswing is for golfers 18 and older'
     return e
   }, [p, players, isNew])
   const hasErrors = Object.keys(errors).length > 0
@@ -162,6 +194,7 @@ export function ProfileForm({
     if (k === 'name' && !p.name.trim()) return undefined
     if (k === 'email' && !p.email.trim()) return undefined
     if (k === 'handedness' && isNew) return undefined
+    if (k === 'adult' && isNew) return undefined
     return errors[k]
   }
 
@@ -312,6 +345,14 @@ export function ProfileForm({
       )}
 
       {setup && <BagSetup bag={p.bag} onChange={(b) => set('bag', b)} />}
+
+      {(isNew || !original?.adultConfirmedAt) && (
+        <AdultConfirm
+          value={!!p.adultConfirmedAt}
+          onChange={(v) => set('adultConfirmedAt', v ? new Date().toISOString() : '')}
+          error={err('adult')}
+        />
+      )}
 
       <SignInSetting value={p.staySignedIn} onChange={(v) => set('staySignedIn', v)} />
 
