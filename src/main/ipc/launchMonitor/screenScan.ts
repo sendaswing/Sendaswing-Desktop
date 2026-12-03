@@ -65,6 +65,8 @@ export class ScreenScanner {
   private reading = false
   private shots = 0
   private issueSig = ''
+  /** Sim tiles have been seen this run. Until then "no sim on screen" problems only show in Settings, no popup (Dec 2 2026: screen reading is on by default, so a PC with no sim open must stay quiet). */
+  private seenTiles = false
   private dir = join(tmpdir(), 'sendaswing-scan')
   private fileSeq = 0
 
@@ -236,6 +238,7 @@ export class ScreenScanner {
   }
 
   private raise(issue: ScanIssue | null): void {
+    if (issue && !this.seenTiles && (issue.kind === 'no-tiles' || issue.kind === 'blank' || issue.kind === 'no-screen')) return
     const sig = issue ? `${issue.kind}|${issue.severity}|${issue.needed.join(',')}|${issue.odd.join(',')}` : ''
     if (sig === this.issueSig) return
     this.issueSig = sig
@@ -301,6 +304,7 @@ export class ScreenScanner {
   }
 
   private handle(read: ScreenRead): void {
+    if (read.tiles.length >= 2) this.seenTiles = true
     const sim = scanSim(this.cfg?.sim ?? 'gspro')
     const issue = checkReading(read, sim.id, { metric: this.cfg?.metric })
     this.raise(issue)
@@ -362,6 +366,7 @@ export class ScreenScanner {
       const b = best!
       const { width, height } = b.img.getSize()
       if (b.read.tiles.length >= 2) {
+        this.seenTiles = true
         this.learned.regions[cfg.sim] = regionsFromTiles(b.read.tiles.map((t) => t.box), width, height)
         if (!cfg.displayId) this.learned.displayId = b.id
         this.save()

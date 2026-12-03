@@ -122,7 +122,9 @@ export const DEFAULT_LM_CONFIG: LaunchMonitorConfig = {
   garmin: { enabled: false, port: 2483, forwardToGspro: false, gsproHost: '127.0.0.1', gsproPort: 921 },
   http: { enabled: false, port: 2485, allowLan: false },
   folder: { enabled: false, dir: '' },
-  screen: { enabled: false, sim: 'gspro', displayId: '', metric: false },
+  // Read the sim screen is ON by default (Brendan, Dec 2 2026): the Scorecard fills in on any
+  // sim PC with no setup. Turn it off or pick another way in, Settings → Launch Monitors.
+  screen: { enabled: true, sim: 'gspro', displayId: '', metric: false },
   clubFrom: 'monitor',
   triggerCapture: false,
   triggerLatencyMs: 1500
@@ -162,7 +164,8 @@ export function cleanLmConfig(raw: unknown): LaunchMonitorConfig {
       dir: typeof r.folder?.dir === 'string' ? r.folder.dir : ''
     },
     screen: {
-      enabled: r.screen?.enabled === true,
+      // On unless it was switched off (a fresh install has no setting yet → on)
+      enabled: r.screen?.enabled !== false,
       sim: ['gspro', 'trackman-tps', 'trackman-range', 'auto'].includes(String(r.screen?.sim)) ? String(r.screen!.sim) : 'gspro',
       displayId: typeof r.screen?.displayId === 'string' ? r.screen.displayId : '',
       metric: r.screen?.metric === true

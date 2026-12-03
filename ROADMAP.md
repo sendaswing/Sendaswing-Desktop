@@ -1,127 +1,206 @@
 # Sendaswing Desktop — Roadmap
 
-**Goal: Beta 1 installer on Mon Dec 14, 2026.** Everything planned for the beta is built. What's
-left: test it, fix what breaks, build the installer, install it at the bays.
+**Goal: Beta 1 installer on Mon Dec 14, 2026.** Everything planned for Beta 1 is built (fixes 1–9
+finished Dec 2). What's left: one clean check, build the installer, install it, test it with staff.
 
-*Updated Dec 1 2026. Done items are removed (history is in AI-NOTES). This is Brendan's list. Claude's notes, decisions and change log are in
-[`AI-NOTES.md`](AI-NOTES.md); code rules are in [`CLAUDE.md`](CLAUDE.md).*
+*Updated Dec 2 2026 (night). This is Brendan's list, in plain language. Claude's notes, decisions
+and change log are in [`AI-NOTES.md`](AI-NOTES.md); code rules are in [`CLAUDE.md`](CLAUDE.md).
+Done items come off this list (history is in AI-NOTES).*
+
+**Never cut:** the test pass · the installer test on a second PC · the log folder / Copy diagnostics button.
 
 ---
 
-## 1. Test what's built · Dec 1–7
+## 1. Before packing the installer · Dec 3–12
 
-Before testing, in VS Code: `npm run typecheck:node`, `npm run typecheck:web`, then `npm run dev`.
-When something works, tell Claude and it comes off the list. Anything broken goes in **Bugs found** below.
+Do these in order. Each one is quick; tick it off as you go.
 
-- [ ] **Capture at the garage (BEEF):** Buffered swing saves both angles and replays · Standard mode with a flipped camera records smoothly at full frame rate *(cameras known to work — test on BEEF with the installer)*
-- [ ] **Scorecard:** both popups work — maybe edit their wording/art later · enter 3 shots → "Your numbers" fills in · Scorecard panel shows on Capture · club picker shows your bag's badges · a 52° or a 4H gets graded too
-- [ ] **Profile:** Scorecard and Swings sections fill in · only basic info / handicap / coaching to type *(more work wanted — see Profile + scoring below)*
-- [ ] *Optional, new:* **Launch monitors** (Settings → Launch Monitors, everything starts off). At BEEF: turn on **Garmin R10**, in the Garmin Golf app pick E6 Connect with the IP/port shown → hit a few → shots appear in the Scorecard under the R10's club. Then try **GSPro OpenConnect → In front of GSPro** (set your connector's port to 9921) and check GSPro still plays every shot. Press **Test** on each to check the link
-- [ ] Commit + push in GitHub Desktop, then pull on BEEF
+**On the laptop (bbgolf), in VS Code's terminal**
+- [ ] 1. Pull in GitHub Desktop (if you worked on BEEF), then `npm install --legacy-peer-deps` — needed once: it adds `tsx` (for the checks) and picks up the packages that moved to "build only" (smaller installer)
+- [ ] 2. `npm run typecheck:node` and `npm run typecheck:web` → both finish with no errors
+- [ ] 3. `npm test` → every group passes, no "FAILED" at the end
+- [ ] 4. `npm run dev` → quick look: log in from the list · log out (gold banner) · record one Standard swing (saves as .mp4, scrubs smoothly) · Settings → About & help shows **1.0.0-beta.1** and **Open log folder** works
+- [ ] 5. Check `.env` has the two keys (`MAIN_VITE_RELAY_TOKEN` for phone upload, `MAIN_VITE_GDRIVE_API_KEY` for the Pro Library). They're built into the installer — without them those features are off
+- [ ] 6. **Commit + push** in GitHub Desktop *before* building — the installer stamps the commit it was built from (shows in About & help), so every bug report says exactly which code it was
 
-### Changes wanted from testing
+**Fresh-install rehearsal (so first launch looks right for staff)**
+- [ ] 7. Close the app. Rename `%APPDATA%\sendaswing-desktop` to `sendaswing-desktop.backup-2026-12-xx` (like you did Dec 1) — this keeps your profiles/settings safe, nothing is deleted
+- [ ] 8. `npm run dev` → walk through first launch: pick a **new empty** Swing Database folder (not your real one) · create a profile with **no email** (name + right/left-handed only) · bag optional · the Scorecard intro and Capture tips show once
+- [ ] 9. Close, then rename the backup folder back to `sendaswing-desktop` to get your own data back
 
-- [ ] **Home theme:** update Home to the new look (forest green + gold, like the Scorecard)
-- [ ] **Profile + scoring** *(next, once the test list above is done)*: use the Scorecard to summarize each session and the golfer's whole profile · keep **records**: fastest ball speed, longest carry, highest score, number of 100s (per club and overall)
+**Bay PCs at Granite Links (look, don't install yet)** — write the answers in AI-NOTES or tell Claude
+- [ ] 10. For each bay: Windows version · can you install programs (admin password?) · which cameras are plugged in (USB 3?) · internet works · which sim is on screen (**Trackman TPS or Trackman Range**) and on which monitor · is the PC left on / shared with other software
 
-- [ ] **Scorecard after the GSPro session (Dec 1):** pick a shot → **More numbers** shows Face angle, Club path, Face to path with a * · "What happened" starts with the shot's shape (e.g. "Push draw that over-curved") · Strike shows **—** not 0 · no-club shots have no Flight score · club + session summaries say how the ball curved
-- [ ] **Scorecard header:** no Live/Test switch any more · **Combine test · Coming soon** button is greyed out · a new club's target moves to your own carry within ~3 shots
-- [ ] **Shot + swing together (BEEF):** Buffered capture with screen reading on → hit a few → each one says "Shot tied to swing N" · open a swing in Analyze → its numbers + grade sit in the bottom bar, click it for the details popup · a swing with no shot shows the Scorecard strip instead
-- [ ] **Scorecard footer + popup (Capture and Analyze):** club picker sits just left of the Scorecard strip · click the strip → the popup opens above it (‹ › through shots, click away or Esc closes) · no club picked → "looks like a 7i" on each shot · All-time rating shows in the strip, popup and Scorecard tab
-- [ ] **Costing you the most:** once a club has 20 shots on this PC (any golfers), the popup and the club's summary list the numbers costing the most points vs everyone's good shots (e.g. "smash 1.28 vs 1.37 on good shots −6")
-- [ ] **Profiles:** a second profile with the same email is refused · Right/Left-handed are two buttons and must be picked · a profile without it gets asked in the Scorecard
-- [ ] **Read the sim screen — Trackman at GLGC:** Settings → Launch Monitors → Read the sim screen → Trackman (TPS or Range) on the bay PC → **Check tiles now** → hit 5 shots, each lands in the Scorecard once *(GSPro at home works ✓ Dec 1)*
+**Build it**
+- [ ] 11. `npm run dist` → the installer appears in the `dist` folder (`Sendaswing Desktop Setup 1.0.0-beta.1.exe`)
+- [ ] 12. Install it on the **other PC** (BEEF), not the laptop you built on. Windows will warn "unknown publisher": **More info → Run anyway**. Then spot-check: first launch · Home · Capture (both cameras, Standard + Buffered) · Import · scrubbing · Library · Scorecard · About & help shows the build
+- [ ] 13. Claude writes the **one-page tester note**: how to install, how to log in/out, what to try, how to report a problem (Copy diagnostics + the log)
 
-### Clean-up from the first-time test (Dec 1) — built, check it
+---
 
-Do the user data wipe again first so you see the first-launch screens.
-- [ ] **First launch:** folder step is a plain folder box + Browse… · Create your profile: name, email and handed are required (marked *) · bag setup (optional) sits above "Stay signed in", which is now below the fields · skip the bag → default bag
-- [ ] **Capture:** a tip pops up over the club picker and one over CAM 1's angle buttons · "Got it" hides each for good
-- [ ] **Library:** opens on Pro Library (now the first tab) with the note at the top
-- [ ] **Profile:** page is wider · 14 clubs fit on one line, a 15th starts a second line
-- [ ] **Settings:** fold-open groups (General, Folders, Capture, Hotkeys, Stream Window, Launch Monitors last) · the app remembers which ones you left open
+## 2. Ship Beta 1 · Mon Dec 14
+
+- [ ] Put the installer on GitHub as release `v1.0.0-beta.1` (Claude can draft the release notes + known limits)
+- [ ] Install on your **home sim** first, then the **2 bays at Granite Links**
+- [ ] On each bay: Settings → Launch Monitors → **Read the sim screen** → pick **Trackman TPS** or **Trackman Range** (it starts on GSPro) → **Check tiles now**
+- [ ] Hand it to **staff first**: they make their own profiles, use it for real, tell you directly what's wrong, and pile up swings (a good stress test)
+- [ ] Semi-private location after the first round of fixes (needs the phone-relay change in section 5 first)
+
+---
+
+## 3. Beta testing list (staff + you)
+
+Tick what works. Anything broken → **Bugs found** below, written like:
+*PC · who was logged in · what you did · what you expected · what happened · how often* — plus **Copy diagnostics** (Settings → About & help) and the `main.log` from **Open log folder**.
+
+### Install + first launch
+- [ ] Installs on each bay PC; opens with no developer setup
+- [ ] First launch: choose the Swing Database folder → create a profile (name + handed; email optional) → lands on Home
+- [ ] Title bar says **Beta 1**; About & help shows the version, build, log file
+
+### Log in, log out, profiles
+- [ ] Launch with nobody "staying signed in" → the **Who's hitting?** list shows every golfer with their rating medallion (or "No score yet")
+- [ ] Log in from: the list at launch · Home's gold **Log in** banner · **Switch** · Capture's gold player box
+- [ ] **Log out** on Home → gold banner, Capture box turns gold, swings save as Guest
+- [ ] Leave a bay alone 30 min → the golfer is logged out (toast says so). Hitting balls / saving swings keeps them logged in
+- [ ] "Keep me signed in on this PC" (for your own PC) skips the list next launch
+- [ ] New player from the list: no email needed, handed required
+- [ ] Same email on two profiles is refused
+- [ ] Rename a golfer on the Profile tab → their swing folder is renamed, swings + Scorecard still show
+- [ ] Quick edits (bag, notes) never undo each other; `players.json.bak` exists in `%APPDATA%\sendaswing-desktop`
+
+### Capture
+- [ ] **Standard**: record with and without flipped cameras → each saves as .mp4 and scrubs smoothly in Analyze
+- [ ] If a camera can't keep up (e.g. set to 120 but low light gives 60), a warning says so
+- [ ] **Buffered**: strike (trigger mic) or Save Swing key → both angles save and replay in slow motion; impact lands about the pre-roll time in
+- [ ] Preview holds ~60 fps in Buffered mode (no stutter)
+- [ ] Club picker → files named by club (`7i-FO-01`); no club → `capture.FO.01`
+- [ ] Unplug a camera mid-session → a clear message, the app keeps running
+- [ ] A failed save shows a **red message**, never "saved" (try a Swing Database folder on a USB stick, then pull it out)
+
+### Import + phone
+- [ ] Drop several videos on Home as golfer A, switch to B while they convert → **all go to A** (card shows "→ A")
+- [ ] Trim & Import a long clip → in/out points respected, scrubs smoothly
+- [ ] iPhone .mov, portrait video, 240 fps slow-mo, a screen recording → all import and play the right way up
+- [ ] **From phone**: card says "Videos go to A" · upload from an iPhone and an Android → lands in A's folder
+- [ ] Switch golfer with a phone code open → amber note + **New code for B**
+- [ ] Close the app while a phone video is converting → reopen: "Finishing 1 phone video from last time", right golfer
+
+### Wrong golfer? Fix it
+- [ ] Hover a golfer row on Home → **Move** → whole session (videos + that day's Scorecard shots) goes to the right golfer
+- [ ] Move one swing (⇄ on the card) → both angles move, numbered after the other golfer's swings
+- [ ] After a move, the Scorecard is regraded for the new golfer
+
+### Analyze + compare
+- [ ] Frame stepping, slow motion, flip, drawing tools
+- [ ] Drawings stay on a clip while the app is open; gone after a restart (on purpose)
+- [ ] Two angles side by side from a Buffered swing start together
+- [ ] Compare two clips of different lengths — note how sync feels (it matches progress, not impact yet)
+
+### Scorecard + sim screen reading
+- [ ] **Read the sim screen is on by default** — at a bay with Trackman: pick TPS or Range → **Check tiles now** → hit 5 shots → each lands in the Scorecard once
+- [ ] On a PC with no sim open → no popups about missing tiles
+- [ ] Home sim (GSPro) still works; GSPro OpenConnect / Garmin R10 if you use them
+- [ ] Buffered capture + screen reading → "Shot tied to swing N"; open the swing in Analyze → its numbers sit in the bottom bar
+- [ ] Club picker shows the golfer's bag; a 52° or 4H gets graded
+- [ ] Shot details: **More numbers** shows estimated values with *; Strike shows — not 0; "What happened" starts with the shot shape
+- [ ] No club picked → "looks like a 7i"; No-club row graded separately
+- [ ] All-time rating shows in the strip, popup, Scorecard tab and the login list
+- [ ] After 20 shots of a club (any golfers): "Costing you the most" appears
+
+### Library, Home, Settings
+- [ ] Library opens on Pro Library; downloads work; Favorites filters; My Folder
+- [ ] Home: today's swings, earlier days, golfer filter, right panel widgets collapse
+- [ ] Settings groups open/close and are remembered
+
+### Stress (let the beta run)
+- [ ] A full lesson: 45 minutes, 30+ saved swings, lots of review → still smooth, nothing missing after a restart
+- [ ] A week of staff use on one bay → Home and Library still load fast
+- [ ] Stream window + OBS (only if you plan to use it in the beta)
 
 ### Bugs found
-*(write them here as you test: what you did, what happened)*
+*(what you did → what happened; Claude moves fixed ones to AI-NOTES)*
 
 -
 
-## 1b. Fix before Beta 1 · Dec 2–10 *(from the Dec 2 review)*
+### Beta feedback
+*(who, what they said, fixed?)*
 
-Claude builds these one at a time; you test each one.
-
-- [ ] **Imports stay with their golfer.** Drop 5 videos as Mike, switch to Sarah while they convert → all 5 are Mike's. The import card shows "→ Mike". Phone videos go to whoever was picked when the QR code was opened *(built Dec 2 ✓ typechecks — keep testing in the beta)*
-- [ ] **Phone videos can't get lost.** Removed from the relay only after the import works; close the app mid-import → on restart it finishes *(built Dec 2 ✓ typechecks — keep testing in the beta)*
-- [ ] **Wrong golfer? Fix it.** Switch golfer during a session · in session history, move a whole session or single swings to another golfer (files, folders and that day's scorecard move too) · renaming a golfer renames their folder and files *(built Dec 2 ✓ typechecks — more testing at Granite)*
-- [ ] **Login + shared PCs** *(built Dec 2 night — test it)*: one login list (names + all-time rating medallion, New player, Guest) at launch, from the gold **Log in** banner on Home, Switch, and Capture's gold player box · **Log out** button on Home · golfers not set to stay signed in are logged out after 30 min idle (hitting counts as activity) · new profiles need name + handed, email optional · new profiles start with "stay signed in" off
-- [ ] **Profile saves are safe** *(built Dec 2 night — test)*: saves go one at a time · last good copy kept as `players.json.bak` · an unreadable players.json is set aside (never overwritten) and the backup loads · a failed save says so and the screen goes back
-- [ ] **Real frame rate** *(built Dec 2 night — test on BEEF)*: every Standard recording is now converted to the studio format like Buffered (scrubs smoothly), at the frame rate the camera REALLY delivered (counted from the file). A camera delivering well under its setting (e.g. 60 of 120 in low light) shows a warning
-- [ ] **Failed saves say so** *(built Dec 2 night)*: disk full / folder missing / conversion failed → a red message instead of "saved"; raw footage is kept as `*.unconverted.*` beside the swings instead of deleted (Standard and Buffered)
-- [ ] **One test command** *(built Dec 2 night)*: run `npm install --legacy-peer-deps` once (adds `tsx`), then `npm test` runs all the built-in checks and stops on a failure · `npm run lint` removed (ESLint was never set up)
-- [ ] **Version + Open log folder** *(built Dec 2 night)*: version is `1.0.0-beta.1`, "Beta 1" in the title bar (hover = build: git commit + date) · Settings → **About & help**: version, build, PC, Swing Database, **Open log folder**, **Copy diagnostics** · every crash and screen error now goes to the log, with a "Something went wrong · Reload" page
-
-Decided: drawings stay on a clip while the app is open, clean after a restart · phone-relay per-PC keys wait until after Beta 1 (before the semi-private round)
-
----
-
-## 2. Build the installer · Dec 8–13
-
-**You**
-- [ ] Look at the Granite Links bay PCs: Windows version, can you install programs (admin), cameras plugged in, internet access
-- [ ] *Optional:* art for the Scorecard intro popup (a placeholder is there now)
-
-- [ ] ⚠️ **Before building the installer:** wipe the test data (or point the app at a fresh Swing Database folder) so the first-launch screens and intro popups show again — test them once more before compiling
-
-**Claude**
-- [x] Version `1.0.0-beta.1`, "Beta 1" shown in the title bar *(done Dec 2)*
-- [ ] Shrink the installer (move packages it doesn't need)
-- [ ] Build the installer → you install it on the *other* PC and spot-check: Home, Capture, Import, scrubbing, Library, Scorecard
-- [ ] One-page tester note: how to install (Windows will warn "unknown publisher": click **More info → Run anyway**), what to try, how to report problems
-
----
-
-## 3. Ship Beta 1 · Mon Dec 14
-
-- [ ] Put the installer on GitHub as release `v1.0.0-beta.1`
-- [ ] Install on your home sim, then the **2 bays at Granite Links**
-- [ ] Semi-private location after the first round of fixes
-- [ ] Start a feedback list (bottom of this file) · first round is mostly **staff** (they make their own profiles, give direct feedback, and pile up swings to stress-test the system) · keep testing: imports keep their golfer, phone uploads, moving sessions/swings
-
-**Never cut:** the log-folder button, the test pass, the installer test on the second PC.
+-
 
 ---
 
 ## 4. After the beta → v1.0 · January
 
 - [ ] Fix what testers report
-- [ ] **Home: filters + search** by tags and by student (golfer), like Library → Favorites has
-- [ ] Scorecard: tune the grades on real sessions
-- [ ] Scorecard: try the new grading — enter a few 7-irons (some pulled with a closed face) and check: each shot's "What happened" names the cause, numbers the sim didn't give show with *, the session summary names the pattern, the club card shows the target. Next day: it remembers
-- [ ] Scorecard: hit a baseline test session (every club) so the app has your scratch numbers to start from
-- [ ] Scorecard: read the numbers off the sim screen automatically (for monitors with no open connection — listed in Settings as "Coming soon")
+- [ ] **Home: filters + search** by tags and by student, like Library → Favorites
+- [ ] **Home theme:** forest green + gold, like the Scorecard — then the rest of the app (one look everywhere)
+- [ ] **Profile + scoring:** session summaries and the golfer's whole profile from the Scorecard · **records**: fastest ball speed, longest carry, highest score, number of 100s (per club and overall)
+- [ ] Scorecard: tune the grades on real sessions · hit a baseline session (every club) for your scratch numbers · check the grading on real misses (closed-face pulls etc.)
+- [ ] **Compare: impact marker** — mark impact on each clip so two swings line up at the same moment (today it matches clip progress)
+- [ ] **Backup + restore** of everything (profiles, swings, Scorecard) and a restore test
 - [ ] Stream window: real OBS test with GSPro fullscreen
-- [ ] Trim & Import several files in a row ("2 of 5")
-- [ ] Release **v1.0**
+- [ ] Security tightening before strangers get the installer (Claude's list: Electron settings, what the app's windows may open)
+- [ ] Release notes + what was actually tested, published with **v1.0**
 
-## 5. Later
+## 5. Before the semi-private round
 
-- **v1.1:** "I'm a coach / I'm a student" choice at first launch · Send a Swing upload tab (swings + lesson notes, with the website rebuild, payments later) · launch offer (on hold)
-- **v1.2:** Students tab (built on today's profiles) · first-vs-latest swing comparison · coaches pay to see students looking for a coach
+- [ ] **Phone upload keys per PC** — today every installer shares one relay password. Fine for your own PCs and Granite; before handing installers to people you don't know, each PC gets its own key (or phone upload is switched off in those builds)
+
+## 6. Later (v1.1 and on)
+
+- **v1.1 — send the lesson:** export a swing with drawings + voice-over · a one-takeaway card (observation, drill, what to check next time) · hand it to sendaswing.com · first / best / latest swing for the session
+- **v1.1:** "I'm a coach / I'm a student" choice at first launch · Send a Swing upload tab (swings + lesson notes, with the website rebuild; payments later)
+- **v1.2:** Students tab (built on today's profiles) · first-vs-latest comparison · coaches pay to see students looking for a coach
 
 ---
 
-## Ideas (not scheduled)
+## Ideas parking lot (not scheduled)
 
-- **Scorecard:** Combine test (a set test like the Trackman Combine; button already shows Coming soon) · pop-out Scorecard window · estimate clubs a golfer hasn't hit yet · group shots by numbers when no club is picked
-- **Scorecard that teaches itself:** shots from every golfer (Granite Links bays, home sim) go to sendaswing.com, the scoring re-tunes itself from them, and every app gets the update · live stats page on the site
-- **Shot data on video:** OpenFlight or GC3 numbers stamped on clips · shot tracer drawn from real numbers
-- **Lessons:** export an annotated video with voice-over to send back to a student
-- **Import:** pick an FO + DL pair and open them side by side
-- **Install:** auto-update · code signing (removes the Windows warning, costs yearly)
-- **Players:** GHIN handicap lookup (needs USGA approval) · share profiles between PCs
-- **Garage:** faster shutter once more light is up (1/250 → 1/1000)
-- **First-launch tour** of Capture / Import / Analyze
-- **Android capture app** (paused until v1 is solid)
+**Teaching**
+- Camera alignment guide: FO / DTL silhouette + target line to place the camera, saved camera setups per bay
+- Impact anchor + address / top / finish bookmarks on every clip
+- My best / my last: today's swing vs this golfer's benchmark, same club + angle
+- Session story: first, best, last swing with a short note
+- Practice with purpose: club + target + a few shots, show dispersion against the task
+- Shot receipt: open any grade → source, numbers measured vs estimated, why the grade changed
+- Import: pick an FO + DL pair and open them side by side
+
+**Scorecard**
+- Combine test (button already says Coming soon) · pop-out Scorecard window
+- Estimate clubs a golfer hasn't hit yet · group no-club shots by their numbers
+- Scorecard that teaches itself: shots from every bay go to sendaswing.com, scoring re-tunes, every app updates · live stats page
+- Rating tiers: rename / re-cut the medallion levels (Tour 90 · Scratch 80 · Single digit 70 · Club 60 · Developing)
+
+**Shot data + video**
+- Launch-monitor numbers stamped on clips · shot tracer from real numbers
+- Lesson-aware stream scenes (camera / replay / compare / clean score) for OBS
+
+**Bays + players**
+- Full bay mode: big golfer/club buttons, unmistakable ready / recording / saved, pedal or keyboard trigger
+- GHIN handicap lookup (needs USGA approval) · share profiles between PCs
+- Phone upload page redesign (works fine now; nicer on the phone)
+
+**Install + app**
+- Auto-update · code signing (removes the Windows warning, costs yearly)
+- First-launch tour of Capture / Import / Analyze
+- Mac / Linux builds (configured, not tested — don't advertise)
+
+**Bigger projects**
+- Android capture app (paused until v1 is solid)
+- Playable course simulator from the random course generator, inside the app (after v1)
+- Garage: faster shutter once more light is up (1/250 → 1/1000)
+
+---
+
+## Known limits in Beta 1 (tell testers)
+
+- Windows warns "unknown publisher" on install (no code signing yet)
+- Drawings are cleared when the app restarts (on purpose)
+- Compare lines clips up by progress, not by impact
+- Screen reading starts set to GSPro — pick Trackman on the bays
+- Phone upload uses one shared relay key (fine for staff PCs)
+- Mac / Linux not tested
 
 ## Still to decide (after v1)
 
@@ -129,14 +208,8 @@ Decided: drawings stay on a clip while the app is open, clean after a restart ·
 - Folder name for student submissions in Drive
 - Launch offer: how many, deadline, when
 - Coach pricing: pay to see the student list, or a trial
+- Rating tier names and cut-offs
 
 ## Already decided (don't revisit)
 
-Dates in folders use dashes (`2026-12-01`) · Clubs are the badge set: each player has a bag (any number of clubs), files are named by the exact club (`7i-FO-01`), every club gets graded and learns on its own · MIT open-source license · Swing Database: one folder, Golfer → Date · Pro Library reads your public Drive folder · Phone upload goes through the Cloudflare relay only · Library keeps Favorites + Pro Library + one folder · SaS tab shows the live website until after v1 · Beta order: home sim → Granite Links → semi-private
-
----
-
-## Beta feedback
-*(after Dec 14: who, what happened, fixed?)*
-
--
+Dates in folders use dashes (`2026-12-01`) · Clubs are the badge set: each player has a bag, files are named by the exact club (`7i-FO-01`), every club is graded and learns on its own · MIT open-source license · Swing Database: one folder, Golfer → Date · Pro Library reads your public Drive folder · Phone upload goes through the Cloudflare relay only · Library keeps Favorites + Pro Library + one folder · SaS tab shows the live website until after v1 · Beta order: home sim → Granite Links (staff first) → semi-private · Drawings last for the app run only · Imports and phone videos stay with the golfer they were started for · Email optional on profiles, right/left-handed required · Golfers log out after 30 min idle unless they stay signed in · **No coach PIN** (Dec 2) · Read the sim screen is **on by default** (Dec 2) · Every Standard recording is converted to the studio format at its real frame rate

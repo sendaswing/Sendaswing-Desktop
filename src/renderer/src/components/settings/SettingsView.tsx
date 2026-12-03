@@ -450,7 +450,7 @@ export function SettingsView() {
             </div>
           </section>
         </Category>
-        <Category id="launch" title="Launch Monitors" icon={<Radar size={15} />} summary="Garmin R10, GSPro, CSV and more · all off until you switch one on">
+        <Category id="launch" title="Launch Monitors" icon={<Radar size={15} />} summary="Reading the sim screen is on · Garmin R10, GSPro, CSV and more">
           <LaunchMonitorSettings bare />
         </Category>
         <Category id="about" title="About & help" icon={<Info size={15} />} summary="Version, build, log folder">
