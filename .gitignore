@@ -8,3 +8,6 @@ dist/
 # Local secrets (Google Drive API key etc.). Never commit.
 .env
 .env.local
+
+# Temp folder for installer builds (npm run dist with TEMP pointed here)
+.buildtmp/

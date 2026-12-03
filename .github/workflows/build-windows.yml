@@ -1,0 +1,88 @@
+# Builds the signed Windows installer on GitHub's own Windows computer
+# (Dec 3 2026, decision D24). Nothing on bbgolf or BEEF has to change:
+# no Smart App Control switch, no signing keys on either PC.
+#
+# Run it: GitHub → Actions → "Build Windows installer" → Run workflow.
+# It also runs by itself when a version tag like v1.0.0-beta.1 is pushed.
+# The installer appears under the run's "Artifacts" (kept 30 days).
+#
+# Needs 5 repository secrets (Settings → Secrets and variables → Actions):
+#   AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET  → code signing
+#     (app "sendaswing-build-signer", role Artifact Signing Certificate
+#      Profile Signer on the sendaswing-signing account)
+#   MAIN_VITE_RELAY_TOKEN     → Send from phone (same as .env on bbgolf)
+#   MAIN_VITE_GDRIVE_API_KEY  → Pro Library (same as .env on bbgolf)
+
+name: Build Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Node 20 (Node 24 breaks this project)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install packages
+        run: npm ci --legacy-peer-deps
+
+      - name: Type checks
+        run: |
+          npm run typecheck:node
+          npm run typecheck:web
+
+      - name: Checks (npm test)
+        run: npm test
+
+      - name: Write .env from secrets (never committed)
+        shell: pwsh
+        env:
+          RELAY: ${{ secrets.MAIN_VITE_RELAY_TOKEN }}
+          GDRIVE: ${{ secrets.MAIN_VITE_GDRIVE_API_KEY }}
+        run: |
+          if (-not $env:RELAY)  { Write-Warning "MAIN_VITE_RELAY_TOKEN secret missing: Send from phone will be off in this build" }
+          if (-not $env:GDRIVE) { Write-Warning "MAIN_VITE_GDRIVE_API_KEY secret missing: Pro Library will be off in this build" }
+          "MAIN_VITE_RELAY_TOKEN=$env:RELAY`nMAIN_VITE_GDRIVE_API_KEY=$env:GDRIVE" | Set-Content -Path .env -Encoding utf8
+
+      - name: Build the app
+        run: npm run build
+
+      - name: Build + sign the installer
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Check the signature
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem dist -Filter 'Sendaswing-Desktop-*-win-x64.exe' | Select-Object -First 1
+          if (-not $exe) { throw "No installer found in dist" }
+          $sig = Get-AuthenticodeSignature $exe.FullName
+          Write-Host "$($exe.Name): $($sig.Status) — $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw "Installer is not validly signed ($($sig.Status))" }
+
+      - name: Save the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sendaswing-Desktop-installer
+          path: |
+            dist/Sendaswing-Desktop-*-win-x64.exe
+            dist/latest.yml
+          retention-days: 30
+          if-no-files-found: error

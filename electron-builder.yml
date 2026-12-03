@@ -28,6 +28,19 @@ win:
   target:
     - target: nsis
       arch: [x64]
+  # Code signing (Dec 3 2026): Azure Artifact Signing, Public Trust certificate
+  # in Brendan's name. Signs the app, the installer AND the uninstaller helper,
+  # which is what Smart App Control blocked when it was unsigned.
+  # Needs three Windows environment variables on the build PC (never in git):
+  #   AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET
+  # (app registration "sendaswing-build-signer", role: Artifact Signing
+  # Certificate Profile Signer on the sendaswing-signing account).
+  # publisherName must match the certificate's CN exactly.
+  azureSignOptions:
+    publisherName: Brendan Barry
+    endpoint: https://eus.codesigning.azure.net/
+    codeSigningAccountName: sendaswing-signing
+    certificateProfileName: sendaswing-public
 
 linux:
   target:
@@ -37,3 +50,12 @@ linux:
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  # No "Setup"/"Install" in the file name (Dec 3 2026): Windows can treat such
+  # programs as needing admin rights, and the build runs this file once to make
+  # the uninstaller — that failed with "spawn UNKNOWN".
+  artifactName: Sendaswing-Desktop-${version}-win-x64.${ext}
+
+# Fallback (Dec 3 2026): `npm run dist:portable` makes one .exe that runs without
+# installing (no uninstaller step). Same app, same data folders.
+portable:
+  artifactName: Sendaswing-Desktop-${version}-portable.${ext}

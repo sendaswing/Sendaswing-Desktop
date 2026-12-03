@@ -3,7 +3,7 @@
 **Goal: Beta 1 installer on Mon Dec 14, 2026.** Everything planned for Beta 1 is built (fixes 1–9
 finished Dec 2). What's left: one clean check, build the installer, install it, test it with staff.
 
-*Updated Dec 2 2026 (night). This is Brendan's list, in plain language. Claude's notes, decisions
+*Updated Dec 3 2026 (signed installer built by GitHub). This is Brendan's list, in plain language. Claude's notes, decisions
 and change log are in [`AI-NOTES.md`](AI-NOTES.md); code rules are in [`CLAUDE.md`](CLAUDE.md).
 Done items come off this list (history is in AI-NOTES).*
 
@@ -20,8 +20,8 @@ Do these in order. Each one is quick; tick it off as you go.
 - [ ] 2. `npm run typecheck:node` and `npm run typecheck:web` → both finish with no errors
 - [ ] 3. `npm test` → every group passes, no "FAILED" at the end
 - [ ] 4. `npm run dev` → quick look: log in from the list · log out (gold banner) · record one Standard swing (saves as .mp4, scrubs smoothly) · Settings → About & help shows **1.0.0-beta.1** and **Open log folder** works
-- [ ] 5. Check `.env` has the two keys (`MAIN_VITE_RELAY_TOKEN` for phone upload, `MAIN_VITE_GDRIVE_API_KEY` for the Pro Library). They're built into the installer — without them those features are off
-- [ ] 6. **Commit + push** in GitHub Desktop *before* building — the installer stamps the commit it was built from (shows in About & help), so every bug report says exactly which code it was
+- [ ] 5. Copy the two keys from `.env` (`MAIN_VITE_RELAY_TOKEN` for phone upload, `MAIN_VITE_GDRIVE_API_KEY` for the Pro Library) into **GitHub secrets** (step 11). GitHub builds the installer, so it needs them there — without them those features are off in the installer
+- [ ] 6. **Commit + push** in GitHub Desktop — GitHub builds from what's pushed, and the installer stamps that commit (shows in About & help), so every bug report says exactly which code it was
 
 **Fresh-install rehearsal (so first launch looks right for staff)**
 - [ ] 7. Close the app. Rename `%APPDATA%\sendaswing-desktop` to `sendaswing-desktop.backup-2026-12-xx` (like you did Dec 1) — this keeps your profiles/settings safe, nothing is deleted
@@ -29,18 +29,23 @@ Do these in order. Each one is quick; tick it off as you go.
 - [ ] 9. Close, then rename the backup folder back to `sendaswing-desktop` to get your own data back
 
 **Bay PCs at Granite Links (look, don't install yet)** — write the answers in AI-NOTES or tell Claude
-- [ ] 10. For each bay: Windows version · can you install programs (admin password?) · which cameras are plugged in (USB 3?) · internet works · which sim is on screen (**Trackman TPS or Trackman Range**) and on which monitor · is the PC left on / shared with other software
+- [ ] 10. For each bay: Windows version · can you install programs (admin password?) · which cameras are plugged in (USB 3?) · internet works · which sim is on screen (**Trackman TPS or Trackman Range**) and on which monitor · is the PC left on / shared with other software · **Smart App Control** on or off (Windows Security → App & browser control) — the installer is now **signed**, so it should install either way; note it anyway
 
-**Build it**
-- [ ] 11. `npm run dist` → the installer appears in the `dist` folder (`Sendaswing Desktop Setup 1.0.0-beta.1.exe`)
-- [ ] 12. Install it on the **other PC** (BEEF), not the laptop you built on. Windows will warn "unknown publisher": **More info → Run anyway**. Then spot-check: first launch · Home · Capture (both cameras, Standard + Buffered) · Import · scrubbing · Library · Scorecard · About & help shows the build
-- [ ] 13. Claude writes the **one-page tester note**: how to install, how to log in/out, what to try, how to report a problem (Copy diagnostics + the log)
+**Build it — GitHub does it, nothing to switch off on your PCs** (how it works: AI-NOTES §3b)
+- [ ] 11. **One-time:** on github.com/sendaswing/Sendaswing-Desktop → **Settings → Secrets and variables → Actions → New repository secret**, add these 5 (names exactly as written):
+  - `AZURE_TENANT_ID` = `ea34949f-f5fd-4f4f-bb41-f8c8cfa5924c`
+  - `AZURE_CLIENT_ID` = `31ab2750-c6e9-402f-940e-d2d018c0c88b`
+  - `AZURE_CLIENT_SECRET` = the secret from Azure (sendaswing-build-signer → Certificates & secrets; shown once — if lost, make a new one)
+  - `MAIN_VITE_RELAY_TOKEN` and `MAIN_VITE_GDRIVE_API_KEY` = copied from `.env` on the laptop
+- [ ] 12. **Build:** GitHub → **Actions** → **Build Windows installer** → **Run workflow**. About 10–15 min. Green tick → open the run → **Artifacts** → download `Sendaswing-Desktop-installer` (a zip with `Sendaswing-Desktop-1.0.0-beta.1-win-x64.exe`). Red ✗ → copy the red step's text to Claude
+- [ ] 13. Install it on **BEEF** and the laptop. Windows should show publisher **Brendan Barry** (no "unknown publisher"). A brand-new signature can still get one SmartScreen "Windows protected your PC" for the first few weeks — **More info → Run anyway**; it fades as installs build reputation. Right-click the .exe → Properties → **Digital Signatures** shows Brendan Barry. Then spot-check: first launch · Home · Capture (both cameras, Standard + Buffered) · Import · scrubbing · Library · Scorecard · About & help shows the build
+- [ ] 14. Claude writes the **one-page tester note**: how to install, how to log in/out, what to try, how to report a problem (Copy diagnostics + the log)
 
 ---
 
 ## 2. Ship Beta 1 · Mon Dec 14
 
-- [ ] Put the installer on GitHub as release `v1.0.0-beta.1` (Claude can draft the release notes + known limits)
+- [ ] Put the installer on GitHub as release `v1.0.0-beta.1` (Claude can draft the release notes + known limits). Pushing the tag `v1.0.0-beta.1` also starts the GitHub build by itself
 - [ ] Install on your **home sim** first, then the **2 bays at Granite Links**
 - [ ] On each bay: Settings → Launch Monitors → **Read the sim screen** → pick **Trackman TPS** or **Trackman Range** (it starts on GSPro) → **Check tiles now**
 - [ ] Hand it to **staff first**: they make their own profiles, use it for real, tell you directly what's wrong, and pile up swings (a good stress test)
@@ -182,7 +187,7 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 - Phone upload page redesign (works fine now; nicer on the phone)
 
 **Install + app**
-- Auto-update · code signing (removes the Windows warning, costs yearly)
+- Auto-update (signing is done, so this is the next install step)
 - First-launch tour of Capture / Import / Analyze
 - Mac / Linux builds (configured, not tested — don't advertise)
 
@@ -195,12 +200,18 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 
 ## Known limits in Beta 1 (tell testers)
 
-- Windows warns "unknown publisher" on install (no code signing yet)
+- The installer is signed (Brendan Barry). Windows SmartScreen may still say "Windows protected your PC" for the first few weeks while the signature builds reputation → **More info → Run anyway**
 - Drawings are cleared when the app restarts (on purpose)
 - Compare lines clips up by progress, not by impact
 - Screen reading starts set to GSPro — pick Trackman on the bays
 - Phone upload uses one shared relay key (fine for staff PCs)
 - Mac / Linux not tested
+
+## Yearly reminders (signing)
+
+- **Client secret** for the GitHub build expires **Dec 2027** → make a new one in Azure, paste it into the GitHub secret `AZURE_CLIENT_SECRET`
+- **Identity check** (your ID with Microsoft) expires **Dec 3 2027** → redo it in the Azure portal a few weeks before
+- Azure Artifact Signing is a monthly charge on your Azure subscription (Basic plan)
 
 ## Still to decide (after v1)
 
@@ -212,4 +223,4 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 
 ## Already decided (don't revisit)
 
-Dates in folders use dashes (`2026-12-01`) · Clubs are the badge set: each player has a bag, files are named by the exact club (`7i-FO-01`), every club is graded and learns on its own · MIT open-source license · Swing Database: one folder, Golfer → Date · Pro Library reads your public Drive folder · Phone upload goes through the Cloudflare relay only · Library keeps Favorites + Pro Library + one folder · SaS tab shows the live website until after v1 · Beta order: home sim → Granite Links (staff first) → semi-private · Drawings last for the app run only · Imports and phone videos stay with the golfer they were started for · Email optional on profiles, right/left-handed required · Golfers log out after 30 min idle unless they stay signed in · **No coach PIN** (Dec 2) · Read the sim screen is **on by default** (Dec 2) · Every Standard recording is converted to the studio format at its real frame rate
+Dates in folders use dashes (`2026-12-01`) · Clubs are the badge set: each player has a bag, files are named by the exact club (`7i-FO-01`), every club is graded and learns on its own · MIT open-source license · Swing Database: one folder, Golfer → Date · Pro Library reads your public Drive folder · Phone upload goes through the Cloudflare relay only · Library keeps Favorites + Pro Library + one folder · SaS tab shows the live website until after v1 · Beta order: home sim → Granite Links (staff first) → semi-private · Drawings last for the app run only · Imports and phone videos stay with the golfer they were started for · Email optional on profiles, right/left-handed required · Golfers log out after 30 min idle unless they stay signed in · **No coach PIN** (Dec 2) · Read the sim screen is **on by default** (Dec 2) · Every Standard recording is converted to the studio format at its real frame rate · **Installers are built by GitHub and signed with Azure** in your name (Dec 3) — no building on bbgolf or BEEF, no Smart App Control changes
