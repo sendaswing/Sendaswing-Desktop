@@ -141,7 +141,9 @@ Work happens on the GitHub branch **claude/v1.0.1**, so the Beta 1 installer is 
 Merge it into main only after Beta 1 has shipped.
 - [x] Sim tab placeholder ("Coming soon") + the handoff note for the GPT simulator build: `docs/SIM-INTEGRATION.md`
 - [x] Online profile placeholder card on the Profile tab
-- [ ] **Decide:** where online profiles live + login through sendaswing.com (see `docs/ONLINE-PROFILES.md`, 3 questions at the bottom)
+- [x] **Clean up old swings** setting (Settings → Folders, off by default): unstarred videos older than 30 days go to the Recycle Bin
+- [x] Online profiles live on **sendaswing.com** (WordPress), login = your site account — plan in `docs/ONLINE-PROFILES.md`
+- [ ] Check: does your web host allow custom plugins + database tables? · public name default · juniors on leaderboards?
 - [ ] Scorecard engine updates as beta testing finds them
 - [ ] Clean-up items (tell Claude which ones)
 

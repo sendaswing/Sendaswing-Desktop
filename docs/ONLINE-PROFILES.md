@@ -1,4 +1,4 @@
-# Online profiles + leaderboards — plan (D25, open)
+# Online profiles + leaderboards — plan (D25)
 
 *Dec 3 2026, for v1.0.1 onward. Nothing is built server-side yet. Types: `src/shared/online.ts`.*
 
@@ -22,44 +22,62 @@ identity.
 Off by default. A golfer turns it on by linking their account; leaderboards only show golfers
 who chose to be public.
 
-## Recommended setup
+## Setup — Brendan's choice (Dec 3): hosted on sendaswing.com
 
-**1. Storage: a small Cloudflare Worker + D1 database** (e.g. `api.sendaswing.com`).
-- Same Cloudflare account as the phone relay that already works; free tier is far above what
-  this needs; nothing new to run on the WordPress host (which already carries the video player).
-- The data is a handful of small tables (accounts, links, ratings, records, rounds, devices).
+The data lives **in WordPress on sendaswing.com**, so the site can use it for member pages,
+leaderboards, tournament registration and anything else later. Cloudflare stays available as a
+front-door cache if traffic ever grows.
 
-**2. Login: the sendaswing.com (WordPress) account is the identity.**
-- A tiny WordPress plugin adds one "connect the app" page: the golfer logs in as usual, the
-  page hands the app a signed token (via a `sendaswing://` link or a short code). The Worker
-  trusts that token (shared secret), so it never sees passwords.
-- Students who already have a Send a Swing account just log in; new golfers register on the
-  site (the existing register-first flow).
+**1. A small "Sendaswing Connect" WordPress plugin** (one plugin, no page builder work):
+- Its **own database tables** (accounts ↔ app links, ratings, records, rounds, devices) — not
+  posts or post meta, which get slow and messy with this kind of data.
+- A small API under `/wp-json/sas/v1/…` (link, push, me, leaderboard).
+- The site's pages read the same tables (shortcodes / Elementor widgets for leaderboards,
+  member stats, tournament entries).
 
-**3. Trust:** scores are worked out on each PC, so they can be faked. Each PC gets its own device
-key (also needed for the phone relay — ROADMAP §5). Leaderboards can filter **"bay-verified"**
-(Granite Links PCs registered by Brendan) vs everyone.
+**2. Login = the golfer's sendaswing.com account.** The plugin adds a "Connect the app" page:
+log in as usual → the page gives the app a device token. The app never sees the password.
 
-**4. Offline-safe:** the app queues pushes and sends them when online; only what changed since
-the last push is sent.
+**3. Keeping the website fast** (it doesn't need to be instant, so it's easy):
+- Each PC sends **one small batch at the end of a session** (and at most every ~15 minutes while
+  hitting), only what changed. A busy bay day is a few dozen tiny requests — less than one
+  visitor browsing a few pages.
+- Leaderboards are **worked out on a schedule** (WP-Cron every ~10 min) and served from a cache,
+  never recalculated per visitor. The app also keeps its last copy.
+- The API never touches videos; nothing big ever goes up.
+- If the host is ever slow or down, the app just keeps its queue and retries later.
 
-### Alternatives considered
+**4. Trust:** each PC has its own device token; bay PCs registered by Brendan are marked
+**bay-verified** on leaderboards.
 
-- **Supabase** (hosted Postgres + its own logins): quicker to stand up, but a second login
-  system next to WordPress and another vendor.
-- **Store it in WordPress itself** (custom tables + REST API): one place, but PHP work on the
-  site, and every bay's sync hits the same server as the website.
+**5. Move-ready:** the app talks to one address (`api.sendaswing.com`, pointed at the site).
+If the API ever moves — another host, Cloudflare, or a server at home — only that address
+changes, not the app.
+
+### Hosting it at home later (possible)
+
+Yes, in principle: the Unraid server could run the API (or all of WordPress) in Docker, reached
+through a **Cloudflare Tunnel**, so no ports are opened on the home router and the home IP stays
+hidden. Things to accept first: it's down whenever the house loses power or internet (the app
+just waits; the website would be down too if WordPress moves); home upload speed; your own
+backups and security updates; and checking the internet provider allows it. A middle path:
+the website stays hosted, only the API runs at home.
+
+### Before building, check
+
+- Where sendaswing.com is hosted and whether it allows **custom plugins and database tables**
+  (most paid hosts do; WordPress.com needs a Business plan or higher).
 
 ## Build order (when it's time)
 
-1. Worker + D1 skeleton: `/v1/link`, `/v1/profile`, `/v1/me`, `/v1/leaderboard/:kind`
-2. WordPress "connect the app" plugin (token)
+1. "Sendaswing Connect" plugin: tables + `/wp-json/sas/v1/` (link, profile, me, leaderboard) + Connect the app page
 3. App: link button on the Profile tab's Online profile card, push queue, leaderboard view
 4. Sim rounds online (needs the Sim tab working)
-5. Later, D21: opt-in anonymous shot sharing for the self-tuning Scorecard (same Worker)
+5. Site pages: leaderboards, member stats, tournament registration
+6. Later, D21: opt-in anonymous shot sharing for the self-tuning Scorecard (same plugin, or a Cloudflare store if it gets large)
 
 ## Questions for Brendan
 
-- OK with Cloudflare (Worker + D1) holding this, with sendaswing.com as the login?
+- ~~Where it lives~~ — decided Dec 3: WordPress on sendaswing.com, Cloudflare optional in front
 - Public name: free text, or first name + last initial by default?
 - Juniors: leave them off public leaderboards unless a parent/coach turns it on?

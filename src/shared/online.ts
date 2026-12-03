@@ -1,8 +1,8 @@
 /**
  * Online profiles + leaderboards — v1.0.1 PLACEHOLDER (Dec 3 2026).
  *
- * Plan (docs/ONLINE-PROFILES.md, decision D25 in AI-NOTES): a small web API on
- * sendaswing.com's side keeps a light record per golfer — public name, handed,
+ * Plan (docs/ONLINE-PROFILES.md, decision D25 in AI-NOTES): a "Sendaswing Connect"
+ * WordPress plugin on sendaswing.com (own tables + /wp-json/sas/v1) keeps a light record per golfer — public name, handed,
  * all-time rating, records and sim rounds — so golfers on different PCs (home
  * sims, Granite Links bays) can compare. Videos and raw shots never go up
  * through this. Everything is OFF until a golfer links their account.
@@ -70,11 +70,14 @@ export interface LeaderboardEntry {
 
 /** Planned endpoints (server side not built). Kept here so both ends agree. */
 export const ONLINE_ENDPOINTS = {
-  link: 'POST /v1/link',
-  push: 'POST /v1/profile',
-  me: 'GET /v1/me',
-  leaderboard: 'GET /v1/leaderboard/:kind'
+  link: 'POST /wp-json/sas/v1/link',
+  push: 'POST /wp-json/sas/v1/profile',
+  me: 'GET /wp-json/sas/v1/me',
+  leaderboard: 'GET /wp-json/sas/v1/leaderboard/:kind'
 } as const
+
+/** One address for the API, so it can move (other host, Cloudflare, home server) without an app change. */
+export const ONLINE_API_BASE = 'https://api.sendaswing.com'
 
 /** Until the server exists the app always reports this. */
 export const ONLINE_ENABLED = false

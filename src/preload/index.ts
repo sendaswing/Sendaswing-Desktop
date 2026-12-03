@@ -263,6 +263,19 @@ const electronAPI = {
     /** Replace the saved list. Resolves false if the file couldn't be written. */
     save: (players: unknown[]): Promise<boolean> => ipcRenderer.invoke('players:save', players)
   },
+  /** Clean up old swings (Settings → Folders; off by default, v1.0.1). */
+  autoClean: {
+    get: (): Promise<unknown> => ipcRenderer.invoke('autoclean:get'),
+    set: (patch: { enabled?: boolean; days?: number }): Promise<unknown> => ipcRenderer.invoke('autoclean:set', patch),
+    preview: (days?: number): Promise<{ count: number; bytes: number }> => ipcRenderer.invoke('autoclean:preview', days),
+    runNow: (): Promise<unknown> => ipcRenderer.invoke('autoclean:run-now'),
+    /** Old swings were moved to the Recycle Bin. Returns an unsubscribe function. */
+    onDone: (cb: (r: { moved: number; freedBytes: number; skipped: number }) => void): (() => void) => {
+      const handler = (_e: unknown, r: { moved: number; freedBytes: number; skipped: number }) => cb(r)
+      ipcRenderer.on('autoclean:done', handler)
+      return () => { ipcRenderer.removeListener('autoclean:done', handler) }
+    }
+  },
   camera: {
     /** Chromium's camera process crashed. Returns an unsubscribe function. */
     onServiceCrashed: (cb: (info: { switched: boolean }) => void): (() => void) => {

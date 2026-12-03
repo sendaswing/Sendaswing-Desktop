@@ -14,6 +14,7 @@ import { registerScorecardHandlers } from './scorecard'
 import { registerLaunchMonitorHandlers } from './launchMonitor'
 import { registerGolferMoveHandlers } from './golferMove'
 import { registerAppInfoHandlers } from './appInfo'
+import { registerAutoCleanHandlers } from './autoClean'
 
 export function registerIpcHandlers(win: BrowserWindow): void {
   registerRecordingHandlers()
@@ -31,4 +32,5 @@ export function registerIpcHandlers(win: BrowserWindow): void {
   registerLaunchMonitorHandlers(win)
   registerGolferMoveHandlers()
   registerAppInfoHandlers()
+  registerAutoCleanHandlers(win)
 }
