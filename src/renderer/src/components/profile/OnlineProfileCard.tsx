@@ -26,8 +26,8 @@ export function OnlineProfileCard({ profile }: { profile?: PlayerProfile }) {
         compete on leaderboards — highest rating, fastest ball speed, longest carry, most 100s, and Sim
         rounds. Your videos stay on this PC.
       </p>
-      {!profile?.adultConfirmedAt && (
-        <p className="text-xs text-amber-300/80">Online profiles are 18+ only — confirm “I'm 18 or older” below to link later.</p>
+      {!profile?.termsAcceptedAt && (
+        <p className="text-xs text-amber-300/80">Agree to the Terms &amp; Conditions below to link this profile later.</p>
       )}
       <div className="flex items-center gap-2 text-xs text-white/40">
         <Trophy size={13} className="text-white/30" />

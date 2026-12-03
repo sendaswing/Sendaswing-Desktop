@@ -143,8 +143,8 @@ Merge it into main only after Beta 1 has shipped.
 - [x] Online profile placeholder card on the Profile tab
 - [x] **Clean up old swings** setting (Settings → Folders, off by default): unstarred videos older than 30 days go to the Recycle Bin
 - [x] Online profiles live on **sendaswing.com** (WordPress), login = your site account — plan in `docs/ONLINE-PROFILES.md`
-- [x] **18+ only:** new profiles must tick "I'm 18 or older" (older profiles are asked, not blocked; needed to link online)
-- [ ] Website: add a required 18+ checkbox to the sign-up form + a line in the Terms
+- [x] **Terms & Conditions:** new profiles tick "I agree to the Terms & Conditions" (the terms say 18+ use; no separate age box). Older profiles are asked, not blocked. **Read the draft wording** (tap the link on the profile form) and tell Claude what to change
+- [ ] Website: Terms page with the same 18+ line, and the sign-up form's terms checkbox pointing to it
 - [ ] Check: does your web host allow custom plugins + database tables? · public name default
 - [ ] Scorecard engine updates as beta testing finds them
 - [ ] Clean-up items (tell Claude which ones)

@@ -3,6 +3,7 @@ import { Trash2, Info, KeyRound, Check } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
 import { emptyProfile, sameName, usePlayerStore, DEFAULT_BAG, type PlayerProfile } from '../../store/playerStore'
 import { BagSetup } from './BagEditor'
+import { TERMS_TEXT, TERMS_TITLE, TERMS_VERSION } from '../../../../shared/terms'
 import { useSwingDbStore } from '../../store/swingDbStore'
 
 /**
@@ -61,31 +62,42 @@ function Section({ title, children, note }: { title: string; children: React.Rea
   )
 }
 
-/** "I'm 18 or older" — Sendaswing is 18+ only (Dec 3 2026). */
-export function AdultConfirm({ value, onChange, error }: { value: boolean; onChange: (v: boolean) => void; error?: string }) {
+/** "I agree to the Terms & Conditions" — the only sign-up checkbox; the terms say 18+ use (Dec 3 2026). */
+export function TermsAgree({ value, onChange, error }: { value: boolean; onChange: (v: boolean) => void; error?: string }) {
+  const [open, setOpen] = useState(false)
   return (
     <div className="flex flex-col gap-1">
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={value}
-        onClick={() => onChange(!value)}
-        className={cn(
-          'flex items-center gap-3 p-3 rounded-lg border text-left transition-colors',
-          error ? 'border-red-400/60 bg-red-500/5' : 'border-white/5 bg-white/[0.04] hover:bg-white/[0.07]'
-        )}
-      >
-        <span className={cn(
-          'w-5 h-5 rounded border flex items-center justify-center shrink-0',
-          value ? 'bg-accent-500 border-accent-500' : 'border-white/30'
-        )}>
+      <div className={cn(
+        'flex items-center gap-3 p-3 rounded-lg border transition-colors',
+        error ? 'border-red-400/60 bg-red-500/5' : 'border-white/5 bg-white/[0.04]'
+      )}>
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={value}
+          aria-label="I agree to the Terms & Conditions"
+          onClick={() => onChange(!value)}
+          className={cn(
+            'w-5 h-5 rounded border flex items-center justify-center shrink-0',
+            value ? 'bg-accent-500 border-accent-500' : 'border-white/30 hover:border-white/60'
+          )}
+        >
           {value && <Check size={14} className="text-white" />}
+        </button>
+        <span className="flex-1 min-w-0 text-sm text-white/85">
+          I agree to the{' '}
+          <button type="button" onClick={() => setOpen((o) => !o)} className="text-accent-400 hover:underline">
+            Terms &amp; Conditions
+          </button>
+          <span className="text-accent-400"> *</span>
         </span>
-        <span className="flex-1 min-w-0">
-          <span className="block text-sm text-white/85">I'm 18 or older<span className="text-accent-400"> *</span></span>
-          <span className="block text-[11px] text-white/40">Sendaswing profiles are for adults only.</span>
-        </span>
-      </button>
+      </div>
+      {open && (
+        <div className="p-3 rounded-lg bg-black/30 border border-white/10 text-[11px] text-white/55 space-y-1.5 max-h-48 overflow-y-auto">
+          <p className="text-xs font-medium text-white/75">{TERMS_TITLE}</p>
+          {TERMS_TEXT.map((line, i) => <p key={i}>{line}</p>)}
+        </div>
+      )}
       {error && <span className="text-[11px] text-red-300">{error}</span>}
     </div>
   )
@@ -165,7 +177,7 @@ export function ProfileForm({
   const dirty = isNew || JSON.stringify(p) !== baseline
 
   const errors = useMemo(() => {
-    const e: Partial<Record<'name' | 'handicap' | 'ghin' | 'email' | 'handedness' | 'adult', string>> = {}
+    const e: Partial<Record<'name' | 'handicap' | 'ghin' | 'email' | 'handedness' | 'terms', string>> = {}
     const name = p.name.trim()
     if (!name) e.name = 'Enter a name'
     else if (/[\\/:*?"<>|]/.test(name)) e.name = 'Leave out \\ / : * ? " < > | (it becomes a folder name)'
@@ -183,8 +195,8 @@ export function ProfileForm({
     // Required on new profiles (older profiles saved without them can still be edited)
     // Handedness is needed by every Scorecard reading (draw vs fade, open vs closed): required on every save
     if (!p.handedness) e.handedness = 'Pick right- or left-handed'
-    // 18+ only (Dec 3 2026): required on new profiles; older ones are asked but not blocked
-    if (isNew && !p.adultConfirmedAt) e.adult = 'Sendaswing is for golfers 18 and older'
+    // Terms (which state 18+ use, Dec 3 2026): required on new profiles; older ones are asked but not blocked
+    if (isNew && !p.termsAcceptedAt) e.terms = 'Agree to the Terms & Conditions to create a profile'
     return e
   }, [p, players, isNew])
   const hasErrors = Object.keys(errors).length > 0
@@ -194,7 +206,7 @@ export function ProfileForm({
     if (k === 'name' && !p.name.trim()) return undefined
     if (k === 'email' && !p.email.trim()) return undefined
     if (k === 'handedness' && isNew) return undefined
-    if (k === 'adult' && isNew) return undefined
+    if (k === 'terms' && isNew) return undefined
     return errors[k]
   }
 
@@ -346,11 +358,11 @@ export function ProfileForm({
 
       {setup && <BagSetup bag={p.bag} onChange={(b) => set('bag', b)} />}
 
-      {(isNew || !original?.adultConfirmedAt) && (
-        <AdultConfirm
-          value={!!p.adultConfirmedAt}
-          onChange={(v) => set('adultConfirmedAt', v ? new Date().toISOString() : '')}
-          error={err('adult')}
+      {(isNew || !original?.termsAcceptedAt) && (
+        <TermsAgree
+          value={!!p.termsAcceptedAt}
+          onChange={(v) => setP((x) => ({ ...x, termsAcceptedAt: v ? new Date().toISOString() : '', termsVersion: v ? TERMS_VERSION : '' }))}
+          error={err('terms')}
         />
       )}
 

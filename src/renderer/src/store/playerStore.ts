@@ -69,12 +69,13 @@ export interface PlayerProfile {
    */
   staySignedIn: boolean
   /**
-   * When the golfer confirmed they're 18 or older (ISO time; '' = not yet).
-   * Sendaswing is 18+ only (Brendan, Dec 3 2026): required for new profiles,
-   * and for linking an online profile later. Older profiles are asked when they
-   * next open their profile / link online.
+   * When the golfer agreed to the Terms & Conditions (ISO time; '' = not yet)
+   * and which version (shared/terms.ts TERMS_VERSION). The terms state 18+ use
+   * (Brendan, Dec 3 2026). Required for new profiles and for linking online
+   * later; older profiles are asked, not blocked.
    */
-  adultConfirmedAt: string
+  termsAcceptedAt: string
+  termsVersion: string
   createdAt: string
   updatedAt: string
 }
@@ -110,7 +111,8 @@ export function emptyProfile(name = ''): PlayerProfile {
     // New golfers start NOT staying signed in (Dec 2 2026): shared bay PCs log them
     // out after 30 min idle. Switch it on in the profile or the login list on your own PC.
     staySignedIn: false,
-    adultConfirmedAt: '',
+    termsAcceptedAt: '',
+    termsVersion: '',
     createdAt: now,
     updatedAt: now
   }
