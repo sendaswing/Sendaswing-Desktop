@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   FolderOpen, ChevronRight, ChevronDown, RefreshCw, Film, Scissors,
-  User, UserPlus, Crosshair, ArrowLeftRight, CheckCircle2, Activity, PanelRightClose, PanelRightOpen, Check, X, Star
+  User, UserPlus, LogOut, Crosshair, ArrowLeftRight, CheckCircle2, Activity, PanelRightClose, PanelRightOpen, Check, X, Star
 } from 'lucide-react'
 import { create } from 'zustand'
 import { useFavoritePaths, useSwingDbStore } from '../../store/swingDbStore'
 import { MoveGolferMenu } from './MoveGolferMenu'
+import { useLoginPicker } from '../layout/LoginPicker'
 import { FavoriteStar, AngleClubTags } from '../common/FavoriteStar'
 import { videoThumbnail } from '../../lib/utils/videoThumb'
 import { useUiStore } from '../../store/uiStore'
@@ -254,67 +255,34 @@ function SessionMoveButton({ player, date, count }: { player: string | null | un
   )
 }
 
-/** Every player we know about: recording folders (most recent first), then profiles with no swings yet. */
-function usePlayerOptions(days: Day[]): string[] {
-  const profiles = usePlayerStore((s) => s.players)
-  return useMemo(() => {
-    const fromRecordings = playersInRecordings(days)
-    const extra = profiles
-      .filter((p) => !fromRecordings.some((n) => sameName(n, p.name)))
-      .map((p) => p.name)
-      .sort((a, b) => a.localeCompare(b))
-    return [...fromRecordings.map((n) => profiles.find((p) => sameName(p.name, n))?.name ?? n), ...extra]
-  }, [days, profiles])
-}
-
-/** "Who's hitting" menu under the header's Switch button. */
-function SwitchMenu({ options, onClose }: { options: string[]; onClose: () => void }) {
+/** Gold banner across the top of Home while no golfer is logged in (Dec 2 2026). */
+function LoginBanner() {
   const activePlayer = usePlayerStore((s) => s.activePlayer)
-  const setActivePlayer = usePlayerStore((s) => s.setActivePlayer)
-  const openProfile = usePlayerStore((s) => s.openProfile)
-  const setRoute = useUiStore((s) => s.setRoute)
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose() }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey)
-    return () => { window.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey) }
-  }, [onClose])
-
-  const pick = (name: string | null) => { setActivePlayer(name); onClose() }
-  const row = 'w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-sm hover:bg-white/5'
-
+  const showLogin = useLoginPicker((s) => s.show)
+  if (activePlayer) return null
   return (
-    <div ref={ref} data-no-global-hotkeys className="absolute left-0 top-full mt-2 z-40 w-64 max-h-80 overflow-y-auto p-1.5 rounded-xl bg-surface-800 border border-white/10 shadow-2xl">
-      {options.map((n) => (
-        <button key={n} onClick={() => pick(n)} className={row}>
-          <Avatar name={n} size={26} />
-          <span className="flex-1 truncate text-white/85">{n}</span>
-          {sameName(n, activePlayer) && <Check size={14} className="text-accent-400" />}
-        </button>
-      ))}
-      <button onClick={() => pick(null)} className={row}>
-        <Avatar name={null} size={26} />
-        <span className="flex-1 text-white/70">Guest</span>
-        {!activePlayer && <Check size={14} className="text-accent-400" />}
-      </button>
-      <div className="my-1 border-t border-white/5" />
-      <button onClick={() => { openProfile(NEW_PROFILE); setRoute('profile'); onClose() }} className={cn(row, 'text-accent-400')}>
-        <UserPlus size={15} className="mx-[5px]" /> New player…
-      </button>
-    </div>
+    <button
+      onClick={showLogin}
+      className="flex items-center gap-3 w-full px-5 py-3 rounded-xl border border-gold-500/50 bg-gold-500/10 text-left hover:bg-gold-500/15 transition-colors"
+    >
+      <User size={18} className="text-gold-400 shrink-0" />
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm font-semibold text-gold-300">No golfer logged in</span>
+        <span className="block text-xs text-gold-200/60">Swings and shots save as Guest until someone logs in.</span>
+      </span>
+      <span className="px-4 py-1.5 rounded-lg bg-gold-500 text-sm font-semibold text-forest-950">Log in</span>
+    </button>
   )
 }
 
 /** Top of Home: who this session is for, made prominent so the right player is always picked. */
-function HomeHeader({ days, options }: { days: Day[]; options: string[] }) {
+function HomeHeader({ days }: { days: Day[] }) {
   const activePlayer = usePlayerStore((s) => s.activePlayer)
   const profile = usePlayerStore((s) => s.players.find((p) => sameName(p.name, s.activePlayer)))
   const openProfile = usePlayerStore((s) => s.openProfile)
   const setRoute = useUiStore((s) => s.setRoute)
-  const [menuOpen, setMenuOpen] = useState(false)
+  const setActivePlayer = usePlayerStore((s) => s.setActivePlayer)
+  const showLogin = useLoginPicker((s) => s.show)
   const stats = useMemo(() => computeStats(days, activePlayer), [days, activePlayer])
   const todayCount = stats.byDay.get(dayKeyOf(new Date()))?.swings ?? 0
   const name = profile?.name ?? activePlayer
@@ -328,7 +296,7 @@ function HomeHeader({ days, options }: { days: Day[]; options: string[] }) {
       name ? 'bg-surface-800 border-accent-500/25' : 'bg-amber-500/[0.06] border-amber-500/30'
     )}>
       <div className="flex items-center gap-4 min-w-0 flex-[1_1_380px]">
-        <button onClick={name ? goProfile : () => setMenuOpen(true)} title={name ? 'Open profile' : 'Pick a player'}>
+        <button onClick={name ? goProfile : showLogin} title={name ? 'Open profile' : 'Log in'}>
           <Avatar name={name} size={56} />
         </button>
         <div className="min-w-0 flex flex-col gap-1">
@@ -339,20 +307,23 @@ function HomeHeader({ days, options }: { days: Day[]; options: string[] }) {
             )}
             <div className="relative">
               <button
-                onClick={() => setMenuOpen((v) => !v)}
-                aria-expanded={menuOpen}
+                onClick={showLogin}
                 className={cn(
                   'flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors',
                   name ? 'border-white/10 text-white/60 hover:text-white hover:border-white/30' : 'border-amber-400/50 text-amber-300 hover:bg-amber-400/10'
                 )}
               >
-                <ArrowLeftRight size={12} /> {name ? 'Switch' : 'Pick a player'}
+                <ArrowLeftRight size={12} /> {name ? 'Switch' : 'Log in'}
               </button>
-              {menuOpen && <SwitchMenu options={options} onClose={() => setMenuOpen(false)} />}
             </div>
             {name && (
               <button onClick={goProfile} className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-white/45 hover:text-white hover:bg-white/5">
                 <User size={12} /> Profile
+              </button>
+            )}
+            {name && (
+              <button onClick={() => setActivePlayer(null)} title="End this golfer's session (swings then save as Guest)" className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-white/45 hover:text-white hover:bg-white/5">
+                <LogOut size={12} /> Log out
               </button>
             )}
           </div>
@@ -547,7 +518,6 @@ export function HomeView() {
   const showToast = useUiStore((s) => s.showToast)
   const playersLoaded = usePlayerStore((s) => s.loaded)
   const activePlayer = usePlayerStore((s) => s.activePlayer)
-  const setActivePlayer = usePlayerStore((s) => s.setActivePlayer)
   const openProfile = usePlayerStore((s) => s.openProfile)
   const railMinimized = useHomeLayoutStore((s) => s.railMinimized)
   const setRailMinimized = useHomeLayoutStore((s) => s.setRailMinimized)
@@ -567,7 +537,6 @@ export function HomeView() {
 
   const refresh = () => { void reload(); setRefreshKey((k) => k + 1) }
 
-  const options = usePlayerOptions(days)
   const todayKey = dayKeyOf(new Date())
   const today = days.find((d) => d.dayKey === todayKey)
   const earlier = days.filter((d) => d.dayKey !== todayKey)
@@ -690,7 +659,8 @@ export function HomeView() {
       onDrop={onDrop}
     >
       <div className="flex flex-col gap-4 p-6 max-w-[1700px] mx-auto">
-        <HomeHeader days={days} options={options} />
+        <LoginBanner />
+        <HomeHeader days={days} />
         <StartStrip dragOver={dragOver} onImport={pickFile} onTrimImport={pickFileToTrim} />
 
         <div className="flex items-start gap-6 mt-2">
@@ -829,11 +799,9 @@ export function HomeView() {
                   <div className="flex flex-col gap-3">
                     <p className="text-xs text-white/50">No player picked, so swings save to the Guest folder.</p>
                     <div className="flex flex-wrap gap-2">
-                      {options.slice(0, 4).map((n) => (
-                        <button key={n} onClick={() => setActivePlayer(n)} className="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-white/[0.05] hover:bg-white/10 text-xs text-white/75">
-                          <Avatar name={n} size={22} /> {n}
-                        </button>
-                      ))}
+                      <button onClick={() => useLoginPicker.getState().show()} className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold-500 text-xs font-semibold text-forest-950 hover:bg-gold-400">
+                        <User size={12} /> Log in
+                      </button>
                       <button onClick={() => goProfile(NEW_PROFILE)} className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-accent-500/40 text-xs text-accent-400 hover:bg-accent-500/10">
                         <UserPlus size={12} /> New player
                       </button>

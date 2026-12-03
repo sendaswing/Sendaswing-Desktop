@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react'
-import { User } from 'lucide-react'
+import { User, LogIn } from 'lucide-react'
 import { usePlayerStore } from '../../store/playerStore'
 import { cn } from '../../lib/utils/cn'
+import { useLoginPicker } from './LoginPicker'
 
 /**
  * "Who is this session for?" Captures and imports are saved into this player's
@@ -32,13 +33,28 @@ export function ActivePlayerPicker({ compact = false, className }: { compact?: b
       <select
         value={activePlayer ?? ''}
         onChange={(e) => setActivePlayer(e.target.value || null)}
-        className="max-w-[11rem] bg-white/5 hover:bg-white/10 border border-white/10 rounded px-2 py-1 text-xs text-white/85 outline-none focus:border-accent-500/60 cursor-pointer"
+        className={cn(
+          'max-w-[11rem] rounded px-2 py-1 text-xs outline-none cursor-pointer border',
+          // No golfer: gold, like the club picker's "Select Club" (Dec 2 2026)
+          activePlayer
+            ? 'bg-white/5 hover:bg-white/10 border-white/10 text-white/85 focus:border-accent-500/60'
+            : 'bg-gold-500/15 hover:bg-gold-500/25 border-gold-500/70 text-gold-300 focus:border-gold-400'
+        )}
       >
         <option value="" className="bg-surface-800">Guest</option>
         {names.map((n) => (
           <option key={n} value={n} className="bg-surface-800">{n}</option>
         ))}
       </select>
+      {!activePlayer && (
+        <button
+          type="button"
+          onClick={(e) => { e.preventDefault(); useLoginPicker.getState().show() }}
+          className="flex items-center gap-1 px-2 py-1 rounded bg-gold-500 text-[11px] font-semibold text-forest-950 hover:bg-gold-400 shrink-0"
+        >
+          <LogIn size={11} /> Log in
+        </button>
+      )}
     </label>
   )
 }

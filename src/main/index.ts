@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, protocol, net, session } from 'electron'
+import { app, BrowserWindow, shell, protocol, net, session, ipcMain } from 'electron'
 import { join } from 'path'
 import { pathToFileURL } from 'url'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -194,8 +194,24 @@ function createWindow(): void {
     if (details.reason !== 'clean-exit' && !mainWindow.isDestroyed()) mainWindow.webContents.reload()
   })
 
+  mainWindow.on('closed', () => log.info('[app] main window closed'))
+  mainWindow.webContents.on('unresponsive', () => log.warn('[app] window stopped responding'))
+  mainWindow.webContents.on('responsive', () => log.info('[app] window responding again'))
+
   registerIpcHandlers(mainWindow)
 }
+
+// ── Crash logging (Dec 2 2026): every way the app can die leaves a line in
+// %APPDATA%\\sendaswing-desktop\\logs\\main.log, renderer errors included ──
+process.on('uncaughtException', (err) => log.error('[crash] main uncaught exception:', err?.stack ?? err))
+process.on('unhandledRejection', (r: any) => log.error('[crash] main unhandled rejection:', r?.stack ?? r))
+app.on('before-quit', () => log.info('[app] quitting'))
+ipcMain.on('log:renderer', (_e, level: unknown, msg: unknown) => {
+  const text = String(msg ?? '').slice(0, 4000)
+  if (level === 'error') log.error('[renderer]', text)
+  else if (level === 'warn') log.warn('[renderer]', text)
+  else log.info('[renderer]', text)
+})
 
 app.whenReady().then(() => {
   electronApp.setAppUserModelId('com.sendaswing.desktop')

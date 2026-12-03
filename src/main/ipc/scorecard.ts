@@ -197,6 +197,48 @@ async function readMaster(): Promise<MasterFile> {
   }
 }
 
+/**
+ * Each golfer's latest all-time rating (Dec 2 2026), for the login list:
+ * <DB>/scorecard-ratings.json, keyed by player folder. The renderer works the
+ * rating out (lib/scorecard/rating.ts, from every graded shot) whenever the
+ * Scorecard is open for a golfer and saves the result here; main only stores it.
+ */
+const RATINGS_FILE = 'scorecard-ratings.json'
+export interface SavedRating { name: string | null; overall?: number; provisional: boolean; shots: number; updatedAt: string }
+interface RatingsFile { version: 1; about: string; updatedAt: string; players: Record<string, SavedRating> }
+
+function ratingsPath(): string {
+  return join(swingRoot(), RATINGS_FILE)
+}
+
+async function readRatings(): Promise<RatingsFile> {
+  const f = await readJson<RatingsFile>(ratingsPath())
+  return {
+    version: 1,
+    about: 'Each golfer\'s latest all-time Scorecard rating, for the login list. Rebuilt from the shots whenever the Scorecard runs. Written by SaS Desktop.',
+    updatedAt: f?.updatedAt ?? new Date().toISOString(),
+    players: f?.players && typeof f.players === 'object' ? f.players : {}
+  }
+}
+
+let ratingsQueue: Promise<unknown> = Promise.resolve()
+function saveRating(player: string | null, r: { overall?: number; provisional?: boolean; shots?: number }): Promise<void> {
+  const run = ratingsQueue.then(async () => {
+    const f = await readRatings()
+    f.players[playerFolderName(player)] = {
+      name: player,
+      overall: typeof r.overall === 'number' && Number.isFinite(r.overall) ? Math.round(r.overall * 10) / 10 : undefined,
+      provisional: !!r.provisional,
+      shots: typeof r.shots === 'number' ? r.shots : 0,
+      updatedAt: new Date().toISOString()
+    }
+    f.updatedAt = new Date().toISOString()
+    await writeJson(ratingsPath(), f)
+  })
+  ratingsQueue = run.catch(() => {})
+  return run
+}
+
 let masterQueue: Promise<unknown> = Promise.resolve()
 
 /** Replace one golfer-day entry (null = remove it). */
@@ -348,6 +390,12 @@ export async function renameScorecardGolfer(oldName: string, newName: string): P
     }
   }
   if (changed) { m.updatedAt = new Date().toISOString(); await writeJson(masterPath(), m) }
+  const rf = await readRatings()
+  if (rf.players[oldF]) {
+    rf.players[newF] = { ...rf.players[oldF], name: newName }
+    if (oldF !== newF) delete rf.players[oldF]
+    await writeJson(ratingsPath(), rf)
+  }
   const dir = playerDir(newName)
   for (const f of [FILE, MEMORY_FILE]) {
     const doc = await readJson<{ player?: string | null }>(join(dir, f))
@@ -390,6 +438,13 @@ export function registerScorecardHandlers(): void {
    * One day's session for a golfer (Analyze footer: the shot hit with a saved
    * swing, graded the way the Scorecard grades that day) + their memory.
    */
+  /** Every golfer's latest all-time rating, keyed by player folder (login list). */
+  ipcMain.handle('scorecard:ratings', async () => (await readRatings()).players)
+  ipcMain.handle('scorecard:save-rating', async (_e, player: string | null, r: unknown) => {
+    if (!r || typeof r !== 'object') return false
+    try { await saveRating(typeof player === 'string' && player ? player : null, r as { overall?: number }); return true } catch { return false }
+  })
+
   ipcMain.handle('scorecard:day', async (_e, player: string | null, date: string) => {
     if (typeof date !== 'string' || !ISO_DAY.test(date)) return null
     const dir = playerDir(player)

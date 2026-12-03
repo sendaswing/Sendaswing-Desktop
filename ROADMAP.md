@@ -50,15 +50,15 @@ Do the user data wipe again first so you see the first-launch screens.
 
 Claude builds these one at a time; you test each one.
 
-- [ ] **Imports stay with their golfer.** Drop 5 videos as Mike, switch to Sarah while they convert → all 5 are Mike's. The import card shows "→ Mike". Phone videos go to whoever was picked when the QR code was opened
-- [ ] **Phone videos can't get lost.** Removed from the relay only after the import works; close the app mid-import → on restart it finishes
-- [ ] **Wrong golfer? Fix it.** Switch golfer during a session · in session history, move a whole session or single swings to another golfer (files, folders and that day's scorecard move too) · renaming a golfer renames their folder and files
-- [ ] **Shared PCs:** if nobody is set to stay signed in, the golfer is logged out after 30 min idle · with no golfer picked, a gold "Who's hitting?" prompt shows (like Select Club)
-- [ ] **Profile saves are safe.** Quick edits never overwrite each other; a backup copy is kept; a failed save says so
+- [ ] **Imports stay with their golfer.** Drop 5 videos as Mike, switch to Sarah while they convert → all 5 are Mike's. The import card shows "→ Mike". Phone videos go to whoever was picked when the QR code was opened *(built Dec 2 ✓ typechecks — keep testing in the beta)*
+- [ ] **Phone videos can't get lost.** Removed from the relay only after the import works; close the app mid-import → on restart it finishes *(built Dec 2 ✓ typechecks — keep testing in the beta)*
+- [ ] **Wrong golfer? Fix it.** Switch golfer during a session · in session history, move a whole session or single swings to another golfer (files, folders and that day's scorecard move too) · renaming a golfer renames their folder and files *(built Dec 2 ✓ typechecks — more testing at Granite)*
+- [ ] **Login + shared PCs** *(built Dec 2 night — test it)*: one login list (names + all-time rating medallion, New player, Guest) at launch, from the gold **Log in** banner on Home, Switch, and Capture's gold player box · **Log out** button on Home · golfers not set to stay signed in are logged out after 30 min idle (hitting counts as activity) · new profiles need name + handed, email optional · new profiles start with "stay signed in" off
+- [ ] *(pushed for now)* **Profile saves are safe.** Quick edits never overwrite each other; a backup copy is kept; a failed save says so
 - [ ] **Real frame rate** read from every recording (unflipped Standard was labelled 30 fps)
-- [ ] **Failed saves say so** (disk full, folder missing, encoder error) instead of failing quietly
-- [ ] **One test command:** `npm test` runs all the built-in checks; fix or remove `npm run lint`
-- [ ] **Version + Open log folder** (moved here from section 2; no longer cuttable)
+- [ ] *(pushed for now)* **Failed saves say so** (disk full, folder missing, encoder error) instead of failing quietly
+- [ ] *(pushed for now)* **One test command:** `npm test` runs all the built-in checks; fix or remove `npm run lint`
+- [ ] **Next, with real frame rate:** **Version + Open log folder** (moved here from section 2; no longer cuttable)
 
 Decided: drawings stay on a clip while the app is open, clean after a restart · phone-relay per-PC keys wait until after Beta 1 (before the semi-private round)
 
@@ -85,7 +85,7 @@ Decided: drawings stay on a clip while the app is open, clean after a restart ·
 - [ ] Put the installer on GitHub as release `v1.0.0-beta.1`
 - [ ] Install on your home sim, then the **2 bays at Granite Links**
 - [ ] Semi-private location after the first round of fixes
-- [ ] Start a feedback list (bottom of this file)
+- [ ] Start a feedback list (bottom of this file) · first round is mostly **staff** (they make their own profiles, give direct feedback, and pile up swings to stress-test the system) · keep testing: imports keep their golfer, phone uploads, moving sessions/swings
 
 **Never cut:** the log-folder button, the test pass, the installer test on the second PC.
 
@@ -94,6 +94,7 @@ Decided: drawings stay on a clip while the app is open, clean after a restart ·
 ## 4. After the beta → v1.0 · January
 
 - [ ] Fix what testers report
+- [ ] **Home: filters + search** by tags and by student (golfer), like Library → Favorites has
 - [ ] Scorecard: tune the grades on real sessions
 - [ ] Scorecard: try the new grading — enter a few 7-irons (some pulled with a closed face) and check: each shot's "What happened" names the cause, numbers the sim didn't give show with *, the session summary names the pattern, the club card shows the target. Next day: it remembers
 - [ ] Scorecard: hit a baseline test session (every club) so the app has your scratch numbers to start from

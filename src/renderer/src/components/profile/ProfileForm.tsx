@@ -19,7 +19,7 @@ import { useSwingDbStore } from '../../store/swingDbStore'
  *                  the bag (optional, skipped = DEFAULT_BAG) and Stay signed in
  *                  (the rest can be filled in later)
  *
- * New profiles need name, email and handed (Brendan, Dec 1 2026); everything
+ * New profiles need name and handed (email optional since Dec 2 2026, for the beta); everything
  * else is optional. Stay signed in sits below the fields.
  *
  * Parents should pass key={profile id} so switching players resets the form.
@@ -151,7 +151,6 @@ export function ProfileForm({
       if (twin) e.email = `${twin.name} already uses this email. Use that profile so their Scorecard progress carries on`
     }
     // Required on new profiles (older profiles saved without them can still be edited)
-    if (isNew && !p.email.trim()) e.email = 'Enter an email'
     // Handedness is needed by every Scorecard reading (draw vs fade, open vs closed): required on every save
     if (!p.handedness) e.handedness = 'Pick right- or left-handed'
     return e
@@ -264,7 +263,7 @@ export function ProfileForm({
             ))}
           </div>
         </Field>
-        <Field label="Email" required={isNew} error={err('email')}>
+        <Field label="Email" error={err('email')}>
           <input type="email" className={inputCls} value={p.email} onChange={(e) => set('email', e.target.value)} placeholder="name@email.com" />
         </Field>
         {!setup && (

@@ -11,6 +11,8 @@ import { ImportQueuePanel } from '../import/ImportQueuePanel'
 import { ScanIssuePopup } from '../common/ScanIssuePopup'
 import { SwingRootSetup } from './SwingRootSetup'
 import { LaunchGate } from './LaunchGate'
+import { LoginPickerHost } from './LoginPicker'
+import { useIdleLogout } from '../../hooks/useIdleLogout'
 import { ProfileView } from '../profile/ProfileView'
 import { ScorecardView } from '../scorecard/ScorecardView'
 import { useImportQueueStore } from '../../store/importQueueStore'
@@ -54,6 +56,8 @@ export function AppShell() {
   useEffect(() => { if (route === 'sas') setSasMounted(true) }, [route])
 
   useGlobalHotkeys()
+  // Shared PCs: log a golfer out after 30 min idle unless they stay signed in
+  useIdleLogout()
   // Reconnect the cameras used last time, with their saved settings
   useRestoreCameras()
 
@@ -108,6 +112,7 @@ export function AppShell() {
       <SwingRootSetup />
       {/* Then: create a profile (first launch) or "Who's hitting today?" (not signed in) */}
       <LaunchGate />
+      <LoginPickerHost />
       <TitleBar />
       <div className="flex flex-1 min-h-0">
         <Sidebar route={route} onNavigate={setRoute} />

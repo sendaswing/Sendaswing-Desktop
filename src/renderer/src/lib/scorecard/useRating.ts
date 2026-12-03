@@ -2,7 +2,7 @@
  * The golfer's all-time rating (lib/scorecard/rating.ts), from every earlier
  * day (regraded, useScorecardHistory) plus today's live session.
  */
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useScorecardStore } from '../../store/scorecardStore'
 import { useScorecardHistory } from './useScorecardHistory'
 import { useScorecard } from './useScorecard'
@@ -25,7 +25,11 @@ function rated(shots: Shot[], grades: SessionGrade | null): RatedShot[] {
   return out
 }
 
+/** Last rating saved per golfer this run, so several screens using the hook don't all write */
+const lastSaved = new Map<string, string>()
+
 export function useRating(): { rating: Rating | null; loading: boolean } {
+  const player = useScorecardStore((s) => s.player)
   const { graded, loading } = useScorecardHistory()
   const { shots, session } = useScorecard()
   const date = useScorecardStore((s) => s.date)
@@ -35,5 +39,17 @@ export function useRating(): { rating: Rating | null; loading: boolean } {
     const r = buildRating(days)
     return r.clubs.length ? r : null
   }, [graded, shots, session, date])
+
+  // Keep the login list's score up to date (scorecard-ratings.json, Dec 2 2026)
+  useEffect(() => {
+    if (loading || !rating) return
+    const key = (player ?? '').toLowerCase()
+    const r = { overall: rating.overall, provisional: rating.provisional, shots: rating.shots }
+    const sig = JSON.stringify(r)
+    if (lastSaved.get(key) === sig) return
+    lastSaved.set(key, sig)
+    void (window as any).electronAPI?.scorecard?.saveRating?.(player ?? null, r)
+  }, [rating, loading, player])
+
   return { rating, loading }
 }

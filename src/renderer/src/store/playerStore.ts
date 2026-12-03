@@ -100,7 +100,9 @@ export function emptyProfile(name = ''): PlayerProfile {
     equipment: { driver: '', woods: '', irons: '', wedges: '', putter: '', ball: '' },
     numbers: { clubSpeed: '', ballSpeed: '', driverCarry: '', sevenIronCarry: '' },
     notes: '',
-    staySignedIn: true,
+    // New golfers start NOT staying signed in (Dec 2 2026): shared bay PCs log them
+    // out after 30 min idle. Switch it on in the profile or the login list on your own PC.
+    staySignedIn: false,
     createdAt: now,
     updatedAt: now
   }

@@ -9,6 +9,8 @@ type GolferMoveResult =
   | { ok: false; error: string }
 
 const electronAPI = {
+  /** Write a line to main.log (renderer errors; see renderer main.tsx). */
+  log: (level: 'info' | 'warn' | 'error', msg: string): void => ipcRenderer.send('log:renderer', level, msg),
   recording: {
     init: (opts: { filename: string; cameraLabel: string; cameraAngle: string; club: string; flipH?: boolean; flipV?: boolean; fps?: number; player?: string | null; swingNumber?: number }) =>
       ipcRenderer.invoke('recording:init', opts),
@@ -21,6 +23,12 @@ const electronAPI = {
       ipcRenderer.invoke('recording:next-swing-number', player ?? null, club ?? null)
   },
   scorecard: {
+    /** Every golfer's latest all-time rating, keyed by player folder (login list). */
+    ratings: (): Promise<Record<string, { name: string | null; overall?: number; provisional: boolean; shots: number; updatedAt: string }>> =>
+      ipcRenderer.invoke('scorecard:ratings'),
+    /** Save a golfer's all-time rating (worked out by the Scorecard) for the login list. */
+    saveRating: (player: string | null, r: { overall?: number; provisional: boolean; shots: number }): Promise<boolean> =>
+      ipcRenderer.invoke('scorecard:save-rating', player ?? null, r),
     /** The player's personal scorecard + today's session file (Swing Database). */
     load: (player: string | null): Promise<{ date: string; profile: unknown; session: unknown; profilePath: string; noClub?: unknown; memory?: unknown; master?: unknown }> =>
       ipcRenderer.invoke('scorecard:load', player ?? null),
