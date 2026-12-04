@@ -36,11 +36,11 @@ export function OnlineProfileCard({ profile }: { profile?: PlayerProfile }) {
   }
 
   return (
-    <section className="p-4 rounded-xl bg-surface-800 border border-white/5 flex flex-col gap-3">
+    <section className="p-4 rounded-2xl bg-forest-850 border border-white/[0.07] flex flex-col gap-3">
       <div className="flex items-center gap-2">
         <Globe size={16} className="text-gold-400" />
-        <h3 className="text-sm font-medium text-white/85">Online profile</h3>
-        <span className={'ml-auto text-[10px] uppercase tracking-wider px-2 py-0.5 rounded ' + (linked ? 'bg-accent-500/15 text-accent-400' : 'bg-white/5 text-white/40')}>
+        <h3 className="text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">Online profile</h3>
+        <span className={'ml-auto text-[10px] uppercase tracking-wider px-2 py-0.5 rounded ' + (linked ? 'bg-gold-500/15 text-gold-400' : 'bg-white/5 text-white/40')}>
           {linked ? 'Linked' : 'Not linked'}
         </span>
       </div>

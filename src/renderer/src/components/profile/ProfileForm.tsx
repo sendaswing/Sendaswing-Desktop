@@ -79,17 +79,17 @@ export function TermsAgree({ value, onChange, error }: { value: boolean; onChang
           onClick={() => onChange(!value)}
           className={cn(
             'w-5 h-5 rounded border flex items-center justify-center shrink-0',
-            value ? 'bg-accent-500 border-accent-500' : 'border-white/30 hover:border-white/60'
+            value ? 'bg-gold-500 border-gold-500' : 'border-white/30 hover:border-white/60'
           )}
         >
-          {value && <Check size={14} className="text-white" />}
+          {value && <Check size={14} className="text-forest-950" />}
         </button>
         <span className="flex-1 min-w-0 text-sm text-white/85">
           I agree to the{' '}
-          <button type="button" onClick={() => setOpen((o) => !o)} className="text-accent-400 hover:underline">
+          <button type="button" onClick={() => setOpen((o) => !o)} className="text-gold-400 hover:underline">
             Terms &amp; Conditions
           </button>
-          <span className="text-accent-400"> *</span>
+          <span className="text-gold-400"> *</span>
         </span>
       </div>
       {open && (
