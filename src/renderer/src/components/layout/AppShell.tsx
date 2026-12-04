@@ -15,6 +15,7 @@ import { LoginPickerHost } from './LoginPicker'
 import { useIdleLogout } from '../../hooks/useIdleLogout'
 import { ProfileView } from '../profile/ProfileView'
 import { ScorecardView } from '../scorecard/ScorecardView'
+import { SimView } from '../sim/SimView'
 import { useImportQueueStore } from '../../store/importQueueStore'
 import { useScorecardStore } from '../../store/scorecardStore'
 import { useLaunchMonitorStore } from '../../store/launchMonitorStore'
@@ -106,6 +107,16 @@ export function AppShell() {
     return () => off?.()
   }, [])
 
+  // Clean up old swings (Settings → Folders, off by default): refresh the lists + say so
+  useEffect(() => {
+    const off = (window as any).electronAPI?.autoClean?.onDone?.((r: { moved: number }) => {
+      useSwingDbStore.setState((s) => ({ version: s.version + 1 }))
+      if (useSwingDbStore.getState().records) void useSwingDbStore.getState().load()
+      useUiStore.getState().showToast(`Moved ${r.moved} old swing video${r.moved === 1 ? '' : 's'} to the Recycle Bin`)
+    })
+    return () => off?.()
+  }, [])
+
   return (
     <div className="relative flex flex-col h-full w-full bg-surface-900">
       {/* First launch: choose where the Swing Database lives */}
@@ -123,6 +134,7 @@ export function AppShell() {
           {route === 'analyze' && <AnalysisView />}
           {route === 'library' && <LibraryView onNavigate={setRoute} />}
           {route === 'scorecard' && <ScorecardView />}
+          {route === 'sim' && <SimView />}
           {route === 'settings' && <SettingsView />}
           {sasMounted && (
             // visibility, not display:none — a webview reloads when un-hidden from display:none

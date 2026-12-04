@@ -11,6 +11,7 @@ import { BagEditor } from './BagEditor'
 import { RatingBadge } from '../common/RatingBadge'
 import { useRating } from '../../lib/scorecard/useRating'
 import { banner } from '../scorecard/scorecardArt'
+import { OnlineProfileCard } from './OnlineProfileCard'
 
 /**
  * Profile tab (reorganised Dec 3 2026 to read like a golfer's profile page, in
@@ -400,6 +401,8 @@ export function ProfileView() {
                   {profile && !editing && <AboutCard profile={profile} firstDay={firstDay ?? undefined} onEdit={() => setEditing(true)} />}
                   {profile && !editing && <CoachNotesCard profile={profile} onEdit={() => setEditing(true)} />}
                   <PracticeFacts days={days} name={selectedName} />
+                  {/* Online profile + leaderboards (v1.0.1, D25) */}
+                  <OnlineProfileCard profile={profile} />
                   {profile && <EarlierNotes profile={profile} />}
                 </div>
               </div>

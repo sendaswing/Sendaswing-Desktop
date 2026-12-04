@@ -4,6 +4,7 @@ import { useSettingsStore } from '../../store/settingsStore'
 import { keyLabel } from '../../hooks/useGlobalHotkeys'
 import { cn } from '../../lib/utils/cn'
 import { LaunchMonitorSettings } from './LaunchMonitorSettings'
+import { AutoCleanSettings } from './AutoCleanSettings'
 
 /** Keys Analyze already uses — binding a hotkey to one of these would break playback controls. */
 const RESERVED_KEYS = new Set([' ', 'ArrowLeft', 'ArrowRight', ',', '.', 'j', 'k', 'l', 'Escape'])
@@ -221,7 +222,7 @@ export function SettingsView() {
             </div>
           </section>
         </Category>
-        <Category id="folders" title="Folders" icon={<FolderOpen size={15} />} summary="Swing Database and Library folders">
+        <Category id="folders" title="Folders" icon={<FolderOpen size={15} />} summary="Swing Database and Library folders · clean up old swings">
           <section className="space-y-3">
             <div>
               <h2 className="text-sm font-medium text-white/60 mb-1">Swing Database Folder</h2>
@@ -268,6 +269,8 @@ export function SettingsView() {
               </button>
             </div>
           </section>
+
+          <AutoCleanSettings />
         </Category>
         <Category id="capture" title="Capture" icon={<Camera size={15} />} summary="Recording, buffered capture, camera driver">
           <section className="space-y-3">

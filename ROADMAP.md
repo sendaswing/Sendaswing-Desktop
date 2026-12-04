@@ -137,6 +137,28 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 
 ---
 
+## v1.0.1 — started Dec 3 (separate branch, doesn't touch Beta 1)
+
+Work happens on the GitHub branch **claude/v1.0.1**, so the Beta 1 installer is never affected.
+Merge it into main only after Beta 1 has shipped.
+- [x] Sim tab placeholder ("Coming soon") + the handoff note for the GPT simulator build: `docs/SIM-INTEGRATION.md`
+- [x] Online profile placeholder card on the Profile tab
+- [x] **Clean up old swings** setting (Settings → Folders, off by default): unstarred videos older than 30 days go to the Recycle Bin
+- [x] Online profiles live on **sendaswing.com** (WordPress), login = your site account — plan in `docs/ONLINE-PROFILES.md`
+- [x] **Terms & Conditions:** new profiles tick "I agree to the Terms & Conditions" (the terms say 18+ use; no separate age box). Older profiles are asked, not blocked. **Read the draft wording** (tap the link on the profile form) and tell Claude what to change
+- [x] Plan: **one account** — sign up on the site or in the app (same email, name, terms); the other side picks it up
+- [x] Website: Terms updated (18+, one account, usernames, leaderboards/tournaments) + sign-up form has the Terms checkbox
+- [ ] Website: look over the 3 **draft** pages (Sendaswing Desktop, Leaderboards, Tournaments) → publish + add to the menu when ready
+- [x] **Email + username required** on profiles; the username shows on leaderboards (older beta profiles are asked when next edited)
+- [x] Website can run the **Sendaswing Connect** plugin (it's on the staging copy and works)
+- [ ] **Try Log in with sendaswing.com** (on the branch): in `.env` add `MAIN_VITE_SAS_SITE=https://staging-0dfc-sendaswing.wpcomstaging.com`, run `npm run dev`, Who's hitting? → **Log in with sendaswing.com**
+- [ ] When happy: Claude installs the plugin on the live site and puts the leaderboard codes on the Leaderboards page
+- [ ] Guest: should guest **swing videos** also be cleared (Scorecard shots already aren't kept)?
+- [ ] Scorecard engine updates as beta testing finds them
+- [ ] Clean-up items (tell Claude which ones)
+
+---
+
 ## 4. After the beta → v1.0 · January
 
 - [ ] Fix what testers report
@@ -225,4 +247,4 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 
 ## Already decided (don't revisit)
 
-Dates in folders use dashes (`2026-12-01`) · Clubs are the badge set: each player has a bag, files are named by the exact club (`7i-FO-01`), every club is graded and learns on its own · MIT open-source license · Swing Database: one folder, Golfer → Date · Pro Library reads your public Drive folder · Phone upload goes through the Cloudflare relay only · Library keeps Favorites + Pro Library + one folder · SaS tab shows the live website until after v1 · Beta order: home sim → Granite Links (staff first) → semi-private · Drawings last for the app run only · Imports and phone videos stay with the golfer they were started for · Email optional on profiles, right/left-handed required · Golfers log out after 30 min idle unless they stay signed in · **No coach PIN** (Dec 2) · Read the sim screen is **on by default** (Dec 2) · Every Standard recording is converted to the studio format at its real frame rate · **Installers are built by GitHub and signed with Azure** in your name (Dec 3) — no building on bbgolf or BEEF, no Smart App Control changes
+Dates in folders use dashes (`2026-12-01`) · Clubs are the badge set: each player has a bag, files are named by the exact club (`7i-FO-01`), every club is graded and learns on its own · MIT open-source license · Swing Database: one folder, Golfer → Date · Pro Library reads your public Drive folder · Phone upload goes through the Cloudflare relay only · Library keeps Favorites + Pro Library + one folder · SaS tab shows the live website until after v1 · Beta order: home sim → Granite Links (staff first) → semi-private · Drawings last for the app run only · Imports and phone videos stay with the golfer they were started for · Email optional on profiles in Beta 1 (**required from v1.0.1, with a username**), right/left-handed required · Golfers log out after 30 min idle unless they stay signed in · **No coach PIN** (Dec 2) · Read the sim screen is **on by default** (Dec 2) · Every Standard recording is converted to the studio format at its real frame rate · **Installers are built by GitHub and signed with Azure** in your name (Dec 3) — no building on bbgolf or BEEF, no Smart App Control changes

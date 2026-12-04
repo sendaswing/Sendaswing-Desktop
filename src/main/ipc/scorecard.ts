@@ -241,11 +241,11 @@ function saveRating(player: string | null, r: { overall?: number; provisional?: 
 
 let masterQueue: Promise<unknown> = Promise.resolve()
 
-/** Replace one golfer-day entry (null = remove it). */
-function saveMaster(player: string | null, date: string, entry: unknown): Promise<MasterFile> {
+/** Replace one golfer-day entry (null = remove it). `keyOverride`: a guest session's own key (Guest|date|g<time>). */
+function saveMaster(player: string | null, date: string, entry: unknown, keyOverride?: string): Promise<MasterFile> {
   const run = async (): Promise<MasterFile> => {
     const file = await readMaster()
-    const key = `${playerFolderName(player)}|${date}`
+    const key = keyOverride ?? `${playerFolderName(player)}|${date}`
     if (entry && typeof entry === 'object') file.sessions[key] = entry
     else delete file.sessions[key]
     file.updatedAt = new Date().toISOString()
@@ -442,6 +442,8 @@ export function registerScorecardHandlers(): void {
   ipcMain.handle('scorecard:ratings', async () => (await readRatings()).players)
   ipcMain.handle('scorecard:save-rating', async (_e, player: string | null, r: unknown) => {
     if (!r || typeof r !== 'object') return false
+    // Guests have no rating (v1.0.1): nothing about a guest is kept except the master learning
+    if (!(typeof player === 'string' && player)) return true
     try { await saveRating(typeof player === 'string' && player ? player : null, r as { overall?: number }); return true } catch { return false }
   })
 
@@ -458,6 +460,10 @@ export function registerScorecardHandlers(): void {
   ipcMain.handle('scorecard:load', async (_e, player: string | null) => {
     const dir = playerDir(player)
     const date = todayFolderName()
+    // Guest (v1.0.1, Brendan): every guest session starts fresh; only the master learning is kept
+    if (!player) {
+      return { date, profile: emptyProfile(null), session: null, profilePath: '', noClub: emptyProfile(null), noClubPath: '', memory: { version: 1, player: null, updatedAt: new Date().toISOString(), sessions: {} }, master: await readMaster() }
+    }
     const profile = (await readJson<ProfileFile>(join(dir, FILE))) ?? emptyProfile(player ?? null)
     const session = await readJson<unknown>(join(dir, date, FILE))
     const noClub = (await readNoClub()).players[playerFolderName(player)] ?? emptyProfile(player ?? null)
@@ -480,9 +486,18 @@ export function registerScorecardHandlers(): void {
     memory?: { pools?: Record<string, unknown> } | null
     /** Engine v3: this session's master scorecard entry (null = remove it) */
     master?: unknown
+    /** Guest sessions: their own master key, Guest|YYYY-MM-DD|g<digits> */
+    masterKey?: string
   }) => {
     try {
       const date = typeof req?.date === 'string' && ISO_DAY.test(req.date) ? req.date : todayFolderName()
+      // Guest (v1.0.1, Brendan): save nothing but the master learning (every golfer's shots, used
+      // to learn what each club does). No session file, no Guest profile, memory or rating.
+      if (!req?.player) {
+        const key = typeof req?.masterKey === 'string' && /^Guest\|\d{4}-\d{2}-\d{2}\|g\d{6,16}$/.test(req.masterKey) && req.masterKey.includes(`|${date}|`) ? req.masterKey : undefined
+        const master = 'master' in (req ?? {}) ? await saveMaster(null, date, req.master, key) : undefined
+        return { ok: true, profile: emptyProfile(null), noClub: emptyProfile(null), memory: undefined, master }
+      }
       const dir = playerDir(req.player)
       const dayDir = join(dir, date)
       if (!existsSync(dayDir)) mkdirSync(dayDir, { recursive: true })

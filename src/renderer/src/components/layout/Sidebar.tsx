@@ -1,5 +1,5 @@
 import React from 'react'
-import { MonitorPlay } from 'lucide-react'
+import { Flag, MonitorPlay } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
 import { ArtIcon } from '../common/ArtIcon'
 import {
@@ -8,7 +8,7 @@ import {
 import { useUiStore } from '../../store/uiStore'
 import { toggleStreamWindow } from '../stream/streamWindow'
 
-export type AppRoute = 'home' | 'profile' | 'capture' | 'analyze' | 'library' | 'scorecard' | 'sas' | 'settings'
+export type AppRoute = 'home' | 'profile' | 'capture' | 'analyze' | 'library' | 'scorecard' | 'sim' | 'sas' | 'settings'
 
 interface SidebarProps {
   route: AppRoute
@@ -16,13 +16,16 @@ interface SidebarProps {
 }
 
 // Icons: the SendASwing art nav set (#6), drawn inverse (solid disc, drawing cut out) — Nov 30 2026
-const NAV_ITEMS: Array<{ route: AppRoute; icon: string; label: string }> = [
+const NAV_ITEMS: Array<{ route: AppRoute; icon: string | null; label: string }> = [
   { route: 'home', icon: navHome, label: 'Home' },
   { route: 'capture', icon: navCapture, label: 'Capture' },
   { route: 'analyze', icon: navAnalyze, label: 'Analyze' },
   { route: 'library', icon: navLibrary, label: 'Library' },
   // Shot scoring (components/scorecard/ScorecardView.tsx)
   { route: 'scorecard', icon: navScorecard, label: 'Scorecard' },
+  // 2D course simulator, placeholder until the web port lands (components/sim/SimView.tsx, v1.0.1).
+  // No art icon yet: drawn like the Stream button (solid disc, symbol cut out)
+  { route: 'sim', icon: null, label: 'Sim' },
   // sendaswing.com inside the app (components/sas/SasView.tsx)
   { route: 'sas', icon: navSas, label: 'SaS' },
   // Player profiles: list + inline editing (components/profile/ProfileView.tsx)
@@ -48,7 +51,13 @@ export function Sidebar({ route, onNavigate }: SidebarProps) {
               : 'text-white/35 hover:text-white/75 hover:bg-white/5'
           )}
         >
-          <ArtIcon src={icon} size={26} />
+          {icon ? (
+            <ArtIcon src={icon} size={26} />
+          ) : (
+            <span className="w-[26px] h-[26px] rounded-full bg-current flex items-center justify-center">
+              <Flag size={14} strokeWidth={2.5} className="text-surface-800" />
+            </span>
+          )}
           <span className={cn('text-[9px] font-medium tracking-wide', route === r ? 'text-gold-300' : '')}>{label}</span>
         </button>
       ))}

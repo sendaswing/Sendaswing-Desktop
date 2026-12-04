@@ -372,6 +372,13 @@ Core workflows the app supports:
   Directions everywhere: + = right of target. Checks:
   `npx tsx src/shared/launchMonitorChecks.ts` (52) and
   `npx tsx src/main/ipc/launchMonitor/checks.ts` (25, real sockets, no Electron).
+- **Online account** (v1.0.1 branch, D25) — one account for sendaswing.com and
+  the app. WordPress plugin `wordpress/sas-connect/` (REST `sas/v1`, `/app-connect/`
+  page, leaderboards + shortcode); app side `main/ipc/online.ts` (locked log-in
+  window, PKCE-style code exchange, token sealed with safeStorage) +
+  `lib/online/account.ts` (`PlayerProfile.onlineAccountId`). Never handle site
+  passwords in the app. Guests never link and keep nothing but the master
+  learning. Test against staging with `MAIN_VITE_SAS_SITE` in `.env`.
 - **Settings** — recordings folder and library folder, stored in
   `settings.json` under Electron's userData path. Capture/replay preferences
   and hotkeys live in the renderer's persisted `settingsStore` (localStorage).
