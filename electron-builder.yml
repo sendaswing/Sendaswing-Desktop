@@ -25,6 +25,7 @@ mac:
       arch: [x64, arm64]
 
 win:
+  icon: build/icon.ico
   target:
     - target: nsis
       arch: [x64]
@@ -49,7 +50,24 @@ linux:
 
 nsis:
   oneClick: false
-  allowToChangeInstallationDirectory: true
+  # Keep the "Anyone / Only for me" page, but no folder page (Dec 4 2026, GLGC
+  # bay): "Only for me" was pointed at C:\Program Files\SaS\..., which a
+  # non-admin install can't write to ("Error opening file for writing").
+  # Now the choice decides the folder: Only for me → %LOCALAPPDATA%\Programs
+  # (no admin), Anyone → Program Files (asks for admin).
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Sendaswing Desktop
+  # Icons named outright (Dec 4 2026): icons were wrong after install at GLGC.
+  # build/icon.ico now stores 16–128 px as classic bitmaps (only 256 px as
+  # PNG); NSIS and parts of Windows show nothing / a default icon for
+  # PNG-compressed small sizes.
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  uninstallDisplayName: Sendaswing Desktop
   # No "Setup"/"Install" in the file name (Dec 3 2026): Windows can treat such
   # programs as needing admin rights, and the build runs this file once to make
   # the uninstaller — that failed with "spawn UNKNOWN".

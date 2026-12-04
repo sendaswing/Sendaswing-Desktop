@@ -37,9 +37,9 @@ hand-edit code.
 
 **How work flows**
 1. Pull in GitHub Desktop before starting, on whichever computer.
-2. Claude edits files in the connected folder, or pushes a `claude/<feature>` branch and opens a PR.
+2. Claude edits the local files on **bbgolf** (`C:\SaS-Desktop\Sendaswing-Desktop`, the connected folder). **No `claude/…` branches or PRs** (Brendan, Dec 4 2026): he doesn't want a branch falling behind his local copy. If the folder isn't connected, ask him to connect it rather than pushing from the cloud.
 3. Brendan runs `npm run dev` in VS Code and tests.
-4. Brendan commits/pushes (or merges the PR) with GitHub Desktop.
+4. Brendan commits + pushes with GitHub Desktop (GitHub builds the installer from what's pushed).
 5. One feature or bug per chat. At the end of each session: add a **Change log** line below, tick/adjust Brendan's `ROADMAP.md`, and keep code rules in `CLAUDE.md`.
 
 **Things that have bitten us before**
@@ -65,7 +65,8 @@ hand-edit code.
 **Open**
 
 | # | Decision | Options | Leaning / notes |
-|---|---|---|---|
+|---|---|---|
+| 2026-12-04 | **Installer fixes from the GLGC bay (Dec 3).** `electron-builder.yml` nsis: `perMachine: false` + `allowToChangeInstallationDirectory: false` (no folder page; Only for me → `%LOCALAPPDATA%\Programs`, Anyone → Program Files with UAC; the bay's per-user install had been pointed at `C:\Program Files\SaS\…`), desktop + Start menu shortcuts, installer/uninstaller/header icons and `win.icon` named outright. `build/icon.ico` rewritten: 16–128 px as 32-bit BMP/DIB entries (were PNG-compressed, which NSIS and parts of the shell don't draw), 256 px stays PNG; same artwork. Not buildable in the sandbox: check on the next GitHub Actions build | PR (claude/installer-fixes) |---|
 | D11 | Lesson notes fields | Copy the sendaswing.com lesson form | After v1 (Send a Swing tab moved) |
 | D12 | Submission subfolder name inside Drive `SaS-Desktop` | `2026-12-01 John Smith` vs `John Smith/2026-12-01` | `2026-12-01 John Smith` suggested (newest-first sorting in Drive) |
 | D3 | Launch offer size and deadline | 25 / 50 / 100 + end date | On hold until v1.1 |
