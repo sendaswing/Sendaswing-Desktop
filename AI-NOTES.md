@@ -37,9 +37,9 @@ hand-edit code.
 
 **How work flows**
 1. Pull in GitHub Desktop before starting, on whichever computer.
-2. Claude edits files in the connected folder, or pushes a `claude/<feature>` branch and opens a PR.
+2. Claude edits the local files on **bbgolf** (`C:\SaS-Desktop\Sendaswing-Desktop`, the connected folder). **No `claude/…` branches or PRs** (Brendan, Dec 4 2026): he doesn't want a branch falling behind his local copy. If the folder isn't connected, ask him to connect it rather than pushing from the cloud.
 3. Brendan runs `npm run dev` in VS Code and tests.
-4. Brendan commits/pushes (or merges the PR) with GitHub Desktop.
+4. Brendan commits + pushes with GitHub Desktop (GitHub builds the installer from what's pushed).
 5. One feature or bug per chat. At the end of each session: add a **Change log** line below, tick/adjust Brendan's `ROADMAP.md`, and keep code rules in `CLAUDE.md`.
 
 **Things that have bitten us before**
