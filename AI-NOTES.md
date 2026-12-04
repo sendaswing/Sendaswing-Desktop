@@ -65,7 +65,8 @@ hand-edit code.
 **Open**
 
 | # | Decision | Options | Leaning / notes |
-|---|---|---|---|
+|---|---|---|
+| 2026-12-04 | **Installer fixes from the GLGC bay (Dec 3).** `electron-builder.yml` nsis: `perMachine: false` + `allowToChangeInstallationDirectory: false` (no folder page; Only for me → `%LOCALAPPDATA%\Programs`, Anyone → Program Files with UAC; the bay's per-user install had been pointed at `C:\Program Files\SaS\…`), desktop + Start menu shortcuts, installer/uninstaller/header icons and `win.icon` named outright. `build/icon.ico` rewritten: 16–128 px as 32-bit BMP/DIB entries (were PNG-compressed, which NSIS and parts of the shell don't draw), 256 px stays PNG; same artwork. Not buildable in the sandbox: check on the next GitHub Actions build | PR (claude/installer-fixes) |---|
 | D11 | Lesson notes fields | Copy the sendaswing.com lesson form | After v1 (Send a Swing tab moved) |
 | D12 | Submission subfolder name inside Drive `SaS-Desktop` | `2026-12-01 John Smith` vs `John Smith/2026-12-01` | `2026-12-01 John Smith` suggested (newest-first sorting in Drive) |
 | D3 | Launch offer size and deadline | 25 / 50 / 100 + end date | On hold until v1.1 |

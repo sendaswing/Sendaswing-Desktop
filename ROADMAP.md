@@ -134,7 +134,7 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 
 - **GLGC Dec 3 — fix built, check it at the bay:** 9-iron shots with a high smash (1.37–1.43) got no grade → now graded; only a truly impossible smash is ignored, and the shot is still graded.
 - **GLGC Dec 3 — fix built, check it at the bay:** Trackman numbers lost their decimal point (972 for 97.2) or minus sign → screen is now read in black and white, decimals put back, a wrong side number no longer throws the whole shot away.
-- **GLGC Dec 3 — still to do:** "Only for me" install tried to write to Program Files · icons wrong after install.
+- **GLGC Dec 3 — fix built, check it on the next installer:** "Only for me" now always installs to your own user folder (no folder page, no admin needed; "Anyone" goes to Program Files and asks for admin) · icons fixed (installer, uninstaller, shortcuts, taskbar). If an old icon still shows, unpin and re-pin the taskbar icon — Windows caches them.
 - **GLGC Dec 3 — fix built, check it:** window didn't fit the screen it's on → now sized and zoomed to each screen.
 - **Dec 3 — fix built, check it:** "missing data" popup every time the Scorecard tab opened (Sendaswing's own window was over the sim's numbers and got read) → reading pauses while Sendaswing covers the tiles.
 - **Dec 3 — fix built, check it:** with a 4K screen connected, the sim screen was grabbed at 4K and a whole 4K picture is too big for Windows' text reading → each screen at its own size, big pictures shrunk for reading.
