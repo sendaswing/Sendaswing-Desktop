@@ -90,7 +90,22 @@ export const V3_TUNING = {
    * golfer's own (equipment: a muscleback spins more than a game-improvement
    * iron) and no longer listed as costing points vs everyone's good shots.
    */
-  ownLaunchKnown: 3
+  ownLaunchKnown: 3,
+  /**
+   * Smash that can't be real (Dec 3 2026, Brendan: "a high smash never cancels
+   * a shot unless it's physically impossible"). A hot cavity back can beat the
+   * club's tour-optimal smash by a lot (9i at 1.37–1.43 at GLGC), so only a
+   * smash this far over optimal, or over the absolute cap, counts as a misread.
+   * Even then the SHOT stays: club speed and smash are dropped and it's graded
+   * on the ball (carry, line, flight). Was: optimal + 0.06 threw the shot out.
+   */
+  smashImpossibleOver: 0.22,
+  smashImpossibleCap: 1.6
+}
+
+/** True when smash is beyond anything a real strike can do for this club (a misread) */
+export function smashImpossible(spec: ClubSpec, smash: number): boolean {
+  return smash > V3_TUNING.smashImpossibleCap || smash > spec.optimalSmash + V3_TUNING.smashImpossibleOver
 }
 
 /** Flight points for a picked club: landing angle vs ideal (v3). Undefined = not graded. */
@@ -253,11 +268,19 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
       out[shot.id] = { status: 'unscored', message: `${clubLabel(key)} isn't graded.` }
       continue
     }
-    const raw = shot.metrics
+    let raw = shot.metrics
     const guess = noClub ? guesses.get(shot.id) : undefined
     const row = row0 ?? (guess ? tourRow(guess.club) : null) ?? lookAlike(raw)
     const spec = spec0 ?? specFor(guess?.club ?? row.key) ?? specFor(row.key)!
-    const f = fillIn(raw, row)
+    let f = fillIn(raw, row)
+    // A smash that can't be real: the club speed (or smash) was misread. Keep the
+    // shot, drop those two, grade it on the ball (Dec 3 2026)
+    let smashDropped: number | undefined
+    if (f.metrics.smashFactor !== undefined && smashImpossible(spec, f.metrics.smashFactor)) {
+      smashDropped = f.metrics.smashFactor
+      raw = { ...raw, smashFactor: undefined, clubSpeed: undefined }
+      f = fillIn(raw, row)
+    }
     const m = f.metrics
     const estimated = new Set(f.estimated)
     const base: ShotGrade = { status: 'invalid', filled: m, estimated: f.estimated, expectedRoll: f.expectedRoll }
@@ -266,10 +289,6 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
       continue
     }
     const smash = m.smashFactor
-    if (smash !== undefined && smash > spec.optimalSmash + V2.smashErrorMargin) {
-      out[shot.id] = { ...base, message: `Smash ${smash.toFixed(2)} is above what a ${noClub ? 'club' : clubLabel(key)} can do — likely a misread.` }
-      continue
-    }
 
     const p = poolFor(key)
     if (!noClub) { p.spec = spec; p.row = row }
@@ -359,11 +378,12 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
           label: `Accuracy (${pct}%)`, value: accuracy,
           detail: `Target ${Math.round(target)} yd${noClub ? ` (a ${clubLabel(row.key)} hit right at this ball speed)` : ` (your usual ${r1(usualV)} mph)`} · ${deep}${s('carry')}, ${side}${raw.offline === undefined ? ' (no offline data)' : s('offline')}`
         },
-        { label: 'Strike', value: strike, detail: smash !== undefined ? `Smash ${smash.toFixed(2)}${s('smashFactor')} of ${spec.optimalSmash.toFixed(2)} optimal` : 'No data: the sim showed no club speed / smash. Not graded.' },
+        { label: 'Strike', value: strike, detail: smash !== undefined ? `Smash ${smash.toFixed(2)}${s('smashFactor')} of ${spec.optimalSmash.toFixed(2)} optimal` : smashDropped !== undefined ? `Smash ${smashDropped.toFixed(2)} can't be real (club speed misread?). Not graded.` : 'No data: the sim showed no club speed / smash. Not graded.' },
         { label: 'Flight', value: flight?.value, detail: flight ? flight.detail : noClub ? 'Not graded with no club picked.' : 'No landing angle data. Not graded.' }
       ],
       notes: [
         noClub && guess ? `No club picked: this looks like a ${clubLabel(guess.club)} (${Math.round(guess.conf * 100)}% sure${guess.switched ? ', looks like a club change' : ''}).` : noClub ? `No club: target set as a ${clubLabel(row.key)}-like flight.` : '',
+        smashDropped !== undefined ? `Smash ${smashDropped.toFixed(2)} is beyond what a ${noClub ? 'club' : clubLabel(key)} can do, so club speed and smash were left out; graded on the ball.` : '',
         result === undefined ? 'No strike or flight to grade: graded on accuracy alone.' : '',
         flight && flight.weight < 1 ? 'Landing angle was worked out (*), so flight counts half.' : '',
         estimated.has('carry') ? 'Carry was filled in (*) from launch + spin.' : ''

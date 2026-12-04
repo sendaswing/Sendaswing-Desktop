@@ -3,7 +3,7 @@
  * output shaped like GSPro's and Trackman's tiles.
  * Run: npx tsx src/shared/screenTilesChecks.ts
  */
-import { readScreen, checkReading, readingKey, regionsFromTiles, type OcrLine } from './screenTiles'
+import { readScreen, checkReading, readingKey, regionsFromTiles, DecimalMemory, blackAndWhite, type OcrLine } from './screenTiles'
 
 let failed = 0
 let passed = 0
@@ -84,7 +84,11 @@ const go = readScreen(gsproPanel([['Ball Speed', '1O7.5'], ['VLA', '2l.3'], ['To
 check('ocr O→0, l→1', go.metrics.ballSpeed === 107.5 && go.metrics.launchAngle === 21.3, go.metrics)
 const gx = readScreen(gsproPanel([['Ball Speed', '1475'], ['VLA', '14.3'], ['Total Spin', '3250'], ['Carry (raw)', '256']]), { value: 'above' })
 const gxi = checkReading(gx, 'gspro')
-check('bad value popup', gxi?.kind === 'bad-values' && gxi.odd[0].includes('Ball Speed'), gxi)
+// Dec 3 2026: a lost decimal is put back when the number can't be real otherwise
+check('lost decimal put back (1475 → 147.5)', gx.metrics.ballSpeed === 147.5 && gxi?.kind !== 'bad-values', { m: gx.metrics, gxi })
+const gy = readScreen(gsproPanel([['Ball Speed', '9999'], ['VLA', '14.3'], ['Total Spin', '3250'], ['Carry (raw)', '256']]), { value: 'above' })
+const gyi = checkReading(gy, 'gspro')
+check('bad value popup (impossible even with a point)', gyi?.kind === 'bad-values' && gyi.severity === 'stop' && gyi.odd[0].includes('Ball Speed') && gy.metrics.ballSpeed === undefined, gyi)
 
 // ── GSPro in metric ──
 const gm = readScreen(gsproPanel([['Ball Speed', '237'], ['VLA', '14'], ['Total Spin', '3000'], ['Carry (raw)', '234']]), { value: 'above', metric: true })
@@ -130,6 +134,60 @@ check('range: no spin but carry → ok to grade, suggests more', tri?.severity =
 check('reading key', readingKey(g.metrics) !== readingKey(t.metrics) && readingKey(g.metrics) === readingKey({ ...g.metrics }))
 const regs = regionsFromTiles([{ x: 20, y: 100, w: 260, h: 400 }, { x: 1620, y: 100, w: 280, h: 400 }, { x: 1640, y: 520, w: 100, h: 60 }], 1920, 1080)
 check('regions: two panels kept apart', regs.length === 2 && regs.every((r) => r.w < 0.25), regs)
+
+
+// ── Trackman at GLGC (Dec 3 2026): decimal points and minus signs lost ──
+{
+  const cols: Array<[string, string, string]> = [
+    ['Club Speed', '74.3', 'mph'], ['Ball Speed', '972', 'mph'], ['Spin Rate', '5788', 'rpm'], ['Carry', '453', 'yds'],
+    ['Launch Ang.', '185', 'deg'], ['Launch Dir.', '±383', 'deg'], ['Spin Axis', '151', 'deg'], ['Smash', '131', '']
+  ]
+  const tm: OcrLine[] = [{ words: [] }, { words: [] }, { words: [] }]
+  cols.forEach(([name, value, unit], i) => {
+    const x = 10 + i * 120
+    tm[0].words.push(...label(name, x, 900, 12).words)
+    tm[1].words.push({ t: value, x: x + 5, y: 918, w: value.length * 13, h: 22 })
+    if (unit) tm[2].words.push({ t: unit, x: x + 10, y: 946, w: unit.length * 7, h: 11 })
+  })
+  const r = readScreen(tm, { value: 'below' })
+  check('trackman decimals put back', r.metrics.ballSpeed === 97.2 && r.metrics.carry === 45.3 && r.metrics.launchAngle === 18.5 && r.metrics.spinAxis === 15.1 && r.metrics.spinRate === 5788 && r.metrics.clubSpeed === 74.3, r.metrics)
+  check('trackman minus read as ± → −38.3', r.metrics.launchDirection === -38.3, r.metrics)
+  check('trackman smash 131 → 1.31', r.metrics.smashFactor === 1.31, r.metrics)
+  check('trackman all sane → no bad-values', checkReading(r, 'trackman-tps')?.kind !== 'bad-values', checkReading(r, 'trackman-tps'))
+
+  // A wrong spin axis alone doesn't stop the shot: it's left out, the rest is saved
+  const tm2: OcrLine[] = JSON.parse(JSON.stringify(tm))
+  tm2[1].words[6].t = '9991'
+  const r2 = readScreen(tm2, { value: 'below' })
+  const i2 = checkReading(r2, 'trackman-tps')
+  check('odd spin axis → warn, shot kept without it', i2?.kind === 'bad-values' && i2.severity === 'warn' && r2.metrics.spinAxis === undefined && r2.metrics.ballSpeed === 97.2, { i2, m: r2.metrics })
+}
+
+// ── Decimal formats learned from readings that kept their point ──
+{
+  const mem = new DecimalMemory()
+  const one = (v: string): OcrLine[] => gsproPanel([['Ball Speed', v], ['VLA', '14.3'], ['Total Spin', '3250'], ['Carry (raw)', '156']])
+  for (const v of ['143.2', '141.8', '144.0']) mem.observe(readScreen(one(v), { value: 'above' }))
+  const f = mem.formats()
+  check('learned: ball speed has 1 decimal', f.ballSpeed === 1, f)
+  check('unknown format: a real whole number stays (104)', readScreen(one('104'), { value: 'above' }).metrics.ballSpeed === 104)
+  const r = readScreen(one('1427'), { value: 'above', decimals: f })
+  check('learned format puts the point back (1427 → 142.7)', r.metrics.ballSpeed === 142.7, r.metrics)
+  for (let i = 0; i < 8; i++) mem.observe(readScreen(one('150'), { value: 'above' }))
+  check('carry never shows a point → whole numbers', mem.formats().carry === 0, mem.formats())
+}
+
+// ── Black and white: bright text on a dark tile → black text on white ──
+{
+  const w = 10, h = 4
+  const px = new Uint8Array(w * h * 4)
+  for (let i = 0; i < w * h; i++) {
+    const text = i % w < 3 // a third of each row is orange text
+    px[i * 4] = text ? 0 : 40; px[i * 4 + 1] = text ? 140 : 30; px[i * 4 + 2] = text ? 255 : 20; px[i * 4 + 3] = 255
+  }
+  const bw = blackAndWhite(px, w, h)
+  check('b/w: text black, background white', bw[0] === 0 && bw[5 * 4] === 255 && bw[3] === 255, Array.from(bw.slice(0, 24)))
+}
 
 console.log(`${passed} passed, ${failed} failed`)
 if (failed) process.exitCode = 1

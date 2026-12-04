@@ -27,6 +27,9 @@ import { ArtIcon } from '../common/ArtIcon'
 import { capture as captureIcon, importVideos as importIcon, fromPhone as phoneIcon } from '../common/artIcons'
 import { PlayerStats } from '../profile/PlayerStats'
 import { Avatar } from '../profile/ProfileView'
+import { RatingBadge } from '../common/RatingBadge'
+import { useRating } from '../../lib/scorecard/useRating'
+import { banner } from '../scorecard/scorecardArt'
 
 const api = () => (window as any).electronAPI
 const VIDEO_EXTS = /\.(mp4|mov|webm|m4v|avi|mkv)$/i
@@ -113,7 +116,7 @@ function SwingCard({ swing, onOpen, favs, className, player }: {
       onClick={() => onOpen(swing)}
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen(swing) }}
       title={`Open in Analyze: ${title}`}
-      className={cn('group relative flex flex-col gap-2 p-2 rounded-xl bg-surface-800 border border-white/5 hover:border-accent-500/50 transition-colors text-left cursor-pointer', className)}
+      className={cn('group relative flex flex-col gap-2 p-2 rounded-xl bg-forest-850 border border-white/[0.07] hover:border-gold-500/50 transition-colors text-left cursor-pointer', className)}
     >
       {/* Wrong golfer? Move this swing (every angle) to someone else (D23) */}
       {player !== undefined && (
@@ -190,7 +193,7 @@ function GolferRows({ dayKey, swings, onOpen, forceOpen = false }: {
         const clipCount = g.swings.reduce((n, s) => n + s.clips.length, 0)
         const favCount = g.swings.reduce((n, s) => n + s.clips.filter((c) => favs.has(c.filePath.toLowerCase())).length, 0)
         return (
-          <section key={key} className="flex flex-col rounded-xl bg-surface-800/60 border border-white/5">
+          <section key={key} className="flex flex-col rounded-xl bg-forest-850 border border-white/[0.07]">
             <div className="group/row flex items-center rounded-xl hover:bg-white/[0.03] transition-colors">
             <button
               onClick={() => toggle(key)}
@@ -283,6 +286,7 @@ function HomeHeader({ days }: { days: Day[] }) {
   const setRoute = useUiStore((s) => s.setRoute)
   const setActivePlayer = usePlayerStore((s) => s.setActivePlayer)
   const showLogin = useLoginPicker((s) => s.show)
+  const { rating } = useRating()
   const stats = useMemo(() => computeStats(days, activePlayer), [days, activePlayer])
   const todayCount = stats.byDay.get(dayKeyOf(new Date()))?.swings ?? 0
   const name = profile?.name ?? activePlayer
@@ -291,66 +295,73 @@ function HomeHeader({ days }: { days: Day[] }) {
   const goProfile = () => { openProfile(activePlayer); setRoute('profile') }
 
   return (
-    <header className={cn(
-      'flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4 rounded-xl border',
-      name ? 'bg-surface-800 border-accent-500/25' : 'bg-amber-500/[0.06] border-amber-500/30'
-    )}>
-      <div className="flex items-center gap-4 min-w-0 flex-[1_1_380px]">
-        <button onClick={name ? goProfile : showLogin} title={name ? 'Open profile' : 'Log in'}>
-          <Avatar name={name} size={56} />
-        </button>
-        <div className="min-w-0 flex flex-col gap-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-2xl font-semibold text-white/90 truncate">{name ?? 'Guest session'}</h1>
-            {profile?.handicap && (
-              <span className="px-2 py-0.5 rounded bg-accent-500/15 text-xs font-semibold text-accent-400 tabular-nums">HCP {profile.handicap}</span>
-            )}
-            <div className="relative">
+    <header
+      className={cn('relative overflow-hidden rounded-2xl border', name ? 'border-gold-500/25 bg-forest-900' : 'border-amber-500/30 bg-amber-500/[0.06]')}
+      style={name ? { backgroundImage: `url(${banner})`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right -40px center', backgroundSize: 'auto 150%' } : undefined}
+    >
+      {name && <div className="absolute inset-0 bg-gradient-to-r from-forest-950 via-forest-950/90 to-forest-950/20" />}
+      <div className="relative flex flex-wrap items-center gap-x-6 gap-y-3 px-6 py-5">
+        <div className="flex items-center gap-4 min-w-0 flex-[1_1_380px]">
+          <button onClick={name ? goProfile : showLogin} title={name ? 'Open profile' : 'Log in'}>
+            <Avatar name={name} size={64} active={!!name} />
+          </button>
+          <div className="min-w-0 flex flex-col gap-1.5">
+            <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">{name ? 'Hitting now' : 'No golfer'}</span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="font-serif text-3xl font-semibold text-gold-300 leading-none truncate">{name ?? 'Guest session'}</h1>
+              {profile?.handicap && (
+                <span className="px-2 py-0.5 rounded-full bg-gold-500/15 text-[11px] font-semibold text-gold-300 tabular-nums">HCP {profile.handicap}</span>
+              )}
               <button
                 onClick={showLogin}
                 className={cn(
                   'flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors',
-                  name ? 'border-white/10 text-white/60 hover:text-white hover:border-white/30' : 'border-amber-400/50 text-amber-300 hover:bg-amber-400/10'
+                  name ? 'border-white/15 text-white/60 hover:text-white hover:border-gold-500/50' : 'border-amber-400/50 text-amber-300 hover:bg-amber-400/10'
                 )}
               >
                 <ArrowLeftRight size={12} /> {name ? 'Switch' : 'Log in'}
               </button>
+              {name && (
+                <button onClick={goProfile} className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-white/50 hover:text-white hover:bg-white/5">
+                  <User size={12} /> Profile
+                </button>
+              )}
+              {name && (
+                <button onClick={() => setActivePlayer(null)} title="End this golfer's session (swings then save as Guest)" className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-white/50 hover:text-white hover:bg-white/5">
+                  <LogOut size={12} /> Log out
+                </button>
+              )}
             </div>
-            {name && (
-              <button onClick={goProfile} className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-white/45 hover:text-white hover:bg-white/5">
-                <User size={12} /> Profile
-              </button>
-            )}
-            {name && (
-              <button onClick={() => setActivePlayer(null)} title="End this golfer's session (swings then save as Guest)" className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-white/45 hover:text-white hover:bg-white/5">
-                <LogOut size={12} /> Log out
-              </button>
+            {!name ? (
+              <p className="text-xs text-amber-300/80">Swings save to the Guest folder. Pick a player to keep their swings together.</p>
+            ) : profile?.focus ? (
+              <p className="flex items-center gap-1.5 text-xs text-white/65 truncate">
+                <Crosshair size={12} className="text-gold-400 shrink-0" /> <span className="text-white/40">Working on:</span> <span className="truncate">{profile.focus}</span>
+              </p>
+            ) : (
+              <p className="text-xs text-white/50 truncate">{sub || (profile ? 'Add what they’re working on in their profile' : 'No profile yet')}</p>
             )}
           </div>
-          {!name ? (
-            <p className="text-xs text-amber-300/80">Swings save to the Guest folder. Pick a player to keep their swings together.</p>
-          ) : profile?.focus ? (
-            <p className="flex items-center gap-1.5 text-xs text-white/60 truncate">
-              <Crosshair size={12} className="text-accent-400 shrink-0" /> <span className="text-white/40">Working on:</span> <span className="truncate">{profile.focus}</span>
-            </p>
-          ) : (
-            <p className="text-xs text-white/45 truncate">{sub || (profile ? 'Add what they’re working on in their profile' : 'No profile yet')}</p>
-          )}
         </div>
-      </div>
 
-      <div className="flex items-stretch gap-2">
-        {[
-          { label: 'Today', value: todayCount, sub: todayCount === 1 ? 'swing' : 'swings' },
-          { label: 'This week', value: stats.thisWeekSwings, sub: `${stats.thisWeekSessions} session${stats.thisWeekSessions === 1 ? '' : 's'}` },
-          { label: 'Last seen', value: stats.lastDayKey ? relativeDay(stats.lastDayKey) : '—', sub: stats.weekStreak > 1 ? `${stats.weekStreak}-week streak` : '' }
-        ].map((m) => (
-          <div key={m.label} className="flex flex-col justify-center min-w-[92px] px-3 py-2 rounded-lg bg-white/[0.04]">
-            <span className="text-[11px] text-white/40">{m.label}</span>
-            <span className="text-lg font-semibold text-white/90 leading-tight tabular-nums">{m.value}</span>
-            {m.sub && <span className="text-[11px] text-white/40">{m.sub}</span>}
-          </div>
-        ))}
+        <div className="flex items-stretch gap-2">
+          {name && (
+            <div className="flex items-center px-3 py-2 rounded-xl bg-forest-950/70 border border-gold-500/20">
+              <RatingBadge rating={rating?.overall} provisional={rating?.provisional} size={48} />
+            </div>
+          )}
+          {[
+            { label: 'Today', value: todayCount, sub: todayCount === 1 ? 'swing' : 'swings' },
+            { label: 'This week', value: stats.thisWeekSwings, sub: `${stats.thisWeekSessions} session${stats.thisWeekSessions === 1 ? '' : 's'}` },
+            { label: 'Last seen', value: stats.lastDayKey ? relativeDay(stats.lastDayKey) : '—', sub: stats.weekStreak > 1 ? `${stats.weekStreak}-week streak` : '' }
+          ].map((m) => (
+            <div key={m.label} className="flex flex-col justify-center min-w-[92px] px-3 py-2 rounded-xl bg-forest-950/70 border border-white/[0.07]">
+              <span className="text-[10px] uppercase tracking-[0.08em] font-semibold text-gold-500/80">{m.label}</span>
+              <span className="font-serif text-xl font-semibold text-white/90 leading-tight tabular-nums">{m.value}</span>
+              {m.sub && <span className="text-[11px] text-white/40">{m.sub}</span>}
+            </div>
+          ))}
+        </div>
       </div>
     </header>
   )
@@ -400,11 +411,11 @@ function GolferFilter({ options, value, last, onChange }: {
   const shown = options.find((o) => o.key === shownKey)
   const label = shown?.label ?? 'Select golfer'
   return (
-    <div ref={ref} role="group" aria-label="Show swings for" className="relative flex items-center h-9 rounded-full border border-white/10 bg-surface-800 p-0.5 text-sm">
+    <div ref={ref} role="group" aria-label="Show swings for" className="relative flex items-center h-9 rounded-full border border-gold-500/20 bg-forest-850 p-0.5 text-sm">
       <button
         aria-pressed={value === null}
         onClick={() => { onChange(null); setOpen(false) }}
-        className={cn('h-full px-3.5 rounded-full transition-colors', value === null ? 'bg-accent-500/15 text-white font-semibold' : 'text-white/55 hover:text-white/90')}
+        className={cn('h-full px-3.5 rounded-full transition-colors', value === null ? 'bg-gold-500/15 text-gold-200 font-semibold' : 'text-white/55 hover:text-white/90')}
       >
         All golfers
       </button>
@@ -413,14 +424,14 @@ function GolferFilter({ options, value, last, onChange }: {
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={cn('h-full flex items-center gap-1.5 pl-2 pr-2.5 rounded-full transition-colors', value !== null ? 'bg-accent-500/15 text-white font-semibold' : 'text-white/55 hover:text-white/90')}
+        className={cn('h-full flex items-center gap-1.5 pl-2 pr-2.5 rounded-full transition-colors', value !== null ? 'bg-gold-500/15 text-gold-200 font-semibold' : 'text-white/55 hover:text-white/90')}
       >
         {shown && shown.key !== NO_PLAYER ? <Avatar name={shown.label} size={20} /> : <User size={14} className="ml-1" />}
         <span className="max-w-[140px] truncate">{label}</span>
         <ChevronDown size={13} className="text-white/45" />
       </button>
       {open && (
-        <div role="listbox" className="absolute right-0 top-full mt-1.5 z-30 min-w-[200px] max-h-80 overflow-y-auto py-1 rounded-lg bg-surface-700 border border-white/10 shadow-xl">
+        <div role="listbox" className="absolute right-0 top-full mt-1.5 z-30 min-w-[200px] max-h-80 overflow-y-auto py-1 rounded-lg bg-forest-800 border border-white/10 shadow-xl">
           {options.length === 0 && <p className="px-3 py-2 text-xs text-white/40">No golfers in your swings yet</p>}
           {options.map((o) => (
             <button
@@ -432,7 +443,7 @@ function GolferFilter({ options, value, last, onChange }: {
             >
               {o.key === NO_PLAYER ? <span className="w-[22px] h-[22px] rounded-full bg-white/10 flex items-center justify-center"><User size={12} className="text-white/50" /></span> : <Avatar name={o.label} size={22} />}
               <span className="flex-1 truncate">{o.label}</span>
-              {value === o.key && <Check size={13} className="text-accent-400" />}
+              {value === o.key && <Check size={13} className="text-gold-400" />}
             </button>
           ))}
         </div>
@@ -448,9 +459,9 @@ function StartStrip({ dragOver, onImport, onTrimImport }: { dragOver: boolean; o
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-3 rounded-xl border border-white/10 overflow-hidden bg-surface-800/60">
-        <button onClick={() => setRoute('capture')} className={cn(seg, 'bg-accent-500/15 hover:bg-accent-500/25')}>
-          <ArtIcon src={captureIcon} size={48} className="text-accent-500" />
+      <div className="grid grid-cols-3 rounded-2xl border border-gold-500/20 overflow-hidden bg-forest-850">
+        <button onClick={() => setRoute('capture')} className={cn(seg, 'bg-gold-500/15 hover:bg-gold-500/25')}>
+          <ArtIcon src={captureIcon} size={48} className="text-gold-400" />
           <span className="min-w-0">
             <span className="block text-base font-semibold text-white/90">Capture</span>
             <span className="block text-xs text-white/50 truncate">Live cameras, buffered or standard</span>
@@ -458,11 +469,11 @@ function StartStrip({ dragOver, onImport, onTrimImport }: { dragOver: boolean; o
         </button>
 
         <div className={cn(
-          'relative border-x border-white/10 transition-colors',
-          dragOver && 'bg-accent-500/10 outline outline-2 outline-dashed outline-accent-500 -outline-offset-4'
+          'relative border-x border-gold-500/15 transition-colors',
+          dragOver && 'bg-gold-500/10 outline outline-2 outline-dashed outline-gold-500 -outline-offset-4'
         )}>
           <button onClick={onImport} className={cn(seg, 'w-full h-full hover:bg-white/[0.04] pr-28')}>
-            <ArtIcon src={importIcon} size={48} className={dragOver ? 'text-accent-500' : 'text-white/80'} />
+            <ArtIcon src={importIcon} size={48} className={dragOver ? 'text-gold-500' : 'text-white/80'} />
             <span className="min-w-0">
               <span className="block text-base font-semibold text-white/90">{dragOver ? 'Drop to import' : 'Import'}</span>
               <span className="block text-xs text-white/50 truncate">Drop videos anywhere, or choose them</span>
@@ -482,7 +493,7 @@ function StartStrip({ dragOver, onImport, onTrimImport }: { dragOver: boolean; o
           aria-expanded={phoneOpen}
           className={cn(seg, phoneOpen ? 'bg-white/[0.06]' : 'hover:bg-white/[0.04]')}
         >
-          <ArtIcon src={phoneIcon} size={48} className={phoneOpen ? 'text-accent-500' : 'text-white/80'} />
+          <ArtIcon src={phoneIcon} size={48} className={phoneOpen ? 'text-gold-500' : 'text-white/80'} />
           <span className="min-w-0 flex-1">
             <span className="block text-base font-semibold text-white/90">From phone</span>
             <span className="block text-xs text-white/50 truncate">{phoneOpen ? 'Scan the code below' : 'Make a QR code to scan'}</span>
@@ -492,7 +503,7 @@ function StartStrip({ dragOver, onImport, onTrimImport }: { dragOver: boolean; o
       </div>
 
       {phoneOpen && (
-        <div className="relative flex justify-center rounded-xl border border-white/10 bg-surface-800/60 p-5">
+        <div className="relative flex justify-center rounded-2xl border border-gold-500/20 bg-forest-850 p-5">
           <button
             onClick={() => setPhoneOpen(false)}
             aria-label="Hide phone upload"
@@ -652,7 +663,7 @@ export function HomeView() {
 
   return (
     <div
-      className="relative h-full overflow-y-auto"
+      className="relative h-full overflow-y-auto bg-forest-950 text-white/90"
       onDragEnter={onDragEnter}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
@@ -667,7 +678,7 @@ export function HomeView() {
           {/* ---------------- Session history ---------------- */}
           <div className="flex-1 min-w-0 flex flex-col gap-5">
             <div ref={topRef} className="flex items-baseline gap-3 flex-wrap scroll-mt-6">
-              <h2 className="text-2xl font-semibold text-white/90">Today</h2>
+              <h2 className="font-serif text-3xl font-semibold text-gold-300 leading-none">Today</h2>
               <span className="text-sm text-white/45">
                 {todayDate}{todayShown && todayShown.swings.length ? ` · ${plural(todayShown.swings.length, 'swing')} · ${plural(todayShown.clipCount, 'clip')}` : ''}
               </span>
@@ -694,7 +705,7 @@ export function HomeView() {
             ) : todaySwings.length === 0 ? (
               <p className="px-4 py-6 rounded-xl border border-dashed border-white/10 text-sm text-white/40 text-center">
                 No swings for {filterLabel} today.{' '}
-                <button onClick={() => setGolferFilter(null)} className="text-accent-400 hover:underline">Show all golfers</button>
+                <button onClick={() => setGolferFilter(null)} className="text-gold-400 hover:underline">Show all golfers</button>
               </p>
             ) : null}
 
@@ -702,8 +713,8 @@ export function HomeView() {
 
             {earlierShown.length > 0 && (
               <section className="flex flex-col gap-2 mt-2">
-                <h2 className="text-base font-semibold text-white/80 mb-1">
-                  Earlier{filterLabel && <span className="ml-2 text-sm font-normal text-white/40">· {filterLabel}</span>}
+                <h2 className="text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500 mb-1">
+                  Earlier{filterLabel && <span className="ml-2 normal-case tracking-normal font-normal text-white/40">· {filterLabel}</span>}
                 </h2>
                 {earlierShown.slice(0, MAX_EARLIER_DAYS).map((d) => {
                   const open = openDays.has(d.dayKey)
@@ -713,7 +724,7 @@ export function HomeView() {
                       <button
                         onClick={() => toggleDay(d.dayKey)}
                         aria-expanded={open}
-                        className="flex items-center gap-3 min-h-[48px] px-4 rounded-lg bg-surface-800/60 border border-white/5 hover:border-white/15 text-left transition-colors"
+                        className="flex items-center gap-3 min-h-[48px] px-4 rounded-xl bg-forest-850/70 border border-white/[0.07] hover:border-gold-500/30 text-left transition-colors"
                       >
                         {open ? <ChevronDown size={15} className="text-white/45" /> : <ChevronRight size={15} className="text-white/45" />}
                         <span className="text-sm font-medium text-white/80 shrink-0">{dayLabel(d.date)}</span>
@@ -744,7 +755,7 @@ export function HomeView() {
 
           {/* ---------------- Right panel: collapsible widgets ---------------- */}
           {railMinimized ? (
-            <aside aria-label="Home panels (minimized)" className="sticky top-0 w-12 shrink-0 flex flex-col items-center gap-1 py-2 rounded-xl bg-surface-800 border border-white/5">
+            <aside aria-label="Home panels (minimized)" className="sticky top-0 w-12 shrink-0 flex flex-col items-center gap-1 py-2 rounded-2xl bg-forest-850 border border-white/[0.07]">
               <button onClick={() => setRailMinimized(false)} title="Show panels" aria-label="Show panels" className="w-9 h-9 flex items-center justify-center rounded-md text-white/55 hover:text-white hover:bg-white/10">
                 <PanelRightOpen size={16} />
               </button>
@@ -802,7 +813,7 @@ export function HomeView() {
                       <button onClick={() => useLoginPicker.getState().show()} className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold-500 text-xs font-semibold text-forest-950 hover:bg-gold-400">
                         <User size={12} /> Log in
                       </button>
-                      <button onClick={() => goProfile(NEW_PROFILE)} className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-accent-500/40 text-xs text-accent-400 hover:bg-accent-500/10">
+                      <button onClick={() => goProfile(NEW_PROFILE)} className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-gold-500/40 text-xs text-gold-400 hover:bg-gold-500/10">
                         <UserPlus size={12} /> New player
                       </button>
                     </div>

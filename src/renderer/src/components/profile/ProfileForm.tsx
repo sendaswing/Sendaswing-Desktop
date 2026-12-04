@@ -40,7 +40,7 @@ function Field({ label, hint, error, children, wide, required, group }: {
   const Tag = group ? 'div' : 'label'
   return (
     <Tag className={cn('flex flex-col gap-1 min-w-0', wide && 'col-span-2')}>
-      <span className="text-[11px] font-medium text-white/55">{label}{required && <span className="text-accent-400"> *</span>}</span>
+      <span className="text-[11px] font-medium text-white/55">{label}{required && <span className="text-gold-400"> *</span>}</span>
       {children}
       {error ? <span className="text-[11px] text-red-400">{error}</span>
         : hint ? <span className="text-[11px] text-white/35">{hint}</span> : null}
@@ -48,13 +48,13 @@ function Field({ label, hint, error, children, wide, required, group }: {
   )
 }
 
-const inputCls = 'h-9 px-3 rounded-md bg-surface-900 border border-white/10 text-sm text-white/90 placeholder:text-white/25 focus:outline-none focus:border-accent-500/70'
-const areaCls = 'px-3 py-2 rounded-md bg-surface-900 border border-white/10 text-sm text-white/90 placeholder:text-white/25 focus:outline-none focus:border-accent-500/70 resize-y min-h-[64px]'
+const inputCls = 'h-9 px-3 rounded-md bg-forest-950 border border-white/10 text-sm text-white/90 placeholder:text-white/25 focus:outline-none focus:border-gold-500/70'
+const areaCls = 'px-3 py-2 rounded-md bg-forest-950 border border-white/10 text-sm text-white/90 placeholder:text-white/25 focus:outline-none focus:border-gold-500/70 resize-y min-h-[64px]'
 
 function Section({ title, children, note }: { title: string; children: React.ReactNode; note?: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-white/40">{title}</h3>
+      <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gold-500">{title}</h3>
       {note}
       <div className="grid grid-cols-2 gap-x-4 gap-y-3">{children}</div>
     </section>
@@ -70,7 +70,7 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={cn('relative w-10 h-6 rounded-full transition-colors shrink-0', checked ? 'bg-accent-500' : 'bg-white/15')}
+      className={cn('relative w-10 h-6 rounded-full transition-colors shrink-0', checked ? 'bg-gold-500' : 'bg-white/15')}
     >
       <span className={cn('absolute top-1 w-4 h-4 rounded-full bg-white transition-all', checked ? 'left-5' : 'left-1')} />
     </button>
@@ -79,7 +79,7 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
 
 export function SignInSetting({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   return (
-    <div className="flex items-center gap-3 p-3 rounded-lg bg-white/[0.04] border border-white/5">
+    <div className="flex items-center gap-3 p-3 rounded-xl bg-forest-950/60 border border-white/[0.07]">
       <KeyRound size={16} className="text-white/40 shrink-0" />
       <div className="flex-1 min-w-0">
         <p className="text-sm text-white/85">Stay signed in on this PC</p>
@@ -254,7 +254,7 @@ export function ProfileForm({
                 className={cn(
                   'h-9 rounded-lg border text-sm transition-colors',
                   p.handedness === v
-                    ? 'bg-accent-500/20 border-accent-400 text-white font-semibold'
+                    ? 'bg-gold-500/20 border-gold-400 text-white font-semibold'
                     : err('handedness') ? 'border-red-400/60 text-white/60 hover:bg-white/5' : 'border-white/15 text-white/60 hover:bg-white/5 hover:text-white'
                 )}
               >
@@ -318,7 +318,7 @@ export function ProfileForm({
       {/* Save bar: sticks to the bottom of the scrolling page while there are unsaved changes */}
       <div className={cn(
         'flex items-center gap-2 py-3',
-        !setup && 'sticky bottom-0 -mx-1 px-1 bg-surface-900/95 border-t border-white/5'
+        !setup && 'sticky bottom-0 -mx-4 px-4 -mb-4 bg-forest-850/95 border-t border-white/[0.07] rounded-b-2xl'
       )}>
         {original && !setup && (
           <button
@@ -337,7 +337,7 @@ export function ProfileForm({
         <span className="flex-1 text-[11px] truncate px-2">
           {saveError
             ? <span className="text-red-400">{saveError}</span>
-            : savedFlash ? <span className="text-accent-400">Saved</span>
+            : savedFlash ? <span className="text-gold-400">Saved</span>
             : dirty && !isNew ? <span className="text-amber-400/80">Unsaved changes</span> : null}
         </span>
         {isNew && onCancel && (

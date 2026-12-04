@@ -1,18 +1,31 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Search, UserPlus, CheckCircle2, User } from 'lucide-react'
+import { Search, UserPlus, CheckCircle2, User, Pencil, Crosshair, Mail, Phone, MapPin, CalendarDays, Hash, KeyRound, NotebookPen, X } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
-import { usePlayerStore, sameName, NEW_PROFILE } from '../../store/playerStore'
+import { usePlayerStore, sameName, NEW_PROFILE, type PlayerProfile } from '../../store/playerStore'
 import { useRecordings } from '../../lib/home/useRecordings'
-import { playersInRecordings } from '../../lib/home/stats'
+import { computeStats, playersInRecordings, shortDate, relativeDay, WEEKDAY_NAMES as WEEKDAYS } from '../../lib/home/stats'
 import { ProfileForm } from './ProfileForm'
 import { PlayerStats } from './PlayerStats'
-import { PlayerData } from './PlayerData'
+import { ScorecardCard, SwingsCard, EarlierNotes } from './PlayerData'
 import { BagEditor } from './BagEditor'
+import { RatingBadge } from '../common/RatingBadge'
+import { useRating } from '../../lib/scorecard/useRating'
+import { banner } from '../scorecard/scorecardArt'
 
 /**
- * Profile tab: every player on the left, the selected profile on the right
- * (stats + the form, edited in place). Opens on the active player unless
- * something asked for a specific one (usePlayerStore.openProfile).
+ * Profile tab (reorganised Dec 3 2026 to read like a golfer's profile page, in
+ * the forest green + gold Scorecard style). Every player on the left; the
+ * selected one on the right:
+ *   hero      — avatar, name, HCP / handed / home course, all-time rating,
+ *               Make active, Edit profile
+ *   working on — the coaching focus, if there is one
+ *   bag       — full width (14 clubs fit on one line)
+ *   main      — Practice (sessions, map, latest / compare), Scorecard, Swings
+ *   side      — About (contact + details, read-only), Coach notes, Earlier notes
+ * Edit profile swaps the About / notes cards for the form (ProfileForm, same
+ * fields as before). A player folder with no profile opens straight on the
+ * form. Opens on the active player unless something asked for a specific one
+ * (usePlayerStore.openProfile).
  */
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/)
@@ -23,14 +36,159 @@ export function Avatar({ name, size = 40, active = false }: { name: string | nul
   return (
     <span
       className={cn(
-        'rounded-full flex items-center justify-center font-semibold shrink-0',
-        name ? 'bg-accent-500/15 text-accent-400' : 'bg-white/10 text-white/50',
-        active && 'ring-2 ring-accent-500/60'
+        'rounded-full flex items-center justify-center font-serif font-semibold shrink-0',
+        name ? 'bg-gold-500/15 text-gold-300 border border-gold-500/40' : 'bg-white/10 text-white/50',
+        active && 'ring-2 ring-gold-400/70 ring-offset-2 ring-offset-forest-950'
       )}
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }}
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}
     >
       {name ? initials(name) : <User size={Math.round(size * 0.5)} />}
     </span>
+  )
+}
+
+type Saved = Record<string, { name: string | null; overall?: number; provisional: boolean; shots: number }>
+
+/** Every golfer's saved all-time rating (scorecard-ratings.json, same as the login list) */
+function useSavedRatings(): Saved {
+  const [r, setR] = useState<Saved>({})
+  useEffect(() => {
+    let live = true
+    Promise.resolve((window as any).electronAPI?.scorecard?.ratings?.())
+      .then((x: Saved | undefined) => { if (live && x) setR(x) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [])
+  return r
+}
+
+/** Card in the Scorecard style */
+function Card({ title, icon, right, className, children }: {
+  title: string; icon?: React.ReactNode; right?: React.ReactNode; className?: string; children: React.ReactNode
+}) {
+  return (
+    <section className={cn('p-4 rounded-2xl bg-forest-850 border border-white/[0.07] flex flex-col gap-3 min-w-0', className)}>
+      <div className="flex items-center gap-2">
+        {icon}
+        <h2 className="text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">{title}</h2>
+        <span className="flex-1" />
+        {right}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function AboutRow({ icon, label, value }: { icon: React.ReactNode; label: string; value?: string }) {
+  return (
+    <div className="flex items-start gap-3 py-2 border-t border-white/[0.06] first:border-t-0 text-sm min-w-0">
+      <span className="text-gold-500/80 mt-0.5 shrink-0">{icon}</span>
+      <span className="w-24 shrink-0 text-xs text-white/45 mt-0.5">{label}</span>
+      <span className={cn('min-w-0 break-words', value ? 'text-white/85' : 'text-white/25')}>{value || '—'}</span>
+    </div>
+  )
+}
+
+function AboutCard({ profile, firstDay, onEdit }: { profile: PlayerProfile; firstDay?: string; onEdit: () => void }) {
+  const since = profile.clientSince || firstDay
+  return (
+    <Card
+      title="About"
+      icon={<User size={14} className="text-gold-500" />}
+      right={<button onClick={onEdit} className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-white/50 hover:text-white hover:bg-white/5"><Pencil size={11} /> Edit</button>}
+    >
+      <div className="flex flex-col">
+        <AboutRow icon={<Mail size={13} />} label="Email" value={profile.email} />
+        <AboutRow icon={<Phone size={13} />} label="Phone" value={profile.phone} />
+        <AboutRow icon={<MapPin size={13} />} label="Home course" value={profile.homeCourse} />
+        <AboutRow icon={<CalendarDays size={13} />} label="Client since" value={since ? `${shortDate(since, true)} · ${relativeDay(since)}` : ''} />
+        <AboutRow icon={<Hash size={13} />} label="Handicap" value={profile.handicap ? `${profile.handicap}${profile.ghin ? ` · GHIN ${profile.ghin}` : ''}` : profile.ghin ? `GHIN ${profile.ghin}` : ''} />
+        <AboutRow icon={<KeyRound size={13} />} label="Sign-in" value={profile.staySignedIn ? 'Stays signed in on this PC' : 'Asked each time the app opens'} />
+      </div>
+    </Card>
+  )
+}
+
+function CoachNotesCard({ profile, onEdit }: { profile: PlayerProfile; onEdit: () => void }) {
+  return (
+    <Card
+      title="Coach notes"
+      icon={<NotebookPen size={14} className="text-gold-500" />}
+      right={<button onClick={onEdit} className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-white/50 hover:text-white hover:bg-white/5"><Pencil size={11} /> Edit</button>}
+    >
+      {profile.notes?.trim()
+        ? <p className="text-sm text-white/75 whitespace-pre-line break-words">{profile.notes}</p>
+        : <p className="text-xs text-white/40">Nothing yet. Anything worth remembering about {profile.name.split(/\s+/)[0]} goes here.</p>}
+    </Card>
+  )
+}
+
+/** Name, details and rating over the Scorecard banner */
+function Hero({ name, profile, isActive, rating, onMakeActive, onEdit, editing }: {
+  name: string
+  profile?: PlayerProfile
+  isActive: boolean
+  rating?: { overall?: number; provisional: boolean }
+  onMakeActive: () => void
+  onEdit?: () => void
+  editing?: boolean
+}) {
+  const chips = [
+    profile?.handedness && `${profile.handedness}-handed`,
+    profile?.homeCourse,
+    profile?.ghin && `GHIN ${profile.ghin}`
+  ].filter(Boolean) as string[]
+  return (
+    <header
+      className="relative overflow-hidden rounded-2xl border border-gold-500/25 bg-forest-900"
+      style={{ backgroundImage: `url(${banner})`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right -40px center', backgroundSize: 'auto 160%' }}
+    >
+      <div className="absolute inset-0 bg-gradient-to-r from-forest-950 via-forest-950/90 to-forest-950/25" />
+      <div className="relative flex flex-wrap items-center gap-x-6 gap-y-4 px-6 py-6">
+        <Avatar name={name} size={96} active={isActive} />
+        <div className="flex-[1_1_300px] min-w-0 flex flex-col gap-2">
+          <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">{profile ? 'Golfer' : 'Recordings found · no profile yet'}</span>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="font-serif text-4xl font-semibold text-gold-300 leading-none truncate">{profile?.name ?? name}</h1>
+            {profile?.handicap && (
+              <span className="px-2.5 py-0.5 rounded-full bg-gold-500/15 border border-gold-500/30 text-xs font-semibold text-gold-300 tabular-nums">HCP {profile.handicap}</span>
+            )}
+          </div>
+          {chips.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {chips.map((c) => <span key={c} className="px-2 py-0.5 rounded-full bg-forest-950/70 border border-white/10 text-[11px] text-white/65">{c}</span>)}
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-3 flex-wrap">
+          {profile && (
+            <div className="px-3 py-2 rounded-xl bg-forest-950/70 border border-gold-500/20">
+              <RatingBadge rating={rating?.overall} provisional={rating?.provisional} size={56} />
+            </div>
+          )}
+          <div className="flex flex-col gap-2">
+            {isActive ? (
+              <span className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-gold-500/10 border border-gold-500/30 text-xs font-semibold text-gold-300">
+                <CheckCircle2 size={14} /> Active on this PC
+              </span>
+            ) : (
+              <button onClick={onMakeActive} className="px-4 py-2 rounded-lg bg-accent-500 text-black text-sm font-semibold hover:bg-accent-400">
+                Make active
+              </button>
+            )}
+            {profile && onEdit && (
+              <button
+                onClick={onEdit}
+                className={cn('flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs transition-colors',
+                  editing ? 'border-gold-500/60 bg-gold-500/15 text-gold-200' : 'border-white/15 text-white/70 hover:text-white hover:border-gold-500/50')}
+              >
+                {editing ? <><X size={13} /> Close editor</> : <><Pencil size={13} /> Edit profile</>}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </header>
   )
 }
 
@@ -43,6 +201,10 @@ export function ProfileView() {
   const openProfile = usePlayerStore((s) => s.openProfile)
   const { days } = useRecordings()
   const [query, setQuery] = useState('')
+  const [editing, setEditing] = useState(false)
+  const saved = useSavedRatings()
+  // Live rating for the golfer hitting now (the Scorecard keeps it current)
+  const { rating: liveRating } = useRating()
 
   useEffect(() => { if (!loaded) void usePlayerStore.getState().load() }, [loaded])
   // Leaving the tab forgets which player was picked here; next visit opens on the active player
@@ -72,13 +234,22 @@ export function ProfileView() {
       ?? null
   const profile = players.find((p) => sameName(p.name, selectedName))
   const isActive = !!selectedName && sameName(selectedName, activePlayer)
+  // Switching players closes the editor
+  useEffect(() => { setEditing(false) }, [selectedName, isNew])
+
+  const savedRating = selectedName
+    ? Object.entries(saved).find(([folder, r]) => sameName(r.name, selectedName) || folder.toLowerCase() === selectedName.trim().toLowerCase())?.[1]
+    : undefined
+  const rating = isActive && liveRating ? liveRating : savedRating
+  const firstDay = useMemo(() => (selectedName ? computeStats(days, selectedName).firstDayKey : undefined), [days, selectedName])
 
   return (
-    <div className="h-full flex min-h-0">
+    <div className="h-full flex min-h-0 bg-forest-950 text-white/90">
       {/* Player list */}
-      <aside className="w-64 shrink-0 flex flex-col border-r border-white/5 bg-surface-800/40">
-        <div className="p-3 flex flex-col gap-2 border-b border-white/5">
-          <div className="flex items-center gap-2 h-9 px-3 rounded-md bg-surface-900 border border-white/10">
+      <aside className="w-64 shrink-0 flex flex-col border-r border-gold-500/15 bg-forest-900">
+        <div className="p-3 flex flex-col gap-2 border-b border-white/[0.07]">
+          <span className="px-1 pt-1 text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">Players · {list.length}</span>
+          <div className="flex items-center gap-2 h-9 px-3 rounded-lg bg-forest-950 border border-white/10 focus-within:border-gold-500/50">
             <Search size={14} className="text-white/35" />
             <input
               value={query}
@@ -90,7 +261,7 @@ export function ProfileView() {
           <button
             onClick={() => openProfile(NEW_PROFILE)}
             className={cn(
-              'flex items-center justify-center gap-1.5 h-9 rounded-md text-sm font-semibold transition-colors',
+              'flex items-center justify-center gap-1.5 h-9 rounded-lg text-sm font-semibold transition-colors',
               isNew ? 'bg-accent-400 text-black' : 'bg-accent-500 text-black hover:bg-accent-400'
             )}
           >
@@ -106,18 +277,18 @@ export function ProfileView() {
                 key={x.name}
                 onClick={() => openProfile(x.name)}
                 className={cn(
-                  'flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors',
-                  selected ? 'bg-accent-500/15' : 'hover:bg-white/5'
+                  'flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition-colors border',
+                  selected ? 'bg-gold-500/10 border-gold-500/30' : 'border-transparent hover:bg-white/5'
                 )}
               >
-                <Avatar name={x.name} size={30} />
+                <Avatar name={x.name} size={32} />
                 <span className="flex-1 min-w-0">
-                  <span className={cn('block text-sm truncate', selected ? 'text-white font-semibold' : 'text-white/80')}>{x.name}</span>
+                  <span className={cn('block text-sm truncate', selected ? 'text-gold-200 font-semibold' : 'text-white/80')}>{x.name}</span>
                   <span className="block text-[11px] text-white/40 truncate">
                     {!x.hasProfile ? 'No profile yet' : x.handicap ? `HCP ${x.handicap}` : 'Profile'}
                   </span>
                 </span>
-                {active && <span className="text-[10px] font-semibold text-accent-400 shrink-0">Active</span>}
+                {active && <span className="text-[10px] font-semibold text-gold-400 shrink-0">Active</span>}
               </button>
             )
           })}
@@ -125,91 +296,142 @@ export function ProfileView() {
             <p className="px-3 py-6 text-xs text-white/40 text-center">{q ? 'No players match.' : 'No players yet.'}</p>
           )}
         </div>
-        <div className="p-3 border-t border-white/5 text-[11px] text-white/35">
-          {activePlayer ? <>Active on this PC: <span className="text-white/65">{activePlayer}</span></> : 'Guest session (no player picked)'}
+        <div className="p-3 border-t border-white/[0.07] text-[11px] text-white/35">
+          {activePlayer ? <>Active on this PC: <span className="text-gold-300/80">{activePlayer}</span></> : 'Guest session (no player picked)'}
         </div>
       </aside>
 
       {/* Selected profile */}
       <div className="flex-1 min-w-0 overflow-y-auto">
-        <div className="max-w-[880px] mx-auto px-8 py-6 flex flex-col gap-6">
+        <div className="max-w-[1280px] mx-auto px-6 py-6 flex flex-col gap-4">
           {isNew || !selectedName ? (
             <>
-              <header className="flex items-center gap-4">
-                <Avatar name={null} size={52} />
+              <header className="flex items-center gap-4 px-6 py-6 rounded-2xl border border-gold-500/25 bg-forest-900">
+                <Avatar name={null} size={72} />
                 <div>
-                  <h1 className="text-2xl font-semibold text-white/90">New player</h1>
-                  <p className="text-sm text-white/45">Only the name is required. Everything else can be added later.</p>
+                  <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">New player</span>
+                  <h1 className="font-serif text-3xl font-semibold text-gold-300 leading-tight">Add a golfer</h1>
+                  <p className="text-sm text-white/50">Name and handed are needed. Everything else can be added later.</p>
                 </div>
               </header>
-              <ProfileForm
-                key="new"
-                initial={{ newName: '' }}
-                recordingNames={recordingNames}
-                autoFocus
-                onSaved={(p) => {
-                  // A Guest session picks up the new player; otherwise the active player stays
-                  if (!activePlayer) setActivePlayer(p.name)
-                  openProfile(p.name)
-                }}
-                onCancel={list.length ? () => openProfile(null) : undefined}
-              />
+              <section className="max-w-[880px] p-5 rounded-2xl bg-forest-850 border border-white/[0.07]">
+                <ProfileForm
+                  key="new"
+                  initial={{ newName: '' }}
+                  recordingNames={recordingNames}
+                  autoFocus
+                  onSaved={(p) => {
+                    // A Guest session picks up the new player; otherwise the active player stays
+                    if (!activePlayer) setActivePlayer(p.name)
+                    openProfile(p.name)
+                  }}
+                  onCancel={list.length ? () => openProfile(null) : undefined}
+                />
+              </section>
             </>
           ) : (
             <>
-              <header className="flex items-center gap-4">
-                <Avatar name={selectedName} size={56} active={isActive} />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h1 className="text-2xl font-semibold text-white/90 truncate">{profile?.name ?? selectedName}</h1>
-                    {profile?.handicap && (
-                      <span className="px-2 py-0.5 rounded bg-accent-500/15 text-xs font-semibold text-accent-400">HCP {profile.handicap}</span>
-                    )}
-                  </div>
-                  <p className="text-sm text-white/45 truncate">
-                    {[profile?.handedness && `${profile.handedness}-handed`, profile?.homeCourse, profile?.ghin && `GHIN ${profile.ghin}`]
-                      .filter(Boolean).join(' · ') || (profile ? 'Profile' : 'Recordings found, no profile yet')}
-                  </p>
-                </div>
-                {isActive ? (
-                  <span className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-accent-500/10 text-xs font-semibold text-accent-400">
-                    <CheckCircle2 size={14} /> Active on this PC
-                  </span>
-                ) : (
-                  <button
-                    onClick={() => setActivePlayer(selectedName)}
-                    className="px-4 py-2 rounded-lg border border-accent-500/40 text-sm font-semibold text-accent-400 hover:bg-accent-500/10"
-                  >
-                    Make active
-                  </button>
-                )}
-              </header>
-
-              <section className="p-4 rounded-xl bg-surface-800 border border-white/5">
-                <PlayerStats days={days} name={selectedName} clientSince={profile?.clientSince} weeks={26} />
-              </section>
-
-              {/* Their clubs: badges for Capture's club popup and the Scorecard.
-                  Keys must differ from the form's below: both used the profile id,
-                  and two siblings with one key left old bag cards stacked on the page
-                  when switching players (bug, Nov 30 2026). */}
-              <BagEditor key={`bag:${profile?.id ?? selectedName}`} profile={profile} />
-
-              {/* Numbers + tendencies from their Scorecard and swings (no typing) */}
-              <PlayerData name={selectedName} profile={profile} />
-
-              <ProfileForm
-                key={`form:${profile?.id ?? selectedName}`}
-                initial={profile ?? { newName: selectedName }}
-                recordingNames={recordingNames}
-                submitLabel={profile ? undefined : 'Create profile'}
-                onSaved={(p) => openProfile(p.name)}
-                onDeleted={() => openProfile(null)}
+              <Hero
+                name={selectedName}
+                profile={profile}
+                isActive={isActive}
+                rating={rating}
+                onMakeActive={() => setActivePlayer(selectedName)}
+                onEdit={() => setEditing(!editing)}
+                editing={editing}
               />
+
+              {profile?.focus?.trim() && !editing && (
+                <div className="flex items-start gap-3 px-5 py-3.5 rounded-2xl bg-forest-850 border border-white/[0.07] border-l-4 border-l-gold-500">
+                  <Crosshair size={16} className="text-gold-400 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="block text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">Working on</span>
+                    <p className="text-sm text-white/85 whitespace-pre-line break-words">{profile.focus}</p>
+                  </div>
+                </div>
+              )}
+
+              {/* No profile yet (a player folder): the form comes first */}
+              {!profile && (
+                <section className="p-5 rounded-2xl bg-forest-850 border border-gold-500/25">
+                  <h2 className="mb-1 text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">Create {selectedName}’s profile</h2>
+                  <p className="mb-4 text-xs text-white/45">Their swings are already here. A profile adds their bag, handicap and Scorecard rating.</p>
+                  <ProfileForm
+                    key={`form:${selectedName}`}
+                    initial={{ newName: selectedName }}
+                    recordingNames={recordingNames}
+                    submitLabel="Create profile"
+                    onSaved={(p) => openProfile(p.name)}
+                  />
+                </section>
+              )}
+
+              {/* Editing: the form takes the top spot */}
+              {profile && editing && (
+                <section className="p-5 pb-4 rounded-2xl bg-forest-850 border border-gold-500/30">
+                  <div className="mb-4 flex items-center gap-2">
+                    <Pencil size={14} className="text-gold-500" />
+                    <h2 className="text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">Edit profile</h2>
+                  </div>
+                  <ProfileForm
+                    key={`form:${profile.id}`}
+                    initial={profile}
+                    recordingNames={recordingNames}
+                    onSaved={(p) => { openProfile(p.name); setEditing(false) }}
+                    onDeleted={() => openProfile(null)}
+                  />
+                </section>
+              )}
+
+              {/* Their clubs, full width so a 14-club bag fits on one line.
+                  Keys must differ from the form's: two siblings with one key left
+                  old bag cards stacked when switching players (bug, Nov 30 2026). */}
+              {profile && <BagEditor key={`bag:${profile.id}`} profile={profile} />}
+
+              <div className="grid gap-4 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] items-start">
+                <div className="flex flex-col gap-4 min-w-0">
+                  <Card title="Practice" icon={<CalendarDays size={14} className="text-gold-500" />}>
+                    <PlayerStats days={days} name={selectedName} clientSince={profile?.clientSince} weeks={26} showDetails={false} />
+                  </Card>
+                  <ScorecardCard name={selectedName} profile={profile} />
+                  <SwingsCard name={selectedName} />
+                </div>
+                <div className="flex flex-col gap-4 min-w-0">
+                  {profile && !editing && <AboutCard profile={profile} firstDay={firstDay ?? undefined} onEdit={() => setEditing(true)} />}
+                  {profile && !editing && <CoachNotesCard profile={profile} onEdit={() => setEditing(true)} />}
+                  <PracticeFacts days={days} name={selectedName} />
+                  {profile && <EarlierNotes profile={profile} />}
+                </div>
+              </div>
             </>
           )}
         </div>
       </div>
     </div>
+  )
+}
+
+/** The small practice facts (this week, usual day, biggest session, streak, angles) */
+function PracticeFacts({ days, name }: { days: Parameters<typeof computeStats>[0]; name: string }) {
+  const s = useMemo(() => computeStats(days, name), [days, name])
+  if (!s.sessions) return null
+  const rows: Array<[string, string]> = [
+    ['This week', `${s.thisWeekSwings} swings · ${s.thisWeekSessions} sessions`],
+    ...(s.busiestWeekday !== null ? [['Usually in on', `${WEEKDAYS[s.busiestWeekday]}s`] as [string, string]] : []),
+    ...(s.bestDayKey ? [['Biggest session', `${s.bestDaySwings} swings · ${shortDate(s.bestDayKey)}`] as [string, string]] : []),
+    ...(s.weekStreak > 1 ? [['Streak', `${s.weekStreak} weeks in a row`] as [string, string]] : []),
+    ...((s.angles.FO > 0 || s.angles.DL > 0) ? [['Angles', `FO ${s.angles.FO} · DL ${s.angles.DL}`] as [string, string]] : [])
+  ]
+  return (
+    <Card title="Habits" icon={<Crosshair size={14} className="text-gold-500" />}>
+      <div className="flex flex-col">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex gap-3 text-xs py-1.5 border-t border-white/[0.06] first:border-t-0">
+            <span className="text-white/45 w-28 shrink-0">{k}</span>
+            <span className="text-white/80 min-w-0 break-words">{v}</span>
+          </div>
+        ))}
+      </div>
+    </Card>
   )
 }

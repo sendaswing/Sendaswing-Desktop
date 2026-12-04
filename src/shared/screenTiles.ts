@@ -89,6 +89,38 @@ export const SCAN_SIMS: ScanSim[] = [
 
 export const scanSim = (id: string): ScanSim => SCAN_SIMS.find((s) => s.id === id) ?? SCAN_SIMS[SCAN_SIMS.length - 1]
 
+/**
+ * Decimal places (Dec 3 2026, GLGC: OCR drops the decimal point, 45.3 → 453,
+ * 97.2 → 972). Learned per tile from the readings that DID keep their point,
+ * never assumed: a tile that really shows whole numbers ("104") must not
+ * become 10.4. Until a tile's format is known, a point is only put back when
+ * the number can't be real without it (fixDecimal).
+ */
+/** Learns how many decimals each tile shows, from readings that kept their point. */
+export class DecimalMemory {
+  private seen = new Map<TileKey, { dots: Map<number, number>; plain: number }>()
+  observe(read: ScreenRead): void {
+    for (const t of read.tiles) {
+      const m = t.raw.match(/\d+(?:\.(\d+))?/)
+      if (!m || /'/.test(t.raw)) continue
+      const e = this.seen.get(t.key) ?? { dots: new Map<number, number>(), plain: 0 }
+      if (m[1]) e.dots.set(m[1].length, (e.dots.get(m[1].length) ?? 0) + 1)
+      else e.plain++
+      this.seen.set(t.key, e)
+    }
+  }
+  /** Formats learned so far (tile → decimals). */
+  formats(): Partial<Record<TileKey, number>> {
+    const out: Partial<Record<TileKey, number>> = {}
+    for (const [k, e] of this.seen) {
+      const best = [...e.dots.entries()].sort((a, b) => b[1] - a[1])[0]
+      if (best) out[k] = best[0]
+      else if (e.plain >= 8) out[k] = 0 // never seen a point: this tile shows whole numbers
+    }
+    return out
+  }
+}
+
 /** The sim's tile regions (fractions of the screen), where to look first. */
 export function layoutRegions(sim: ScanSim): Box[] {
   const out: Box[] = []
@@ -201,7 +233,10 @@ const cy = (b: Box): number => b.y + b.h / 2
  * Read the tiles out of OCR lines. `metric`: numbers drawn without units are
  * metres / km/h (GSPro set to metric).
  */
-export function readScreen(lines: OcrLine[], opts: { value: 'above' | 'below' | 'any'; metric?: boolean }): ScreenRead {
+export function readScreen(
+  lines: OcrLine[],
+  opts: { value: 'above' | 'below' | 'any'; metric?: boolean; decimals?: Partial<Record<TileKey, number>> }
+): ScreenRead {
   const pieces: Piece[] = []
   for (const line of lines) for (const seg of splitLine(line)) pieces.push(...piecesOf(seg))
   const labels = pieces.filter((p) => p.kind === 'label')
@@ -251,7 +286,7 @@ export function readScreen(lines: OcrLine[], opts: { value: 'above' | 'below' | 
       const p2 = unitless && opts.metric
         ? { ...parsed, unit: p.l.key === 'ballSpeed' || p.l.key === 'clubSpeed' ? 'km/h' : ['carry', 'total', 'offline', 'height', 'sideTotal'].includes(p.l.key!) ? 'm' : undefined }
         : parsed
-      value = Math.round(toScorecardUnits(p.l.key!, p2) * 10) / 10
+      value = fixDecimal(p.l.key!, body, toScorecardUnits(p.l.key!, p2), opts.decimals)
     }
     tiles.push({ label: p.l.text, key: p.l.key!, raw: text, value, box: { x: p.l.x, y: Math.min(p.l.y, p.v.y), w: Math.max(p.l.w, p.v.w), h: Math.abs(cy(p.v) - cy(p.l)) + Math.max(p.l.h, p.v.h) } })
   }
@@ -273,7 +308,8 @@ export function readScreen(lines: OcrLine[], opts: { value: 'above' | 'below' | 
   const metrics: LmMetrics = {}
   const extra: Record<string, number> = {}
   for (const [key, t] of byKey) {
-    if (t.value === undefined) continue
+    // A number that still can't be real is left out (shown in the popup); the rest of the shot stays
+    if (t.value === undefined || !sane(t.key, t.value)) continue
     if (isMetric(key)) metrics[key as keyof LmMetrics] = t.value
     else extra[key] = t.value
   }
@@ -283,6 +319,34 @@ export function readScreen(lines: OcrLine[], opts: { value: 'above' | 'below' | 
     if (metrics.spinAxis === undefined && s.spinAxis !== undefined) metrics.spinAxis = s.spinAxis
   }
   return { tiles, metrics: finishMetrics(metrics), extra }
+}
+
+/**
+ * Put back a decimal point OCR dropped: when the tile is known to show d
+ * decimals and the number came with none, or when the number can't be real
+ * but would be with the point back (one place; two for smash).
+ */
+function fixDecimal(key: TileKey, body: string, v: number, decimals?: Partial<Record<TileKey, number>>): number {
+  const round = (x: number): number => Math.round(x * 100) / 100
+  const digits = body.match(/\d+/)?.[0] ?? ''
+  if (/\.\d|'/.test(body) || !digits) return round(v)
+  const d = decimals?.[key]
+  if (d && digits.length > d && sane(key, v / 10 ** d)) return round(v / 10 ** d)
+  if (!sane(key, v) && d !== 0) {
+    const tryDp = key === 'smashFactor' ? [2] : [1]
+    for (const n of tryDp) if (digits.length > n && sane(key, v / 10 ** n)) return round(v / 10 ** n)
+  }
+  return round(v)
+}
+
+const sane = (key: TileKey, v: number): boolean => {
+  const r = SANE[key]
+  return !r || (v >= r[0] && v <= r[1])
+}
+
+/** Tiles whose number can't be real (after putting back any lost decimal). */
+export function oddTiles(read: ScreenRead): TileReading[] {
+  return read.tiles.filter((t) => t.value !== undefined && !sane(t.key, t.value))
 }
 
 const METRIC_SET = new Set<string>(['clubSpeed', 'ballSpeed', 'smashFactor', 'launchAngle', 'launchDirection', 'spinRate', 'spinAxis', 'attackAngle', 'clubPath', 'faceAngle', 'faceToPath', 'dynamicLoft', 'height', 'landingAngle', 'carry', 'total', 'offline'])
@@ -354,18 +418,20 @@ export function checkReading(read: ScreenRead, simId: string, opts: { metric?: b
     }
   }
 
-  const odd: string[] = []
-  for (const t of read.tiles) {
-    const r = SANE[t.key]
-    if (!r || t.value === undefined) continue
-    if (t.value < r[0] || t.value > r[1]) odd.push(`${t.label} read as "${t.raw}"`)
-  }
+  const oddT = oddTiles(read)
+  const odd = oddT.map((t) => `${t.label} read as "${t.raw}"`)
   if (odd.length) {
     const speedHigh = read.tiles.some((t) => t.key === 'ballSpeed' && t.value !== undefined && t.value > 225)
+    // Only a wrong ball speed / launch / spin-or-carry stops the shot (Dec 3 2026);
+    // any other wrong number is just left out and the shot is saved
+    const usable = (keys: TileKey[]): boolean => read.tiles.some((t) => keys.includes(t.key) && t.value !== undefined && sane(t.key, t.value))
+    const stop = REQUIRED.some((g) => !usable(g))
     return {
-      kind: 'bad-values', severity: 'stop',
+      kind: 'bad-values', severity: stop ? 'stop' : 'warn',
       title: 'Some numbers don\'t look right',
-      message: 'Sendaswing read numbers that can\'t be real, so it\'s not saving them.',
+      message: stop
+        ? 'Sendaswing read numbers that can\'t be real, so it\'s not saving this shot.'
+        : 'Sendaswing read some numbers that can\'t be real. The shot was saved without them.',
       seeing, needed: [], odd,
       steps: [
         speedHigh && !opts.metric ? 'If the sim is set to metric (km/h, metres), switch "Numbers without units" to Metric in Settings.' : 'Make sure nothing is covering the tiles (menus, popups, the mouse pointer).',
@@ -425,4 +491,48 @@ export function regionsFromTiles(boxes: Box[], width: number, height: number): B
     const y = Math.max(0, g.y0 / height - pad)
     return { x, y, w: Math.min(1 - x, (g.x1 - g.x0) / width + pad * 2), h: Math.min(1 - y, (g.y1 - g.y0) / height + pad * 2) }
   })
+}
+
+
+/**
+ * Black and white copy of a screen crop for OCR (Dec 3 2026, GLGC): small,
+ * coloured tile text on a dark gradient lost decimal points and minus signs.
+ * Otsu threshold on brightness, then dark text on white (what OCR reads best),
+ * whichever way round the tile was. BGRA in, BGRA out.
+ */
+export function blackAndWhite(px: Uint8Array, width: number, height: number): Uint8Array {
+  const n = width * height
+  const lum = new Uint8Array(n)
+  const hist = new Array<number>(256).fill(0)
+  for (let i = 0; i < n; i++) {
+    const b = px[i * 4], g = px[i * 4 + 1], r = px[i * 4 + 2]
+    // Max channel, not plain grey: orange/yellow/green tile text stays bright
+    const v = Math.max(r, g, b) * 0.6 + (0.299 * r + 0.587 * g + 0.114 * b) * 0.4
+    lum[i] = v
+    hist[lum[i]]++
+  }
+  // Otsu
+  let sum = 0
+  for (let t = 0; t < 256; t++) sum += t * hist[t]
+  let sumB = 0, wB = 0, best = 0, thr = 128
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t]
+    if (!wB) continue
+    const wF = n - wB
+    if (!wF) break
+    sumB += t * hist[t]
+    const mB = sumB / wB, mF = (sum - sumB) / wF
+    const between = wB * wF * (mB - mF) ** 2
+    if (between > best) { best = between; thr = t }
+  }
+  let bright = 0
+  for (let i = 0; i < n; i++) if (lum[i] > thr) bright++
+  const textIsBright = bright < n / 2 // text is the smaller part
+  const out = new Uint8Array(n * 4)
+  for (let i = 0; i < n; i++) {
+    const isText = textIsBright ? lum[i] > thr : lum[i] <= thr
+    const c = isText ? 0 : 255
+    out[i * 4] = c; out[i * 4 + 1] = c; out[i * 4 + 2] = c; out[i * 4 + 3] = 255
+  }
+  return out
 }

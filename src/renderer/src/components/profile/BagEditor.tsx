@@ -31,8 +31,8 @@ export function BagEditor({ profile }: { profile: PlayerProfile | undefined }) {
 
   if (!latest) {
     return (
-      <section className="p-4 rounded-xl bg-surface-800 border border-white/5">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-white/40 flex items-center gap-2"><ShoppingBag size={13} /> Bag</h3>
+      <section className="p-4 rounded-2xl bg-forest-850 border border-white/[0.07]">
+        <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gold-500 flex items-center gap-2"><ShoppingBag size={13} /> Bag</h3>
         <p className="mt-2 text-xs text-white/45">Create the profile below, then pick the clubs in this player’s bag.</p>
       </section>
     )
@@ -52,9 +52,9 @@ export function BagEditor({ profile }: { profile: PlayerProfile | undefined }) {
   const isDefault = bag.length === DEFAULT_BAG.length && DEFAULT_BAG.every((c) => inBag.has(c))
 
   return (
-    <section ref={ref} className="p-4 rounded-xl bg-surface-800 border border-white/5 flex flex-col gap-3 scroll-mt-4">
+    <section ref={ref} className="p-4 rounded-2xl bg-forest-850 border border-white/[0.07] flex flex-col gap-3 scroll-mt-4">
       <div className="flex items-center gap-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-white/40 flex items-center gap-2">
+        <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gold-500 flex items-center gap-2">
           <ShoppingBag size={13} /> Bag
         </h3>
         <span className="text-xs text-white/35">{bag.length} club{bag.length === 1 ? '' : 's'}</span>
@@ -132,7 +132,7 @@ export function BagSetup({ bag, onChange }: { bag: string[]; onChange: (bag: str
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-white/40 flex items-center gap-2">
+        <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gold-500 flex items-center gap-2">
           <ShoppingBag size={13} /> Your bag
         </h3>
         <span className="text-[11px] text-white/35">Optional · {bag.length} club{bag.length === 1 ? '' : 's'}</span>

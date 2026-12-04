@@ -331,7 +331,8 @@ export interface ParsedValue {
  * "283.2y", "3,000", "1' 4\"L" (→ feet). Returns null for "---", "-.-", blanks.
  */
 export function parseTileValue(raw: string): ParsedValue | null {
-  let s = raw.trim().replace(/[−–]/g, '-').replace(/,/g, '')
+  // A minus OCR read as a long dash, tilde, ± or underscore (Trackman at GLGC, Dec 3 2026: "±383")
+  let s = raw.trim().replace(/[−–]/g, '-').replace(/^[—~±_]\s*(?=\d)/, '-').replace(/,/g, '')
   if (!s || /^[-.\s—]+$/.test(s)) return null
   let sign = 1
   const word = s.toLowerCase()

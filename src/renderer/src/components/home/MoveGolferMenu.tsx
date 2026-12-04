@@ -74,7 +74,7 @@ export function MoveGolferMenu({ anchor, current, what, onMove, onClose }: {
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
       style={{ position: 'fixed', top: pos.top, left: pos.left, width: 256 }}
-      className="z-[60] max-h-80 overflow-y-auto p-1.5 rounded-xl bg-surface-800 border border-white/10 shadow-2xl"
+      className="z-[60] max-h-80 overflow-y-auto p-1.5 rounded-xl bg-forest-850 border border-white/10 shadow-2xl"
     >
       {!pick ? (
         <>

@@ -8,7 +8,10 @@
  *   2. compare a tiny copy of the tile areas with last time — nothing changed
  *      = nothing to do (no OCR, almost no CPU),
  *   3. once the tiles changed AND then held still for two looks (GSPro counts
- *      its numbers up), OCR just those areas, upscaled 2× for small text,
+ *      its numbers up), OCR just those areas, upscaled up to 3× and turned
+ *      black and white (Dec 3 2026: coloured Trackman text lost its decimal
+ *      points and minus signs). If a number still can't be real, the colour
+ *      picture is read too and the better reading kept,
  *   4. read them (src/shared/screenTiles.ts). Different numbers from last
  *      time = a new shot → Scorecard. Wrong/missing tiles → issue popup.
  *
@@ -18,12 +21,12 @@
  * screen is read once (at most every 20 s) to find the tiles again.
  * Never opens a camera and never touches capture buffers.
  */
-import { desktopCapturer, screen, type NativeImage } from 'electron'
+import { desktopCapturer, nativeImage, screen, type NativeImage } from 'electron'
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, unlink } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import {
-  readScreen, checkReading, readingKey, regionsFromTiles, layoutRegions, scanSim,
+  readScreen, checkReading, readingKey, regionsFromTiles, layoutRegions, scanSim, oddTiles, blackAndWhite, DecimalMemory,
   type Box, type OcrLine, type ScanIssue, type ScreenRead
 } from '../../../shared/screenTiles'
 import type { LaunchMonitorConfig } from '../../../shared/launchMonitor'
@@ -69,6 +72,8 @@ export class ScreenScanner {
   private seenTiles = false
   private dir = join(tmpdir(), 'sendaswing-scan')
   private fileSeq = 0
+  /** Decimal places each tile shows, learned from readings that kept their point */
+  private decimals = new DecimalMemory()
 
   constructor(
     private host: ConnectorHost,
@@ -188,7 +193,7 @@ export class ScreenScanner {
   // ── Reading ──
 
   /** OCR some areas of a screen picture; words come back in screen pixels. */
-  private async ocrAreas(img: NativeImage, regions: Box[]): Promise<{ lines: OcrLine[]; error?: string }> {
+  private async ocrAreas(img: NativeImage, regions: Box[], bw = true): Promise<{ lines: OcrLine[]; error?: string }> {
     const { width, height } = img.getSize()
     const max = this.ocr.info.max ?? 2600
     const lines: OcrLine[] = []
@@ -197,9 +202,13 @@ export class ScreenScanner {
       const rect = toRect(r, width, height)
       if (rect.width < 8 || rect.height < 8) continue
       // Small text reads much better bigger; stay under the OCR's size limit
-      const scale = Math.max(1, Math.min(2, max / rect.width, max / rect.height))
+      const scale = Math.max(1, Math.min(3, max / rect.width, max / rect.height))
       let crop = img.crop(rect)
       if (scale > 1.05) crop = crop.resize({ width: Math.round(rect.width * scale), height: Math.round(rect.height * scale), quality: 'best' })
+      if (bw) {
+        const size = crop.getSize()
+        crop = nativeImage.createFromBitmap(Buffer.from(blackAndWhite(crop.toBitmap(), size.width, size.height)), size)
+      }
       // A new name every time (Dec 1, BEEF): Windows can still hold the last
       // picture open (OCR, Defender scanning it) and rewriting the same name
       // threw "UNKNOWN: unknown error, open area-0.png" and dropped the look.
@@ -219,7 +228,7 @@ export class ScreenScanner {
 
   private read(lines: OcrLine[]): ScreenRead {
     const sim = scanSim(this.cfg?.sim ?? 'gspro')
-    return readScreen(lines, { value: sim.value, metric: this.cfg?.metric })
+    return readScreen(lines, { value: sim.value, metric: this.cfg?.metric, decimals: this.decimals.formats() })
   }
 
   /** Find the tiles on the whole screen and remember where they are. */
@@ -295,6 +304,14 @@ export class ScreenScanner {
         return
       }
       let read = this.read(res.lines)
+      // Read twice: a number that can't be real → read the colour picture too, keep the better one
+      if (oddTiles(read).length) {
+        const color = await this.ocrAreas(shot.img, regions, false)
+        if (!color.error) {
+          const read2 = this.read(color.lines)
+          if (read2.tiles.length >= read.tiles.length && oddTiles(read2).length < oddTiles(read).length) read = read2
+        }
+      }
       // Tiles not where we thought: read the whole screen to find them
       if (read.tiles.length < 2 && Date.now() - this.lastFind > FIND_EVERY_MS) read = (await this.find(shot.img)) ?? read
       this.handle(read)
@@ -305,6 +322,7 @@ export class ScreenScanner {
 
   private handle(read: ScreenRead): void {
     if (read.tiles.length >= 2) this.seenTiles = true
+    if (!oddTiles(read).length) this.decimals.observe(read)
     const sim = scanSim(this.cfg?.sim ?? 'gspro')
     const issue = checkReading(read, sim.id, { metric: this.cfg?.metric })
     this.raise(issue)

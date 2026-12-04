@@ -79,7 +79,7 @@ export function PlayerStats({
             <button
               onClick={() => pair.latest && pair.previous && compareSwings(pair.latest, pair.previous)}
               disabled={!pair.previous}
-              className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-accent-500/15 border border-accent-500/30 text-xs font-semibold text-accent-400 hover:bg-accent-500/25 disabled:opacity-40 disabled:hover:bg-accent-500/15"
+              className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-gold-500/15 border border-gold-500/30 text-xs font-semibold text-gold-400 hover:bg-gold-500/25 disabled:opacity-40 disabled:hover:bg-gold-500/15"
               title={pair.previous
                 ? `${pair.latest!.label} (${shortDate(pair.latest!.dayKey)}) next to ${pair.previous.label} (${shortDate(pair.previous.dayKey)})`
                 : 'Needs swings from two different days'}

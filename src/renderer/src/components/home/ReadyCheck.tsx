@@ -179,11 +179,11 @@ export function ReadyCheck({ status }: { status: ReadyStatus }) {
     <div aria-label="System check" className="flex flex-col gap-2">
       <div className={cn(
         'flex items-center gap-3 p-3 rounded-lg',
-        verdict.tone === 'ok' ? 'bg-accent-500/10' : verdict.tone === 'bad' ? 'bg-red-500/10' : 'bg-amber-500/10'
+        verdict.tone === 'ok' ? 'bg-gold-500/10' : verdict.tone === 'bad' ? 'bg-red-500/10' : 'bg-amber-500/10'
       )}>
         <VerdictIcon
           size={22}
-          className={verdict.tone === 'ok' ? 'text-accent-400' : verdict.tone === 'bad' ? 'text-red-400' : 'text-amber-400'}
+          className={verdict.tone === 'ok' ? 'text-gold-400' : verdict.tone === 'bad' ? 'text-red-400' : 'text-amber-400'}
         />
         <div className="flex flex-col min-w-0 flex-1">
           <span className="text-sm font-semibold text-white/90">{verdict.text}</span>
@@ -206,7 +206,7 @@ export function ReadyCheck({ status }: { status: ReadyStatus }) {
                   <span className="w-6 font-mono text-white/60">{s.cameraAngle || '—'}</span>
                   <span className="truncate flex-1">{s.label}</span>
                   <span className={cn(
-                    s.status === 'streaming' ? 'text-accent-400/80' : s.status === 'error' ? 'text-red-400' : 'text-white/35'
+                    s.status === 'streaming' ? 'text-gold-400/80' : s.status === 'error' ? 'text-red-400' : 'text-white/35'
                   )}>
                     {s.status === 'streaming' ? 'live' : s.status === 'error' ? 'error' : 'idle'}
                   </span>

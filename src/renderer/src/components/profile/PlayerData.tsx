@@ -33,11 +33,11 @@ function Card({ icon, title, sub, children, action }: {
   icon: React.ReactNode; title: string; sub?: string; children: React.ReactNode; action?: React.ReactNode
 }) {
   return (
-    <section className="p-4 rounded-xl bg-surface-800 border border-white/5 flex flex-col gap-3">
+    <section className="p-4 rounded-2xl bg-forest-850 border border-white/[0.07] flex flex-col gap-3 min-w-0">
       <div className="flex items-center gap-2">
         {icon}
-        <h2 className="text-sm font-semibold text-white/85">{title}</h2>
-        {sub && <span className="text-xs text-white/35">{sub}</span>}
+        <h2 className="text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">{title}</h2>
+        {sub && <span className="text-xs text-white/35 truncate">{sub}</span>}
         <span className="flex-1" />
         {action}
       </div>
@@ -66,7 +66,7 @@ function cell(a: Agg | undefined, unit: string): React.ReactNode {
   return a && a.n ? fmtNum(a.mean, unit) : <span className="text-white/20">—</span>
 }
 
-function ScorecardCard({ name, profile }: { name: string; profile?: PlayerProfile }) {
+export function ScorecardCard({ name, profile }: { name: string; profile?: PlayerProfile }) {
   const setRoute = useUiStore((s) => s.setRoute)
   const [fetched, setFetched] = useState<ScorecardProfile | null>(null)
   const [path, setPath] = useState('')
@@ -101,7 +101,7 @@ function ScorecardCard({ name, profile }: { name: string; profile?: PlayerProfil
 
   return (
     <Card
-      icon={<Target size={15} className="text-accent-400" />}
+      icon={<Target size={15} className="text-gold-500" />}
       title="Scorecard"
       sub="Learned from every session"
       action={
@@ -116,14 +116,14 @@ function ScorecardCard({ name, profile }: { name: string; profile?: PlayerProfil
         </p>
       ) : (
         <>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <Metric label="Sessions" value={sessions.length} sub={`last ${shortDate(sessions[0][0])}`} />
             <Metric label="Shots" value={shots} />
             <Metric label="Latest grade" value={latest !== undefined ? Math.round(latest) : '—'} sub={best !== undefined ? `best ${Math.round(best)}` : undefined} />
             <Metric label="Clubs known" value={`${known}/${clubs.length}`} sub={`${CALIBRATED_SHOTS}+ shots each`} />
           </div>
 
-          <div className="rounded-lg border border-white/5 overflow-x-auto">
+          <div className="rounded-xl border border-white/[0.07] bg-forest-950/40 overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="text-[10px] uppercase tracking-wider text-white/35">
@@ -163,7 +163,7 @@ function ScorecardCard({ name, profile }: { name: string; profile?: PlayerProfil
             <span className="text-[10px] uppercase tracking-wider text-white/35">Recent sessions</span>
             <div className="flex flex-wrap gap-2">
               {sessions.slice(0, 8).map(([date, s]) => (
-                <span key={date} className="flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-white/[0.03] border border-white/5 text-xs">
+                <span key={date} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-forest-950/60 border border-white/[0.07] text-xs">
                   <span className="text-white/55">{shortDate(date)}</span>
                   <span className="text-white/35">{s.shots} shots</span>
                   <span className={cn('font-semibold', gradeColor(s.overall))}>{typeof s.overall === 'number' ? Math.round(s.overall) : '—'}</span>
@@ -178,7 +178,7 @@ function ScorecardCard({ name, profile }: { name: string; profile?: PlayerProfil
   )
 }
 
-function SwingsCard({ name }: { name: string }) {
+export function SwingsCard({ name }: { name: string }) {
   const records = useSwingDbStore((s) => s.records)
   useEffect(() => { if (!records) void useSwingDbStore.getState().load() }, [records])
 
@@ -198,14 +198,14 @@ function SwingsCard({ name }: { name: string }) {
   const topClub = byClub.find(([c]) => c !== 'Untagged')
 
   return (
-    <Card icon={<Film size={15} className="text-accent-400" />} title="Swings" sub="From their Swing Database folder">
+    <Card icon={<Film size={15} className="text-gold-500" />} title="Swings" sub="From their Swing Database folder">
       {records === null ? (
         <p className="text-xs text-white/40">Loading…</p>
       ) : mine.length === 0 ? (
         <p className="text-xs text-white/40">No clips saved for {name} yet.</p>
       ) : (
         <>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <Metric label="Clips" value={mine.length} />
             <Metric label="Captured" value={captures} sub={`${mine.length - captures} imported`} />
             <Metric label="Favorites" value={favorites} />
@@ -237,7 +237,7 @@ function SwingsCard({ name }: { name: string }) {
 }
 
 /** Fields typed in before Nov 29 — kept, read-only, only shown if any were filled. */
-function EarlierNotes({ profile }: { profile: PlayerProfile }) {
+export function EarlierNotes({ profile }: { profile: PlayerProfile }) {
   const [open, setOpen] = useState(false)
   const rows: Array<[string, string]> = ([
     ['Ball flight', profile.ballFlight],
@@ -257,7 +257,7 @@ function EarlierNotes({ profile }: { profile: PlayerProfile }) {
   ] as Array<[string, string]>).filter(([, v]) => v && v.trim())
   if (!rows.length) return null
   return (
-    <section className="rounded-xl border border-white/5">
+    <section className="rounded-2xl border border-white/[0.07] bg-forest-850/60">
       <button onClick={() => setOpen(!open)} className="w-full flex items-center gap-2 px-4 py-2.5 text-xs text-white/50 hover:text-white/80">
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         Earlier notes <span className="text-white/30">({rows.length}, typed in before the Scorecard; read-only)</span>

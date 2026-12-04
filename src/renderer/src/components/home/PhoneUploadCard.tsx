@@ -187,7 +187,7 @@ export function PhoneUploadCard({ compact = false, onClose }: {
           <QrSvg text="https://sendaswing.com" size={qrSize} className="opacity-15 blur-[1.5px] group-hover:opacity-25 transition-opacity" />
           <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
             <QrCode size={22} className="text-white/80" />
-            <span className="px-2.5 py-1 rounded-md bg-surface-800/90 border border-white/15 text-xs font-medium text-white/85 group-hover:border-white/35">
+            <span className="px-2.5 py-1 rounded-md bg-forest-850/90 border border-white/15 text-xs font-medium text-white/85 group-hover:border-white/35">
               {error ? 'Try again' : 'New QR code'}
             </span>
           </span>
@@ -206,7 +206,7 @@ export function PhoneUploadCard({ compact = false, onClose }: {
 
       {activity && (
         <p className={cn('text-xs max-w-[16rem] truncate',
-          activity.state === 'failed' ? 'text-red-300/90' : activity.state === 'received' ? 'text-accent-400' : 'text-white/70')}>
+          activity.state === 'failed' ? 'text-red-300/90' : activity.state === 'received' ? 'text-gold-400' : 'text-white/70')}>
           {activity.state === 'receiving'
             ? `Receiving ${activity.name}${activity.pct !== undefined ? ` · ${Math.round(activity.pct * 100)}%` : '…'}`
             : activity.state === 'received' ? `Got ${activity.name}, importing` : `${activity.name} didn’t arrive`}

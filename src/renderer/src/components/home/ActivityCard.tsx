@@ -18,13 +18,13 @@ export function Metric({
   trend?: number
 }) {
   return (
-    <div className="flex flex-col gap-0.5 p-2.5 rounded-lg bg-white/[0.04] min-w-0">
-      <span className="text-[11px] text-white/45 truncate">{label}</span>
-      <span className="text-xl font-semibold text-white/90 leading-tight tabular-nums">{value}</span>
+    <div className="flex flex-col gap-0.5 p-2.5 rounded-xl bg-forest-950/70 border border-white/[0.07] min-w-0">
+      <span className="text-[10px] uppercase tracking-[0.08em] font-semibold text-gold-500/80 truncate">{label}</span>
+      <span className="font-serif text-xl font-semibold text-white/90 leading-tight tabular-nums">{value}</span>
       {(sub || trend !== undefined) && (
         <span className={cn(
           'flex items-center gap-1 text-[11px] truncate',
-          trend === undefined ? 'text-white/35' : trend > 0 ? 'text-accent-400' : trend < 0 ? 'text-amber-400/90' : 'text-white/40'
+          trend === undefined ? 'text-white/35' : trend > 0 ? 'text-emerald-300/90' : trend < 0 ? 'text-amber-400/90' : 'text-white/40'
         )}>
           {trend !== undefined && (trend > 0 ? <TrendingUp size={11} /> : trend < 0 ? <TrendingDown size={11} /> : <Minus size={11} />)}
           {sub}
@@ -46,7 +46,7 @@ export function WeeklyBars({ weekly }: { weekly: PracticeStats['weekly'] }) {
             <div key={w.weekKey} className="flex-1 h-full flex flex-col justify-end items-center gap-1" title={label}>
               {w.swings > 0 && <span className="text-[10px] leading-none text-white/45 tabular-nums">{w.swings}</span>}
               <div
-                className={cn('w-full rounded-sm', i === weekly.length - 1 ? 'bg-accent-400' : 'bg-accent-500/45')}
+                className={cn('w-full rounded-sm', i === weekly.length - 1 ? 'bg-gold-400' : 'bg-gold-500/45')}
                 style={{ height: w.swings ? `${Math.max(6, pct)}%` : '2px', opacity: w.swings ? 1 : 0.3 }}
               />
             </div>
@@ -94,9 +94,9 @@ export function ActivityCard({
   const angleTotal = s.angles.FO + s.angles.DL + s.angles.other
 
   return (
-    <section aria-label="Practice activity" className={cn('flex flex-col gap-3', !bare && 'p-4 rounded-xl bg-surface-800 border border-white/5')}>
+    <section aria-label="Practice activity" className={cn('flex flex-col gap-3', !bare && 'p-4 rounded-2xl bg-forest-850 border border-white/[0.07]')}>
       {!bare && <header className="flex items-center gap-2">
-        <Activity size={15} className="text-accent-400" />
+        <Activity size={15} className="text-gold-400" />
         <h2 className="text-sm font-semibold text-white/85">Activity</h2>
         <span className="flex-1" />
         <span className="text-[11px] text-white/35">All players</span>
@@ -171,7 +171,7 @@ export function ActivityCard({
                 value={
                   <span className="flex items-center gap-2">
                     <span className="flex h-1.5 w-16 rounded-full overflow-hidden bg-white/5">
-                      <span className="bg-accent-400" style={{ width: `${(s.angles.FO / angleTotal) * 100}%` }} />
+                      <span className="bg-gold-400" style={{ width: `${(s.angles.FO / angleTotal) * 100}%` }} />
                       <span className="bg-sky-400" style={{ width: `${(s.angles.DL / angleTotal) * 100}%` }} />
                     </span>
                     FO {s.angles.FO} · DL {s.angles.DL}{s.angles.other ? ` · other ${s.angles.other}` : ''}
@@ -204,7 +204,7 @@ export function ActivityCard({
                       </span>
                     </span>
                     <span className="h-1 rounded-full bg-white/5 overflow-hidden">
-                      <span className="block h-full bg-accent-500/60 group-hover:bg-accent-400" style={{ width: `${pct}%` }} />
+                      <span className="block h-full bg-gold-500/60 group-hover:bg-gold-400" style={{ width: `${pct}%` }} />
                     </span>
                   </button>
                 )

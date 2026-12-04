@@ -59,9 +59,13 @@ Core workflows the app supports:
   `lib/home/swings.ts` and understands the Swing Database names (below); it
   can still read legacy pre-Nov-28 `MM.DD.YYYY.FO.3.mp4` files, but nothing
   writes dot dates any more — **all dates are YYYY-MM-DD (D1)**.
-- **Profile tab** (`components/profile/ProfileView.tsx`) — every player on the
-  left (profiles A–Z, then player folders with no profile), the selected
-  profile on the right: practice stats (`PlayerStats`), then **`PlayerData`**
+- **Profile tab** (`components/profile/ProfileView.tsx`; Dec 3 2026 laid out
+  like a profile page in the forest/gold Scorecard look: Hero with avatar,
+  name, chips, all-time rating, Make active, Edit profile → Working on → Bag
+  full width → Practice / Scorecard / Swings beside About / Coach notes /
+  Habits / Earlier notes; Edit profile shows the form at the top) — every
+  player on the left (profiles A–Z, then player folders with no profile), the
+  selected profile on the right: practice stats (`PlayerStats`), then **`PlayerData`**
   (Nov 29: filled in automatically, no typing: Scorecard card from the
   golfer's `scorecard.json` via `scorecard:load`, with sessions, grades, and
   per-club usual numbers + tendency from spin axis/offline; Swings card from

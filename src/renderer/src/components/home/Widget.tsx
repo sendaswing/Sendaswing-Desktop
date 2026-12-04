@@ -26,7 +26,7 @@ export function Widget({
     <section
       id={`home-widget-${id}`}
       aria-label={title}
-      className="rounded-xl bg-surface-800 border border-white/5 scroll-mt-4"
+      className="rounded-2xl bg-forest-850 border border-white/[0.07] scroll-mt-4"
     >
       <div className="flex items-center gap-2 pl-4 pr-2 h-11">
         <button
@@ -34,8 +34,8 @@ export function Widget({
           aria-expanded={!collapsed}
           className="flex-1 min-w-0 flex items-center gap-2 text-left h-full"
         >
-          <Icon size={15} className="text-accent-400 shrink-0" />
-          <span className="text-sm font-semibold text-white/85 truncate">{title}</span>
+          <Icon size={15} className="text-gold-500 shrink-0" />
+          <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500 truncate">{title}</span>
           {summary && <span className="flex-1 min-w-0 flex items-center justify-end gap-1.5 text-[11px] text-white/45 truncate">{summary}</span>}
         </button>
         {!collapsed && action}

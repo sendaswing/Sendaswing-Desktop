@@ -45,6 +45,16 @@ export function runV3Checks(): { passed: number; failed: string[]; lines: string
   ok(g.shots[rh[0].id].live!.total > 90 && g.shots[rh[1].id].live!.total < 80, 'good shot grades high, closed-face shot low')
   ok(!!g.memory && !!(g.memory as { pools: Record<string, unknown> }).pools['7i'], 'session memory has the 7i entry')
 
+  // Smash (Dec 3 2026, GLGC): a hot cavity-back 9i at 1.37–1.43 is a real shot and gets graded;
+  // only an impossible smash (club speed misread) is dropped, and the shot is still graded on the ball
+  const nine = (smash: number): ShotMetrics => ({ ballSpeed: 104, clubSpeed: 104 / smash, smashFactor: smash, launchAngle: 18.5, spinRate: 5788, carry: 141, offline: 9.3 })
+  const gSmash = grade([S('9i', nine(1.40)), S('9i', nine(1.43)), S('9i', nine(1.37)), S('9i', nine(10.4))], 'R', null, '2026-12-03')
+  const nineIds = Object.keys(gSmash.shots).filter((id) => gSmash.shots[id].filled?.carry === 141)
+  ok(nineIds.length === 4 && nineIds.every((id) => gSmash.shots[id].status === 'graded'), 'high-smash 9i shots (1.37–1.43) and a misread (10.4) are all graded')
+  const mis = gSmash.shots[nineIds[3]]
+  ok(mis.filled?.smashFactor === undefined && mis.filled?.clubSpeed === undefined && /can't be real/.test(mis.live?.breakdown[1].detail ?? ''), 'impossible smash: club speed + smash left out, strike not graded')
+  ok(gSmash.shots[nineIds[0]].live!.breakdown[1].value === 100, 'smash 1.40 on a 9i scores full strike')
+
   // Left-hander: same faults mirrored → closed face misses RIGHT
   const lh = session(-1)
   const gl = grade(lh, 'L', null, '2026-12-01')

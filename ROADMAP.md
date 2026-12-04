@@ -126,7 +126,9 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 ### Bugs found
 *(what you did → what happened; Claude moves fixed ones to AI-NOTES)*
 
--
+- **GLGC Dec 3 — fix built, check it at the bay:** 9-iron shots with a high smash (1.37–1.43) got no grade → now graded; only a truly impossible smash is ignored, and the shot is still graded.
+- **GLGC Dec 3 — fix built, check it at the bay:** Trackman numbers lost their decimal point (972 for 97.2) or minus sign → screen is now read in black and white, decimals put back, a wrong side number no longer throws the whole shot away.
+- **GLGC Dec 3 — still to do:** "Only for me" install tried to write to Program Files · icons wrong after install · window doesn't fit the screen it's on.
 
 ### Beta feedback
 *(who, what they said, fixed?)*

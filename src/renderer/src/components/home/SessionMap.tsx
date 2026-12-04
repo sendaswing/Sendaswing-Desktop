@@ -11,10 +11,10 @@ const ROW_LABELS = ['M', '', 'W', '', 'F', '', 'S']
 
 const LEVEL_CLASS = [
   'bg-white/[0.05]',
-  'bg-accent-500/25',
-  'bg-accent-500/45',
-  'bg-accent-500/70',
-  'bg-accent-400'
+  'bg-gold-500/25',
+  'bg-gold-500/45',
+  'bg-gold-500/70',
+  'bg-gold-400'
 ]
 
 function level(swings: number, max: number): number {
