@@ -62,6 +62,8 @@ const electronAPI = {
     scanDisplays: (): Promise<unknown[]> => ipcRenderer.invoke('lm:scan-displays'),
     /** Read the sim screen now: what tiles are showing, and any problem. */
     scanCheck: (): Promise<unknown> => ipcRenderer.invoke('lm:scan-check'),
+    /** A strike was heard on Capture: screen reading looks fast for a few seconds. */
+    scanHint: (): void => ipcRenderer.send('lm:scan-hint'),
     /** Screen reading found a problem (null = fixed). Returns an unsubscribe function. */
     onScanIssue: (cb: (issue: unknown) => void): (() => void) => {
       const handler = (_e: unknown, i: unknown) => cb(i)
@@ -147,6 +149,11 @@ const electronAPI = {
       player?: string | null
     }): Promise<{ ok: true; clip: any } | { ok: false; error: string }> =>
       ipcRenderer.invoke('capture:save-buffered', req)
+  },
+  /** Settings → Interface size (main/windowFit.ts). scale = the golfer's setting, auto = this screen's own size, zoom = what's used */
+  uiScale: {
+    get: (): Promise<{ scale: number; auto: number; zoom: number }> => ipcRenderer.invoke('ui-scale:get'),
+    set: (scale: number): Promise<{ scale: number; auto: number; zoom: number }> => ipcRenderer.invoke('ui-scale:set', scale)
   },
   titlebar: {
     minimize: () => ipcRenderer.send('titlebar:minimize'),
@@ -270,7 +277,9 @@ const electronAPI = {
     connect: (): Promise<unknown> => ipcRenderer.invoke('online:connect'),
     accounts: (): Promise<unknown[]> => ipcRenderer.invoke('online:accounts'),
     me: (accountId: string): Promise<unknown> => ipcRenderer.invoke('online:me', accountId),
-    unlink: (accountId: string): Promise<unknown> => ipcRenderer.invoke('online:unlink', accountId)
+    unlink: (accountId: string): Promise<unknown> => ipcRenderer.invoke('online:unlink', accountId),
+    /** Numbers for the golfer's sendaswing.com member page (Dec 3 2026) */
+    push: (accountId: string, summary: unknown): Promise<unknown> => ipcRenderer.invoke('online:push', accountId, summary)
   },
   /** Clean up old swings (Settings → Folders; off by default, v1.0.1). */
   autoClean: {

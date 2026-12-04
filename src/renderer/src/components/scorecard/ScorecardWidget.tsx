@@ -10,7 +10,8 @@
  * data will feed the same store later.
  */
 import React from 'react'
-import { Target, X, ExternalLink } from 'lucide-react'
+import { Target, X, ExternalLink, PictureInPicture2 } from 'lucide-react'
+import { toggleMiniWindow } from './mini/miniWindow'
 import { cn } from '../../lib/utils/cn'
 import { useScorecardStore } from '../../store/scorecardStore'
 import { useUiStore } from '../../store/uiStore'
@@ -97,6 +98,9 @@ export function ScorecardWidget({ onOpen, popupOpen = false }: { onOpen?: () => 
       )}
       </button>
       <span className="flex items-center shrink-0">
+        <button onClick={toggleMiniWindow} className="p-1.5 rounded-full text-white/35 hover:text-white hover:bg-white/10" title="Scorecard mini window (stays on top of the sim)">
+          <PictureInPicture2 size={12} />
+        </button>
         <button onClick={() => setRoute('scorecard')} className="p-1.5 rounded-full text-white/35 hover:text-white hover:bg-white/10" title="Open the Scorecard">
           <ExternalLink size={12} />
         </button>

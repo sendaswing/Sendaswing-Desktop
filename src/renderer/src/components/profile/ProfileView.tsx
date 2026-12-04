@@ -12,6 +12,8 @@ import { RatingBadge } from '../common/RatingBadge'
 import { useRating } from '../../lib/scorecard/useRating'
 import { banner } from '../scorecard/scorecardArt'
 import { OnlineProfileCard } from './OnlineProfileCard'
+import { signUpOrLogIn, OFFLINE_NOTE } from '../../lib/online/account'
+import { useSwingDbStore } from '../../store/swingDbStore'
 
 /**
  * Profile tab (reorganised Dec 3 2026 to read like a golfer's profile page, in
@@ -203,6 +205,8 @@ export function ProfileView() {
   const { days } = useRecordings()
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState(false)
+  const [signing, setSigning] = useState(false)
+  const [signNote, setSignNote] = useState<string | null>(null)
   const saved = useSavedRatings()
   // Live rating for the golfer hitting now (the Scorecard keeps it current)
   const { rating: liveRating } = useRating()
@@ -212,6 +216,36 @@ export function ProfileView() {
   useEffect(() => () => usePlayerStore.getState().openProfile(null), [])
 
   const recordingNames = useMemo(() => playersInRecordings(days), [days])
+
+  /**
+   * New golfer (Dec 3 2026): sign up or log in on sendaswing.com; the profile comes from the account.
+   * `claim` = a player folder with no profile: its swings move into the account's (username) folder.
+   */
+  const addGolfer = async (claim?: string) => {
+    setSigning(true); setSignNote(null)
+    try {
+      const r = await signUpOrLogIn()
+      if (!r.profile) { if (r.offline) setSignNote(OFFLINE_NOTE); else if (r.error) setSignNote(r.error); return }
+      if (claim && !sameName(claim, r.profile.name)) {
+        const err = await useSwingDbStore.getState().renameGolfer(claim, r.profile.name)
+        if (err) setSignNote(`Signed in, but ${claim}’s swings couldn’t move to ${r.profile.name}: ${err} Use Move on Home instead.`)
+      }
+      if (!usePlayerStore.getState().activePlayer) setActivePlayer(r.profile.name)
+      openProfile(r.profile.name)
+    } finally { setSigning(false) }
+  }
+  const signBtn = (label: string, claim?: string) => (
+    <>
+      <button
+        onClick={() => void addGolfer(claim)}
+        disabled={signing}
+        className="px-5 h-10 rounded-lg bg-gold-500 text-forest-950 text-sm font-semibold hover:bg-gold-400 disabled:opacity-60"
+      >
+        {signing ? 'Finish in the sign-up window…' : label}
+      </button>
+      {signNote && <p className="mt-3 text-xs text-amber-300/90">{signNote}</p>}
+    </>
+  )
 
   // Profiles first (A–Z), then player folders that have no profile yet
   const list = useMemo(() => {
@@ -260,13 +294,11 @@ export function ProfileView() {
             />
           </div>
           <button
-            onClick={() => openProfile(NEW_PROFILE)}
-            className={cn(
-              'flex items-center justify-center gap-1.5 h-9 rounded-lg text-sm font-semibold transition-colors',
-              isNew ? 'bg-accent-400 text-black' : 'bg-accent-500 text-black hover:bg-accent-400'
-            )}
+            onClick={() => void addGolfer()}
+            disabled={signing}
+            className="flex items-center justify-center gap-1.5 h-9 rounded-lg text-sm font-semibold transition-colors bg-gold-500 text-forest-950 hover:bg-gold-400 disabled:opacity-60"
           >
-            <UserPlus size={15} /> New player
+            <UserPlus size={15} /> {signing ? 'Signing up…' : 'New golfer'}
           </button>
         </div>
         <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-0.5">
@@ -310,24 +342,14 @@ export function ProfileView() {
               <header className="flex items-center gap-4 px-6 py-6 rounded-2xl border border-gold-500/25 bg-forest-900">
                 <Avatar name={null} size={72} />
                 <div>
-                  <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">New player</span>
-                  <h1 className="font-serif text-3xl font-semibold text-gold-300 leading-tight">Add a golfer</h1>
-                  <p className="text-sm text-white/50">Name and handed are needed. Everything else can be added later.</p>
+                  <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">New golfer</span>
+                  <h1 className="font-serif text-3xl font-semibold text-gold-300 leading-tight">Sign up on sendaswing.com</h1>
+                  <p className="text-sm text-white/55">Golfers are their Sendaswing username: one free account for the app and the website.</p>
                 </div>
               </header>
               <section className="max-w-[880px] p-5 rounded-2xl bg-forest-850 border border-white/[0.07]">
-                <ProfileForm
-                  key="new"
-                  initial={{ newName: '' }}
-                  recordingNames={recordingNames}
-                  autoFocus
-                  onSaved={(p) => {
-                    // A Guest session picks up the new player; otherwise the active player stays
-                    if (!activePlayer) setActivePlayer(p.name)
-                    openProfile(p.name)
-                  }}
-                  onCancel={list.length ? () => openProfile(null) : undefined}
-                />
+                <p className="mb-4 text-sm text-white/65">A small window opens: create an account (username, email, password), or log in if they already have one. Their profile on this PC is made from it.</p>
+                {signBtn('Sign up or log in')}
               </section>
             </>
           ) : (
@@ -352,18 +374,12 @@ export function ProfileView() {
                 </div>
               )}
 
-              {/* No profile yet (a player folder): the form comes first */}
+              {/* No profile yet (a player folder): sign up / log in claims these swings (Dec 3 2026) */}
               {!profile && (
                 <section className="p-5 rounded-2xl bg-forest-850 border border-gold-500/25">
-                  <h2 className="mb-1 text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">Create {selectedName}’s profile</h2>
-                  <p className="mb-4 text-xs text-white/45">Their swings are already here. A profile adds their bag, handicap and Scorecard rating.</p>
-                  <ProfileForm
-                    key={`form:${selectedName}`}
-                    initial={{ newName: selectedName }}
-                    recordingNames={recordingNames}
-                    submitLabel="Create profile"
-                    onSaved={(p) => openProfile(p.name)}
-                  />
+                  <h2 className="mb-1 text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">Claim {selectedName}’s swings</h2>
+                  <p className="mb-4 text-xs text-white/50">These swings have no golfer yet. Sign up or log in with sendaswing.com and they move into that account’s profile.</p>
+                  {signBtn('Sign up or log in')}
                 </section>
               )}
 

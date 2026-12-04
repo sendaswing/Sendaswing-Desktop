@@ -4,6 +4,7 @@ import { pathToFileURL } from 'url'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { registerIpcHandlers } from './ipc'
 import { getCameraBackend, setCameraBackend } from './ipc/settings'
+import { startBounds, attachWindowFit, MIN_WIDTH, MIN_HEIGHT } from './windowFit'
 import log from 'electron-log/main'
 
 // sas-media://  →  streams a local video file to <video> without copying it
@@ -27,6 +28,8 @@ app.commandLine.appendSwitch('disable-background-timer-throttling')
 
 /** window.open() name the renderer uses for the OBS stream window (see components/stream/streamWindow.tsx). */
 const STREAM_WINDOW_NAME = 'sas-stream'
+/** window.open() name of the Scorecard mini window (renderer components/scorecard/mini/miniWindow.tsx). */
+const MINI_WINDOW_NAME = 'sas-scorecard-mini'
 
 /**
  * SaS tab: sendaswing.com runs in a <webview> with its own saved session
@@ -117,11 +120,12 @@ function registerMediaProtocol(): void {
 }
 
 function createWindow(): void {
+  // Fits the screen it opens on (windowFit.ts, Dec 3 2026: it used to be a fixed 1440×900)
+  const start = startBounds()
   const mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1200,
-    minHeight: 700,
+    ...start.bounds,
+    minWidth: MIN_WIDTH,
+    minHeight: MIN_HEIGHT,
     show: false,
     frame: false,
     titleBarStyle: 'hidden',
@@ -145,8 +149,10 @@ function createWindow(): void {
   })
 
   mainWindow.on('ready-to-show', () => {
+    if (start.maximized) mainWindow.maximize()
     mainWindow.show()
   })
+  attachWindowFit(mainWindow)
 
   mainWindow.webContents.setWindowOpenHandler(({ url, frameName }) => {
     // The OBS stream window: a plain 1920x1080 window the renderer draws into
@@ -166,12 +172,35 @@ function createWindow(): void {
         }
       }
     }
+    // Scorecard mini window (Dec 3 2026): small, no frame, no taskbar button,
+    // stays on top of the sim. Size and position come from window.open()'s
+    // features (the renderer remembers where it was dragged).
+    if (frameName === MINI_WINDOW_NAME) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          frame: false,
+          resizable: false,
+          minimizable: false,
+          maximizable: false,
+          fullscreenable: false,
+          skipTaskbar: true,
+          alwaysOnTop: true,
+          title: 'SaS Scorecard',
+          backgroundColor: '#0f1512',
+          autoHideMenuBar: true,
+          webPreferences: { backgroundThrottling: false }
+        }
+      }
+    }
     shell.openExternal(url)
     return { action: 'deny' }
   })
 
-  mainWindow.webContents.on('did-create-window', (child) => {
+  mainWindow.webContents.on('did-create-window', (child, details) => {
     child.removeMenu()
+    // Highest on-top level, so it stays over a borderless-fullscreen sim (GSPro)
+    if (details.frameName === MINI_WINDOW_NAME) child.setAlwaysOnTop(true, 'screen-saver')
   })
 
   // Closing the main window closes the stream window too

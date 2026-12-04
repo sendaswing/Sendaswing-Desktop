@@ -127,8 +127,8 @@ async function doConnect(parent: BrowserWindow): Promise<ConnectResult> {
   return new Promise<ConnectResult>((resolve) => {
     let settled = false
     const win = new BrowserWindow({
-      parent, modal: true, width: 460, height: 700, resizable: false, minimizable: false, maximizable: false,
-      title: 'Log in with sendaswing.com', autoHideMenuBar: true, backgroundColor: '#1C2521', show: false,
+      parent, modal: true, width: 500, height: 860, resizable: false, minimizable: false, maximizable: false,
+      title: 'Sendaswing: sign up or log in', autoHideMenuBar: true, backgroundColor: '#1C2521', show: false,
       webPreferences: { partition: SAS_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged }
     })
     win.removeMenu()
@@ -217,6 +217,26 @@ export function registerOnlineHandlers(win: BrowserWindow): void {
       f.accounts[a.accountId] = { ...a, ...r.json.account }
       await writeAccounts(f)
       return { ok: true, account: publicPart(f.accounts[a.accountId]), stats: r.json.stats ?? null }
+    } catch {
+      return { ok: false, offline: true, error: 'Offline' }
+    }
+  })
+
+  /**
+   * Send the golfer's numbers to their member page (Dec 3 2026, plugin 0.3.0): rating, per-club
+   * averages, sessions, trend, records. Numbers only, a few KB. Offline = skipped quietly; the next
+   * push carries everything anyway.
+   */
+  ipcMain.handle('online:push', async (_e, accountId: string, summary: unknown) => {
+    const f = await readAccounts()
+    const a = f.accounts[String(accountId)]
+    if (!a || !summary || typeof summary !== 'object') return { ok: false, error: 'Not linked' }
+    const body = JSON.stringify(summary)
+    if (body.length > 200_000) return { ok: false, error: 'Summary too big' }
+    try {
+      const r = await api<{ ok?: boolean }>('/stats', { method: 'POST', body: summary, token: openToken(a.token) })
+      if (r.status === 401) { delete f.accounts[a.accountId]; await writeAccounts(f); return { ok: false, unlinked: true, error: 'This PC was unlinked on sendaswing.com' } }
+      return r.status === 200 && r.json?.ok ? { ok: true } : { ok: false, error: `sendaswing.com answered ${r.status}` }
     } catch {
       return { ok: false, offline: true, error: 'Offline' }
     }

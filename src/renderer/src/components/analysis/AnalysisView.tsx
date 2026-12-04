@@ -63,6 +63,7 @@ export function AnalysisView() {
   const setPendingImportPath = useAnalysisStore((s) => s.setPendingImportPath)
   // In a store (not local state) so a two-camera swing can open side by side
   const dualMode = useComparisonStore((s) => s.dualMode)
+  const rightClip = useComparisonStore((s) => s.rightClip)
   const setDualMode = useComparisonStore((s) => s.setDualMode)
   const savingSwing = useRecordingStore((s) => s.bufferStatus === 'processing')
   const toggleLiveKey = useSettingsStore((s) => s.toggleLiveKey)
@@ -154,7 +155,7 @@ export function AnalysisView() {
       </div>
 
       {/* Footer: the Scorecard shot hit with this swing (or today's Scorecard strip) */}
-      <ShotFooter filePath={activeClip?.filePath} />
+      <ShotFooter filePath={activeClip?.filePath} otherPath={dualMode ? rightClip?.filePath : undefined} />
     </div>
   )
 }

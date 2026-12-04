@@ -1,0 +1,242 @@
+<!-- ===== Send a Swing: Sendaswing Desktop home-studio section (paste into ONE Elementor "HTML" widget) =====
+     To add real screenshots later: put the image URL in data-img="" on the matching .sasd-screen below.
+     Download link: change the two href="https://github.com/sendaswing/Sendaswing-Desktop/releases/latest" if needed. -->
+<section id="sas-desktop" class="sasd" aria-labelledby="sasd-title">
+<style>
+#sas-desktop{--bg:#1C2521;--panel:#24302A;--panel2:#33443B;--line:rgba(201,161,90,.22);--gold:#C9A15A;--gold2:#E3C285;--cream:#F2EFE6;--mute:#AEB8B0;
+  position:relative;overflow:hidden;background:var(--bg);color:var(--cream);padding:clamp(64px,9vw,120px) 20px;font-family:inherit;line-height:1.55;box-sizing:border-box}
+#sas-desktop *,#sas-desktop *::before,#sas-desktop *::after{box-sizing:border-box}
+#sas-desktop::before{content:"";position:absolute;inset:-20% -10% auto auto;width:70vw;height:70vw;max-width:900px;max-height:900px;background:radial-gradient(circle,rgba(201,161,90,.16),transparent 62%);pointer-events:none}
+#sas-desktop .sasd-wrap{position:relative;max-width:1180px;margin:0 auto}
+#sas-desktop h2,#sas-desktop h3,#sas-desktop .sasd-display{font-family:"Space Grotesk",system-ui,sans-serif;color:var(--cream);margin:0;letter-spacing:-.02em}
+#sas-desktop p{margin:0;color:var(--mute)}
+#sas-desktop a{text-decoration:none}
+/* top: copy + mockup */
+#sas-desktop .sasd-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(32px,5vw,72px);align-items:center}
+#sas-desktop .sasd-eyebrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);font-weight:600;margin-bottom:18px}
+#sas-desktop .sasd-pill{border:1px solid var(--gold);color:var(--bg);background:var(--gold);border-radius:999px;padding:3px 10px;letter-spacing:.12em;font-size:11px;font-weight:700}
+#sas-desktop .sasd-pill.free{background:transparent;color:var(--gold)}
+#sas-desktop h2{font-size:clamp(32px,3.7vw,50px);line-height:1.04;font-weight:700}
+#sas-desktop h2 em{font-style:normal;color:var(--gold)}
+#sas-desktop .sasd-lede{font-size:clamp(17px,1.5vw,19px);margin-top:20px;max-width:34em;color:#D3D8D1}
+#sas-desktop .sasd-ctas{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+#sas-desktop .sasd-btn{display:inline-flex;align-items:center;gap:10px;border-radius:10px;padding:15px 24px;font-weight:700;font-size:16px;transition:transform .15s,box-shadow .15s,background .15s}
+#sas-desktop .sasd-btn.primary{background:var(--gold);color:#16201B;box-shadow:0 10px 30px -10px rgba(201,161,90,.7)}
+#sas-desktop .sasd-btn.primary:hover{background:var(--gold2);transform:translateY(-2px)}
+#sas-desktop .sasd-btn.ghost{border:1px solid var(--line);color:var(--cream)}
+#sas-desktop .sasd-btn.ghost:hover{border-color:var(--gold);color:var(--gold)}
+#sas-desktop .sasd-btn svg{width:18px;height:18px;flex:none}
+#sas-desktop .sasd-meta{margin-top:16px;font-size:13.5px;color:var(--mute)}
+#sas-desktop .sasd-meta b{color:var(--cream);font-weight:600}
+/* mockup window */
+#sas-desktop .sasd-tabs{display:flex;gap:6px;margin-bottom:12px}
+#sas-desktop .sasd-tab{flex:1;background:transparent;border:1px solid var(--line);color:var(--mute);border-radius:8px;padding:9px 6px;font:600 13px/1 "Space Grotesk",system-ui,sans-serif;cursor:pointer;letter-spacing:.02em;position:relative;overflow:hidden}
+#sas-desktop .sasd-tab[aria-selected="true"]{color:var(--bg);background:var(--gold);border-color:var(--gold)}
+#sas-desktop .sasd-tab .sasd-prog{position:absolute;left:0;bottom:0;height:2px;width:0;background:var(--bg);opacity:.45}
+#sas-desktop .sasd-win{background:#121915;border:1px solid var(--line);border-radius:14px;box-shadow:0 40px 80px -30px rgba(0,0,0,.8),0 0 0 6px rgba(201,161,90,.05);overflow:hidden}
+#sas-desktop .sasd-bar{display:flex;align-items:center;gap:8px;padding:9px 12px;background:#0E1411;border-bottom:1px solid rgba(255,255,255,.05);font-size:12px;color:var(--mute)}
+#sas-desktop .sasd-bar i{width:9px;height:9px;border-radius:50%;background:#34413A;display:inline-block}
+#sas-desktop .sasd-bar span{margin-left:8px;font-family:"Space Grotesk",system-ui,sans-serif}
+#sas-desktop .sasd-bar .sasd-beta{margin-left:auto;color:var(--gold);border:1px solid var(--line);border-radius:5px;padding:1px 7px;font-size:10.5px;letter-spacing:.1em}
+#sas-desktop .sasd-body{display:flex;aspect-ratio:16/10}
+#sas-desktop .sasd-side{width:46px;background:#0E1411;display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:14px;border-right:1px solid rgba(255,255,255,.04)}
+#sas-desktop .sasd-side b{width:22px;height:22px;border-radius:50%;border:1.5px solid #3B4A41;display:block}
+#sas-desktop .sasd-side b.on{background:var(--gold);border-color:var(--gold)}
+#sas-desktop .sasd-stage{position:relative;flex:1;min-width:0}
+#sas-desktop .sasd-screen{position:absolute;inset:0;padding:12px;display:flex;flex-direction:column;gap:10px;opacity:0;transform:translateY(6px);transition:opacity .45s,transform .45s;pointer-events:none}
+#sas-desktop .sasd-screen.on{opacity:1;transform:none;pointer-events:auto}
+#sas-desktop .sasd-screen.has-img{padding:0}
+#sas-desktop .sasd-screen.has-img img{width:100%;height:100%;object-fit:cover;display:block}
+#sas-desktop .sasd-panes{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0}
+#sas-desktop .sasd-pane{position:relative;border-radius:8px;background:repeating-linear-gradient(135deg,#1A2420 0 14px,#1D2823 14px 28px);border:1px dashed rgba(201,161,90,.3);display:flex;align-items:center;justify-content:center;overflow:hidden;min-height:0}
+#sas-desktop .sasd-pane .lbl{position:absolute;top:8px;left:8px;font:600 10.5px/1 "Space Grotesk",sans-serif;color:var(--cream);background:rgba(0,0,0,.45);padding:4px 7px;border-radius:4px;letter-spacing:.06em}
+#sas-desktop .sasd-ph{font-size:11.5px;color:rgba(242,239,230,.45);text-align:center;padding:0 10px;letter-spacing:.04em}
+#sas-desktop .sasd-ph svg{display:block;margin:0 auto 6px;width:22px;height:22px;opacity:.6}
+#sas-desktop .sasd-rec{position:absolute;top:8px;right:8px;display:flex;align-items:center;gap:5px;font:600 10px/1 "Space Grotesk",sans-serif;color:#F1B9A8;background:rgba(0,0,0,.45);padding:4px 7px;border-radius:4px}
+#sas-desktop .sasd-rec::before{content:"";width:7px;height:7px;border-radius:50%;background:#E5674B;animation:sasdPulse 1.4s infinite}
+#sas-desktop .sasd-toast{position:absolute;left:50%;bottom:58px;transform:translate(-50%,20px);opacity:0;background:var(--gold);color:#16201B;font:700 12.5px/1 "Space Grotesk",sans-serif;padding:9px 14px;border-radius:999px;white-space:nowrap;box-shadow:0 10px 24px -8px rgba(0,0,0,.6)}
+#sas-desktop .sasd-screen.on .sasd-toast{animation:sasdToast 5s 1.2s infinite}
+#sas-desktop .sasd-strip{display:flex;align-items:center;gap:10px;background:#0E1411;border:1px solid rgba(255,255,255,.05);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--mute)}
+#sas-desktop .sasd-badge{width:30px;height:30px;border-radius:50%;border:2px solid var(--gold);display:flex;align-items:center;justify-content:center;font:700 11px/1 "Space Grotesk",sans-serif;color:var(--gold);flex:none}
+#sas-desktop .sasd-strip .g{margin-left:auto;display:flex;gap:14px}
+#sas-desktop .sasd-strip .g b{color:var(--cream);font:700 15px/1 "Space Grotesk",sans-serif;margin-left:4px}
+#sas-desktop .sasd-one{flex:1;position:relative;min-height:0}
+#sas-desktop .sasd-one .sasd-pane{position:absolute;inset:0}
+#sas-desktop .sasd-plane{position:absolute;inset:0;width:100%;height:100%}
+#sas-desktop .sasd-plane line{stroke:var(--gold);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:400;stroke-dashoffset:400}
+#sas-desktop .sasd-screen.on .sasd-plane line{animation:sasdDraw 1.2s .4s forwards}
+#sas-desktop .sasd-screen.on .sasd-plane line+line{animation-delay:1.1s}
+#sas-desktop .sasd-scrub{display:flex;align-items:center;gap:10px;font:600 11px/1 "Space Grotesk",sans-serif;color:var(--mute)}
+#sas-desktop .sasd-track{flex:1;height:5px;border-radius:5px;background:#2B3731;position:relative}
+#sas-desktop .sasd-track i{position:absolute;left:0;top:0;bottom:0;width:47%;background:var(--gold);border-radius:5px}
+#sas-desktop .sasd-screen.on .sasd-track i{animation:sasdScrub 4s ease-in-out infinite alternate}
+#sas-desktop .sasd-sc{flex:1;display:grid;grid-template-columns:.9fr 1.1fr;gap:10px;min-height:0}
+#sas-desktop .sasd-card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;min-height:0;overflow:hidden}
+#sas-desktop .sasd-medal{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#sas-desktop .sasd-ring{width:min(118px,60%);aspect-ratio:1;border-radius:50%;border:3px solid var(--gold);display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:inset 0 0 0 6px rgba(201,161,90,.12)}
+#sas-desktop .sasd-ring .n{font:700 clamp(26px,3.4vw,40px)/1 "Space Grotesk",sans-serif;color:var(--cream)}
+#sas-desktop .sasd-ring .t{font-size:10px;letter-spacing:.14em;color:var(--gold);margin-top:4px}
+#sas-desktop .sasd-medal small{display:block;margin-top:10px;font-size:11.5px;color:var(--mute)}
+#sas-desktop .sasd-rows{display:flex;flex-direction:column;gap:7px;font:600 11px/1 "Space Grotesk",sans-serif;color:var(--mute)}
+#sas-desktop .sasd-rows div{display:grid;grid-template-columns:34px 1fr 26px;align-items:center;gap:8px}
+#sas-desktop .sasd-rows u{text-decoration:none;height:6px;border-radius:6px;background:#2B3731;position:relative;overflow:hidden}
+#sas-desktop .sasd-rows u::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:linear-gradient(90deg,#8E7340,var(--gold));border-radius:6px;transform-origin:left;transform:scaleX(0)}
+#sas-desktop .sasd-screen.on .sasd-rows u::after{animation:sasdBar .9s .3s forwards}
+#sas-desktop .sasd-rows em{font-style:normal;color:var(--cream);text-align:right}
+#sas-desktop .sasd-why{margin-top:10px;font-size:11.5px;color:#D3D8D1;border-top:1px solid rgba(255,255,255,.06);padding-top:9px}
+#sas-desktop .sasd-caption{margin-top:12px;font-size:13px;color:var(--mute);text-align:center;min-height:1.5em}
+/* features */
+#sas-desktop .sasd-feats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:clamp(56px,7vw,88px)}
+#sas-desktop .sasd-feat{background:linear-gradient(180deg,rgba(51,68,59,.55),rgba(36,48,42,.35));border:1px solid var(--line);border-radius:14px;padding:24px;transition:border-color .2s,transform .2s}
+#sas-desktop .sasd-feat:hover{border-color:rgba(201,161,90,.6);transform:translateY(-3px)}
+#sas-desktop .sasd-ico{width:42px;height:42px;border-radius:50%;border:1.5px solid var(--gold);display:flex;align-items:center;justify-content:center;color:var(--gold);margin-bottom:16px}
+#sas-desktop .sasd-ico svg{width:20px;height:20px}
+#sas-desktop .sasd-feat h3{font-size:19px;font-weight:700;margin-bottom:8px}
+#sas-desktop .sasd-feat p{font-size:15px}
+/* works-with + lessons band */
+#sas-desktop .sasd-works{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 12px;margin-top:40px;font-size:13px;color:var(--mute)}
+#sas-desktop .sasd-works span{border:1px solid rgba(255,255,255,.08);border-radius:999px;padding:6px 13px;color:#D3D8D1}
+#sas-desktop .sasd-works strong{color:var(--gold);font-weight:600;letter-spacing:.12em;text-transform:uppercase;font-size:11.5px;margin-right:4px}
+#sas-desktop .sasd-band{margin-top:48px;display:grid;grid-template-columns:1.3fr 1fr;gap:24px;align-items:center;border:1px solid var(--line);border-radius:16px;padding:clamp(22px,3vw,34px);background:rgba(201,161,90,.06)}
+#sas-desktop .sasd-band h3{font-size:clamp(22px,2.2vw,28px);font-weight:700}
+#sas-desktop .sasd-band p{margin-top:8px;font-size:15.5px}
+#sas-desktop .sasd-need{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:14.5px;color:#D3D8D1}
+#sas-desktop .sasd-need li{display:flex;gap:10px;align-items:flex-start}
+#sas-desktop .sasd-need li::before{content:"";width:7px;height:7px;margin-top:8px;border-radius:50%;background:var(--gold);flex:none}
+#sas-desktop .sasd-fine{margin-top:22px;text-align:center;font-size:12.5px;color:#88938B}
+@keyframes sasdPulse{50%{opacity:.25}}
+@keyframes sasdToast{0%,8%{opacity:0;transform:translate(-50%,20px)}14%,58%{opacity:1;transform:translate(-50%,0)}66%,100%{opacity:0;transform:translate(-50%,-8px)}}
+@keyframes sasdDraw{to{stroke-dashoffset:0}}
+@keyframes sasdScrub{from{width:18%}to{width:82%}}
+@keyframes sasdBar{to{transform:scaleX(1)}}
+@keyframes sasdProg{from{width:0}to{width:100%}}
+@media (max-width:960px){#sas-desktop .sasd-top{grid-template-columns:1fr}#sas-desktop .sasd-feats{grid-template-columns:1fr 1fr}#sas-desktop .sasd-band{grid-template-columns:1fr}}
+@media (max-width:600px){#sas-desktop .sasd-feats{grid-template-columns:1fr}#sas-desktop .sasd-side{display:none}#sas-desktop .sasd-body{aspect-ratio:4/3.4}#sas-desktop .sasd-btn{width:100%;justify-content:center}#sas-desktop .sasd-strip .g span:first-child{display:none}#sas-desktop .sasd-rec{display:none}}
+@media (prefers-reduced-motion:reduce){#sas-desktop *{animation:none!important;transition:none!important}#sas-desktop .sasd-plane line{stroke-dashoffset:0}#sas-desktop .sasd-rows u::after{transform:none}}
+</style>
+
+<div class="sasd-wrap">
+  <div class="sasd-top">
+    <div>
+      <div class="sasd-eyebrow">Sendaswing Desktop <span class="sasd-pill">Beta</span><span class="sasd-pill free">Free</span></div>
+      <h2 id="sasd-title">Have a golf simulator? <em>Download Sendaswing&nbsp;Desktop.</em></h2>
+      <p class="sasd-lede">I built a swing studio for my own coaching bay, and now you can use it in yours for free. Plug in a camera or two, hit balls, and every swing is saved, replayed in slow motion and graded. You don't need to touch the keyboard.</p>
+      <div class="sasd-ctas">
+        <a class="sasd-btn primary" href="https://github.com/sendaswing/Sendaswing-Desktop/releases/latest" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3V5.5Zm0 13 7.5 1.1v-7H3v5.9Zm8.4 1.2L21 21V12.6h-9.6v7.1ZM11.4 4.3V11.5H21V3l-9.6 1.3Z"/></svg>
+          Download the free beta
+        </a>
+        <a class="sasd-btn ghost" href="#sasd-feats">See what it does ↓</a>
+      </div>
+      <p class="sasd-meta"><b>Windows 10 / 11</b> · Free, no subscription, no trial · Beta 1: it's new, so tell me what breaks</p>
+    </div>
+
+    <div>
+      <div class="sasd-tabs" role="tablist" aria-label="App preview">
+        <button class="sasd-tab" role="tab" aria-selected="true" data-i="0">Capture<span class="sasd-prog"></span></button>
+        <button class="sasd-tab" role="tab" aria-selected="false" data-i="1">Analyze<span class="sasd-prog"></span></button>
+        <button class="sasd-tab" role="tab" aria-selected="false" data-i="2">Scorecard<span class="sasd-prog"></span></button>
+      </div>
+      <div class="sasd-win">
+        <div class="sasd-bar"><i></i><i></i><i></i><span>Sendaswing Desktop</span><em class="sasd-beta">BETA 1</em></div>
+        <div class="sasd-body">
+          <div class="sasd-side" aria-hidden="true"><b></b><b class="on"></b><b></b><b></b><b></b></div>
+          <div class="sasd-stage">
+
+            <!-- SCREEN 1: Capture. Add a screenshot URL in data-img="" to replace this mockup. -->
+            <div class="sasd-screen on" data-img="" data-alt="Sendaswing Desktop Capture screen" data-cap="Hit the ball. The app hears the strike and saves the swing from both cameras.">
+              <div class="sasd-panes">
+                <div class="sasd-pane"><span class="lbl">CAM 1 · FACE-ON</span><span class="sasd-rec">BUFFER 3.0s</span>
+                  <div class="sasd-ph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.2"/></svg>Screenshot: Capture</div></div>
+                <div class="sasd-pane"><span class="lbl">CAM 2 · DOWN-THE-LINE</span><span class="sasd-rec">BUFFER 3.0s</span>
+                  <div class="sasd-ph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.2"/></svg>Screenshot: Capture</div></div>
+              </div>
+              <div class="sasd-toast">✓ Swing 14 saved · 7i · FO + DL</div>
+              <div class="sasd-strip"><span class="sasd-badge">7i</span>Impact trigger: listening<div class="g"><span>Shot<b>88</b></span><span>Session<b>82</b></span></div></div>
+            </div>
+
+            <!-- SCREEN 2: Analyze -->
+            <div class="sasd-screen" data-img="" data-alt="Sendaswing Desktop Analyze screen" data-cap="Scrub frame by frame, flip it, slow it down and draw on it.">
+              <div class="sasd-one"><div class="sasd-pane"><span class="lbl">7i · FO · SWING 14</span>
+                <div class="sasd-ph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 20 20 4M14 4h6v6"/></svg>Screenshot: Analyze</div>
+                <svg class="sasd-plane" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><line x1="14" y1="54" x2="74" y2="10"/><line x1="40" y1="56" x2="58" y2="8"/></svg>
+              </div></div>
+              <div class="sasd-scrub"><span>0.25×</span><div class="sasd-track"><i></i></div><span>Frame 142 / 300</span></div>
+            </div>
+
+            <!-- SCREEN 3: Scorecard -->
+            <div class="sasd-screen" data-img="" data-alt="Sendaswing Desktop Scorecard screen" data-cap="Each shot is graded against your own normal numbers for that club.">
+              <div class="sasd-sc">
+                <div class="sasd-card sasd-medal"><div class="sasd-ring"><span class="n">86</span><span class="t">ALL-TIME</span></div><small>Session 82 · Last shot 91</small></div>
+                <div class="sasd-card">
+                  <div class="sasd-rows">
+                    <div><span>DR</span><u style="--w:74%"></u><em>74</em></div>
+                    <div><span>3W</span><u style="--w:69%"></u><em>69</em></div>
+                    <div><span>7i</span><u style="--w:88%"></u><em>88</em></div>
+                    <div><span>PW</span><u style="--w:81%"></u><em>81</em></div>
+                    <div><span>52°</span><u style="--w:77%"></u><em>77</em></div>
+                  </div>
+                  <p class="sasd-why">“Pull draw, 9 yds left. The face was 3° closed to the path.”</p>
+                </div>
+              </div>
+              <div class="sasd-strip"><span class="sasd-badge">7i</span>Shot from GSPro · 152 carry<div class="g"><span>Shot<b>91</b></span><span>Club<b>88</b></span></div></div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+      <p class="sasd-caption" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <div class="sasd-feats" id="sasd-feats">
+    <div class="sasd-feat"><div class="sasd-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v4M5 8l2.5 2.5M19 8l-2.5 2.5"/><circle cx="12" cy="15" r="5"/></svg></div>
+      <h3>Hands-free capture</h3><p>The app listens for impact and keeps the 3 seconds before and 2 after from every camera. Then it plays the swing back in slow motion while you tee up the next ball.</p></div>
+    <div class="sasd-feat"><div class="sasd-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="8" height="12" rx="1.5"/><rect x="13" y="6" width="8" height="12" rx="1.5"/></svg></div>
+      <h3>Face-on + down-the-line</h3><p>See both angles of the same swing side by side, starting together. Webcams work, and so do the USB cameras most home bays already have.</p></div>
+    <div class="sasd-feat"><div class="sasd-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 18 20 6M4 12h4M16 18h4"/></svg></div>
+      <h3>Frame-by-frame analysis</h3><p>Scrub to the exact frame with no lag, then draw lines and angles over the swing. Phone videos are converted on import so they scrub just as smoothly.</p></div>
+    <div class="sasd-feat"><div class="sasd-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></svg></div>
+      <h3>The Scorecard</h3><p>Every shot gets a 0–100 grade, judged against your own normal numbers for that club. You also get a plain-English reason for each miss, plus an all-time rating to chase.</p></div>
+    <div class="sasd-feat"><div class="sasd-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 4v16M17 4v16M7 9h10M7 15h10"/></svg></div>
+      <h3>Side by side with the tour</h3><p>Pull up any of 150+ tour swings next to your own, right in the app.</p></div>
+    <div class="sasd-feat"><div class="sasd-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></svg></div>
+      <h3>Phone to PC by QR code</h3><p>Filmed it on the course? Scan the code on screen and send the video straight from your phone. It doesn't need to be on the same Wi-Fi.</p></div>
+  </div>
+
+  <div class="sasd-works"><strong>Plays nice with</strong><span>GSPro</span><span>Trackman</span><span>Garmin R10</span><span>Uneekor</span><span>Foresight FSX</span><span>E6 Connect</span><span>Launch-monitor CSV exports</span><span>OBS streaming</span></div>
+
+  <div class="sasd-band">
+    <div>
+      <h3>Want a coach's eye on it?</h3>
+      <p>Send a Swing is built into the app. When you find a swing you want looked at, send it to me from the SaS tab. You'll get your custom video back in 48–72 hours.</p>
+    </div>
+    <ul class="sasd-need">
+      <li>A Windows 10 or 11 PC</li>
+      <li>One or two USB cameras (or just import phone videos)</li>
+      <li>Optional: a launch monitor or sim software for shot grades</li>
+    </ul>
+  </div>
+
+  <p class="sasd-fine">Beta 1 is new software. During the beta, Windows may warn about an "unknown publisher". Click <b>More info → Run anyway</b>.</p>
+</div>
+
+<script>
+(function(){
+  var root=document.getElementById('sas-desktop'); if(!root||root.dataset.ready) return; root.dataset.ready='1';
+  var tabs=[].slice.call(root.querySelectorAll('.sasd-tab')), screens=[].slice.call(root.querySelectorAll('.sasd-screen')), cap=root.querySelector('.sasd-caption');
+  var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches, cur=0, timer=null, auto=!reduce, DUR=6000;
+  screens.forEach(function(s){ var u=s.getAttribute('data-img'); if(u){ s.innerHTML=''; s.classList.add('has-img'); var im=new Image(); im.src=u; im.alt=s.getAttribute('data-alt')||''; im.loading='lazy'; s.appendChild(im);} });
+  function show(i){
+    cur=i;
+    screens.forEach(function(s,k){ s.classList.toggle('on',k===i); });
+    tabs.forEach(function(t,k){ t.setAttribute('aria-selected',k===i?'true':'false'); var p=t.querySelector('.sasd-prog'); p.style.animation='none'; void p.offsetWidth; p.style.animation=(auto&&k===i)?('sasdProg '+DUR+'ms linear forwards'):'none'; });
+    cap.textContent=screens[i].getAttribute('data-cap')||'';
+    clearTimeout(timer); if(auto) timer=setTimeout(function(){ show((cur+1)%screens.length); },DUR);
+  }
+  tabs.forEach(function(t,k){ t.addEventListener('click',function(){ auto=false; show(k); }); });
+  show(0);
+})();
+</script>
+</section>
+<!-- ===== end Sendaswing Desktop section ===== -->

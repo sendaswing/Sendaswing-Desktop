@@ -9,6 +9,43 @@ import { AutoCleanSettings } from './AutoCleanSettings'
 /** Keys Analyze already uses — binding a hotkey to one of these would break playback controls. */
 const RESERVED_KEYS = new Set([' ', 'ArrowLeft', 'ArrowRight', ',', '.', 'j', 'k', 'l', 'Escape'])
 const REPLAY_SPEEDS = [0.1, 0.25, 0.5, 1]
+const UI_SCALES: Array<[number, string]> = [[0.8, '80%'], [0.9, '90%'], [1, 'Auto'], [1.1, '110%'], [1.25, '125%'], [1.5, '150%']]
+
+/**
+ * Interface size (Dec 3 2026). The app already sizes itself to the screen it's
+ * on (main/windowFit.ts: 1080p = 100%, 4K = 200%); this makes it smaller or
+ * bigger than that, on every screen.
+ */
+function InterfaceSize() {
+  const api = (window as any).electronAPI?.uiScale
+  const [info, setInfo] = useState<{ scale: number; auto: number; zoom: number } | null>(null)
+  useEffect(() => { void api?.get().then(setInfo) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!api) return null
+  const pick = async (v: number): Promise<void> => setInfo(await api.set(v))
+  return (
+    <div>
+      <h2 className="text-sm font-medium text-white/60 mb-1">Interface size</h2>
+      <p className="text-xs text-white/30 mb-3">
+        Sendaswing sizes itself to the screen it's on{info ? ` (this screen: ${Math.round(info.auto * 100)}%)` : ''} and
+        re-sizes when you drag it to another screen. Make everything smaller or bigger here.
+      </p>
+      <div className="flex gap-1 bg-black/30 border border-white/10 rounded-lg px-3 py-2">
+        {UI_SCALES.map(([v, label]) => (
+          <button
+            key={v}
+            onClick={() => void pick(v)}
+            className={cn(
+              'px-3 py-1.5 rounded text-xs transition-colors',
+              info && Math.abs(info.scale - v) < 0.01 ? 'bg-accent-500/25 text-white/90' : 'bg-white/5 text-white/50 hover:bg-white/10 hover:text-white/80'
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 function HotkeyButton({ value, other, onChange }: { value: string; other: string; onChange: (k: string) => void }) {
   const [listening, setListening] = useState(false)
@@ -197,7 +234,7 @@ export function SettingsView() {
       <h1 className="text-base font-semibold text-white/80 mb-4 tracking-wide uppercase">Settings</h1>
 
       <div className="max-w-2xl space-y-3">
-        <Category id="general" title="General" icon={<Home size={15} />} summary="Start screen">
+        <Category id="general" title="General" icon={<Home size={15} />} summary="Start screen · interface size">
           <section className="space-y-3">
             <div>
               <h2 className="text-sm font-medium text-white/60 mb-1 flex items-center gap-1.5"><Home size={14} /> Start Screen</h2>
@@ -220,6 +257,7 @@ export function SettingsView() {
                 </button>
               ))}
             </div>
+            <InterfaceSize />
           </section>
         </Category>
         <Category id="folders" title="Folders" icon={<FolderOpen size={15} />} summary="Swing Database and Library folders · clean up old swings">

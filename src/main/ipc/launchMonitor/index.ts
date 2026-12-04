@@ -199,6 +199,9 @@ export function registerLaunchMonitorHandlers(mainWindow: BrowserWindow): void {
     }
   })
 
+  /** A strike was heard on Capture: look at the sim screen fast for a few seconds */
+  ipcMain.on('lm:scan-hint', () => scanner?.hint())
+
   /** Screens for the "which screen is the sim on" picker (with small pictures). */
   ipcMain.handle('lm:scan-displays', () => ScreenScanner.displaysWithThumbs())
 

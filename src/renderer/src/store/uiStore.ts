@@ -12,6 +12,9 @@ interface UiStore {
   /** The OBS stream window is open. */
   streamWindowOpen: boolean
   setStreamWindowOpen: (open: boolean) => void
+  /** The Scorecard mini window (always on top) is open. */
+  miniWindowOpen: boolean
+  setMiniWindowOpen: (open: boolean) => void
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null
@@ -27,5 +30,7 @@ export const useUiStore = create<UiStore>()((set) => ({
     toastTimer = setTimeout(() => set({ toast: null }), kind === 'error' ? 6000 : 2500)
   },
   streamWindowOpen: false,
-  setStreamWindowOpen: (streamWindowOpen) => set({ streamWindowOpen })
+  setStreamWindowOpen: (streamWindowOpen) => set({ streamWindowOpen }),
+  miniWindowOpen: false,
+  setMiniWindowOpen: (miniWindowOpen) => set({ miniWindowOpen })
 }))

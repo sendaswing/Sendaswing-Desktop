@@ -105,6 +105,11 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 ### Scorecard + sim screen reading
 - [ ] **Read the sim screen is on by default** — at a bay with Trackman: pick TPS or Range → **Check tiles now** → hit 5 shots → each lands in the Scorecard once
 - [ ] On a PC with no sim open → no popups about missing tiles
+- [ ] **Popups (Dec 3):** none at startup or when you open the Scorecard tab; a warning only after new numbers have been read, and each warning only once per run
+- [ ] **Capture light (Dec 3):** left of Capture's footer — green "Watching the sim screen for the next shot" · gold "Strike heard · reading the shot…" · "Shot read ✓ 152 yd" · amber when paused or a problem
+- [ ] **Analyze (Dec 3):** shows only the shot tied to the swing(s) open (two side by side = both); a swing with no shot says so
+- [ ] **Scorecard mini window (Dec 3):** sidebar **Mini** → small box on top of GSPro · 4 versions on its top bar (all-time, session, last shot, all three) · drag it to any screen, it opens there next time · over the sim's numbers it turns amber ("drag me aside") and shots wait
+- [ ] **4K projector (Dec 3):** **Check tiles now** finds the tiles; shots read like on a 1080p screen
 - [ ] Home sim (GSPro) still works; GSPro OpenConnect / Garmin R10 if you use them
 - [ ] Buffered capture + screen reading → "Shot tied to swing N"; open the swing in Analyze → its numbers sit in the bottom bar
 - [ ] Club picker shows the golfer's bag; a 52° or 4H gets graded
@@ -117,6 +122,7 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 - [ ] Library opens on Pro Library; downloads work; Favorites filters; My Folder
 - [ ] Home: today's swings, earlier days, golfer filter, right panel widgets collapse
 - [ ] Settings groups open/close and are remembered
+- [ ] **Window fits the screen (Dec 3):** 4K projector looks like a 1080p screen (everything 2× bigger) · drag to another screen → resizes to suit · Settings → General → **Interface size** · opens where you left it
 
 ### Stress (let the beta run)
 - [ ] A full lesson: 45 minutes, 30+ saved swings, lots of review → still smooth, nothing missing after a restart
@@ -128,7 +134,10 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 
 - **GLGC Dec 3 — fix built, check it at the bay:** 9-iron shots with a high smash (1.37–1.43) got no grade → now graded; only a truly impossible smash is ignored, and the shot is still graded.
 - **GLGC Dec 3 — fix built, check it at the bay:** Trackman numbers lost their decimal point (972 for 97.2) or minus sign → screen is now read in black and white, decimals put back, a wrong side number no longer throws the whole shot away.
-- **GLGC Dec 3 — still to do:** "Only for me" install tried to write to Program Files · icons wrong after install · window doesn't fit the screen it's on.
+- **GLGC Dec 3 — still to do:** "Only for me" install tried to write to Program Files · icons wrong after install.
+- **GLGC Dec 3 — fix built, check it:** window didn't fit the screen it's on → now sized and zoomed to each screen.
+- **Dec 3 — fix built, check it:** "missing data" popup every time the Scorecard tab opened (Sendaswing's own window was over the sim's numbers and got read) → reading pauses while Sendaswing covers the tiles.
+- **Dec 3 — fix built, check it:** with a 4K screen connected, the sim screen was grabbed at 4K and a whole 4K picture is too big for Windows' text reading → each screen at its own size, big pictures shrunk for reading.
 
 ### Beta feedback
 *(who, what they said, fixed?)*
@@ -154,6 +163,7 @@ Merge it into main only after Beta 1 has shipped.
 - [ ] **Try Log in with sendaswing.com** (on the branch): in `.env` add `MAIN_VITE_SAS_SITE=https://staging-0dfc-sendaswing.wpcomstaging.com`, run `npm run dev`, Who's hitting? → **Log in with sendaswing.com**
 - [ ] When happy: Claude installs the plugin on the live site and puts the leaderboard codes on the Leaderboards page
 - [ ] Guest: should guest **swing videos** also be cleared (Scorecard shots already aren't kept)?
+- [ ] **Screen-reading reports to sendaswing.com** (Brendan, Dec 4: **on in the beta, off switch in Settings**): each PC quietly sends what screen reading saw — sim, screen size, where the tiles were, misreads (no pictures, no golfer names) — so the reader can be improved for every setup. Needs a sas-connect plugin update + the app side. Mention it in the tester note
 - [ ] Scorecard engine updates as beta testing finds them
 - [ ] Clean-up items (tell Claude which ones)
 
@@ -209,6 +219,8 @@ Merge it into main only after Beta 1 has shipped.
 - Full bay mode: big golfer/club buttons, unmistakable ready / recording / saved, pedal or keyboard trigger
 - GHIN handicap lookup (needs USGA approval) · share profiles between PCs
 - Phone upload page redesign (works fine now; nicer on the phone)
+- **Google Drive backup of favorites** (Dec 3): golfer connects their own Google Drive on their Profile → every starred swing is copied to `Sendaswing / Favorites / <date>` in their Drive. Uses Google's narrowest permission (only files the app made). To decide: upload a smaller playback copy or the full studio file · keep or remove the Drive copy when a swing is unstarred · upload FO + DL together. Needs a Google Cloud project + sign-in screen set up (one time)
+- **Sign in with Google to create a sendaswing.com account** (Dec 3): a "Continue with Google" button on the sendaswing.com sign-up / log-in pop-up. Pairs with the Drive backup (same Google setup)
 
 **Install + app**
 - Auto-update (signing is done, so this is the next install step)
@@ -247,4 +259,4 @@ Merge it into main only after Beta 1 has shipped.
 
 ## Already decided (don't revisit)
 
-Dates in folders use dashes (`2026-12-01`) · Clubs are the badge set: each player has a bag, files are named by the exact club (`7i-FO-01`), every club is graded and learns on its own · MIT open-source license · Swing Database: one folder, Golfer → Date · Pro Library reads your public Drive folder · Phone upload goes through the Cloudflare relay only · Library keeps Favorites + Pro Library + one folder · SaS tab shows the live website until after v1 · Beta order: home sim → Granite Links (staff first) → semi-private · Drawings last for the app run only · Imports and phone videos stay with the golfer they were started for · Email optional on profiles in Beta 1 (**required from v1.0.1, with a username**), right/left-handed required · Golfers log out after 30 min idle unless they stay signed in · **No coach PIN** (Dec 2) · Read the sim screen is **on by default** (Dec 2) · Every Standard recording is converted to the studio format at its real frame rate · **Installers are built by GitHub and signed with Azure** in your name (Dec 3) — no building on bbgolf or BEEF, no Smart App Control changes
+Dates in folders use dashes (`2026-12-01`) · Clubs are the badge set: each player has a bag, files are named by the exact club (`7i-FO-01`), every club is graded and learns on its own · MIT open-source license · Swing Database: one folder, Golfer → Date · Pro Library reads your public Drive folder · Phone upload goes through the Cloudflare relay only · Library keeps Favorites + Pro Library + one folder · SaS tab shows the live website until after v1 · Beta order: home sim → Granite Links (staff first) → semi-private · Drawings last for the app run only · Imports and phone videos stay with the golfer they were started for · Email optional on profiles in Beta 1 (**required from v1.0.1, with a username**), right/left-handed required · Golfers log out after 30 min idle unless they stay signed in · **No coach PIN** (Dec 2) · Read the sim screen is **on by default** (Dec 2) · Every Standard recording is converted to the studio format at its real frame rate · **Installers are built by GitHub and signed with Azure** in your name (Dec 3) — no building on bbgolf or BEEF, no Smart App Control changes · Screen-reading popups: none until new numbers are read, each warning once per run (Dec 3) · Analyze shows only shots tied to the swing(s) open (Dec 3) · Scorecard mini window (always on top, 4 versions) instead of pinning the whole app on top (Dec 3) · Screen-reading reports to sendaswing.com: **on in the beta, can be turned off in Settings** (Dec 4)

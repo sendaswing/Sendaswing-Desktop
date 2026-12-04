@@ -3,7 +3,7 @@ import { Trash2, Info, KeyRound, Check } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
 import { emptyProfile, sameName, usePlayerStore, DEFAULT_BAG, USERNAME_RE, type PlayerProfile } from '../../store/playerStore'
 import { BagSetup } from './BagEditor'
-import { TERMS_TEXT, TERMS_TITLE, TERMS_VERSION } from '../../../../shared/terms'
+import { TERMS_TEXT, TERMS_TITLE } from '../../../../shared/terms'
 import { useSwingDbStore } from '../../store/swingDbStore'
 
 /**
@@ -24,6 +24,13 @@ import { useSwingDbStore } from '../../store/swingDbStore'
  * else is optional. Stay signed in sits below the fields.
  *
  * Parents should pass key={profile id} so switching players resets the form.
+ *
+ * Dec 3 2026 (Brendan): no more names. The USERNAME is the golfer's name in the
+ * app (profile name, Swing Database folder, everything shown). There's no Name
+ * field; saving sets name = username (and renames the folder when it changes).
+ * Linked profiles show their sendaswing.com username + email read-only: the
+ * site is where they're changed. New golfers sign up through the sendaswing.com
+ * pop-up (lib/online/account.ts signUpOrLogIn), not this form.
  */
 /** "12.4", "+1.2", "54", "0": WHS handicap index range is +10 to 54. */
 const HANDICAP_RE = /^\+?\d{1,2}(\.\d)?$/
@@ -62,7 +69,7 @@ function Section({ title, children, note }: { title: string; children: React.Rea
   )
 }
 
-/** "I agree to the Terms & Conditions" — the only sign-up checkbox; the terms say 18+ use (Dec 3 2026). */
+/** "I agree to the Terms & Conditions" checkbox. Not used since Dec 3 2026 (signing up on sendaswing.com agrees); kept for later. */
 export function TermsAgree({ value, onChange, error }: { value: boolean; onChange: (v: boolean) => void; error?: string }) {
   const [open, setOpen] = useState(false)
   return (
@@ -178,11 +185,6 @@ export function ProfileForm({
 
   const errors = useMemo(() => {
     const e: Partial<Record<'name' | 'username' | 'handicap' | 'ghin' | 'email' | 'handedness' | 'terms', string>> = {}
-    const name = p.name.trim()
-    if (!name) e.name = 'Enter a name'
-    else if (/[\\/:*?"<>|]/.test(name)) e.name = 'Leave out \\ / : * ? " < > | (it becomes a folder name)'
-    else if (name.toLowerCase() === 'guest') e.name = '"Guest" is used for sessions with no player'
-    else if (players.some((x) => x.id !== p.id && sameName(x.name, name))) e.name = 'There is already a player with this name'
     if (p.handicap.trim() && !HANDICAP_RE.test(p.handicap.trim())) e.handicap = 'Use a number like 12.4, or +1.2 for a plus handicap'
     else if (p.handicap.trim() && !p.handicap.startsWith('+') && parseFloat(p.handicap) > 54) e.handicap = 'Handicap index tops out at 54'
     if (p.ghin.trim() && !/^\d{5,10}$/.test(p.ghin.trim())) e.ghin = 'Numbers only'
@@ -191,7 +193,8 @@ export function ProfileForm({
     const uname = (p.username ?? '').trim()
     if (!uname) e.username = 'Pick a username (shown on leaderboards)'
     else if (!USERNAME_RE.test(uname)) e.username = '3–20 letters, numbers, . or _ (no spaces)'
-    else if (players.some((x) => x.id !== p.id && (x.username ?? '').trim().toLowerCase() === uname.toLowerCase())) e.username = 'That username is taken on this PC'
+    else if (uname.toLowerCase() === 'guest') e.username = '"Guest" is used for sessions with no player'
+    else if (players.some((x) => x.id !== p.id && ((x.username ?? '').trim().toLowerCase() === uname.toLowerCase() || sameName(x.name, uname)))) e.username = 'That username is taken on this PC'
     if (!p.email.trim()) e.email = 'Enter an email (it’s your login for the app and sendaswing.com)'
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email.trim())) e.email = 'Check the email address'
     // One profile per email (Dec 1 2026): a second profile would start the golfer's Scorecard over
@@ -202,15 +205,13 @@ export function ProfileForm({
     // Required on new profiles (older profiles saved without them can still be edited)
     // Handedness is needed by every Scorecard reading (draw vs fade, open vs closed): required on every save
     if (!p.handedness) e.handedness = 'Pick right- or left-handed'
-    // Terms (which state 18+ use, Dec 3 2026): required on new profiles; older ones are asked but not blocked
-    if (isNew && !p.termsAcceptedAt) e.terms = 'Agree to the Terms & Conditions to create a profile'
+    // Terms: agreed by signing up on sendaswing.com (no checkbox in the app, Dec 3 2026)
     return e
   }, [p, players, isNew])
   const hasErrors = Object.keys(errors).length > 0
   // "Missing" errors (name, email, handed) wait until Save on a fresh form; everything else shows as you type
   const err = (k: keyof typeof errors) => {
     if (touched) return errors[k]
-    if (k === 'name' && !p.name.trim()) return undefined
     if (k === 'email' && !p.email.trim() && isNew) return undefined
     if (k === 'username' && !(p.username ?? '').trim() && isNew) return undefined
     if (k === 'handedness' && isNew) return undefined
@@ -218,7 +219,8 @@ export function ProfileForm({
     return errors[k]
   }
 
-  const renamed = !!original && !sameName(original.name, p.name) && recordingNames.some((n) => sameName(n, original.name))
+  const linked = !!p.onlineAccountId
+  const renamed = !!original && !sameName(original.name, (p.username ?? '').trim()) && recordingNames.some((n) => sameName(n, original.name))
 
   const save = async () => {
     setTouched(true)
@@ -230,6 +232,9 @@ export function ProfileForm({
     const latestBag = players.find((x) => x.id === p.id)?.bag ?? (p.bag.length ? p.bag : [...DEFAULT_BAG])
     const out: PlayerProfile = {
       ...p,
+      // The username is the golfer's name (and folder) in the app
+      name: (p.username ?? '').trim() || p.name.trim(),
+      username: (p.username ?? '').trim(),
       bag: latestBag,
       handicap: p.handicap.trim(),
       ghin: p.ghin.trim(),
@@ -285,13 +290,21 @@ export function ProfileForm({
       onSubmit={(e) => { e.preventDefault(); void save() }}
     >
       <Section title="Basics">
-        <Field label="Name" required={isNew} error={err('name')} hint={renamed ? undefined : 'Used as this player’s folder name in the Swing Database'} wide>
-          <input ref={firstRef} className={inputCls} value={p.name} onChange={(e) => set('name', e.target.value)} placeholder="John Smith" />
+        <Field label="Username" required error={err('username')} hint={err('username') ? undefined : linked ? 'From their sendaswing.com account. Shown on leaderboards and used as their folder name.' : 'Shown on leaderboards and used as their folder name'} wide>
+          <input
+            ref={firstRef}
+            className={cn(inputCls, linked && 'opacity-70 cursor-not-allowed')}
+            value={p.username ?? ''}
+            readOnly={linked}
+            onChange={(e) => set('username', e.target.value.replace(/\s+/g, ''))}
+            placeholder="birdiemaker22"
+            maxLength={20}
+          />
         </Field>
         {renamed && (
           <p className="col-span-2 -mt-1 flex gap-2 text-[11px] text-amber-400/90">
             <Info size={13} className="shrink-0 mt-px" />
-            Saving renames {original!.name}’s swing folder to “{p.name.trim()}” too. Their swings and Scorecard stay with them.
+            Saving renames {original!.name}’s swing folder to “{(p.username ?? '').trim()}” too. Their swings and Scorecard stay with them.
           </p>
         )}
         <Field label="Handed" required group error={err('handedness')} hint={p.handedness ? undefined : 'The Scorecard needs this to read draws, fades and face angles'}>
@@ -316,11 +329,8 @@ export function ProfileForm({
             ))}
           </div>
         </Field>
-        <Field label="Username" required error={err('username')} hint={err('username') ? undefined : 'Shown on leaderboards'}>
-          <input className={inputCls} value={p.username ?? ''} onChange={(e) => set('username', e.target.value.replace(/\s+/g, ''))} placeholder="birdiemaker22" maxLength={20} />
-        </Field>
         <Field label="Email" required error={err('email')} hint={err('email') ? undefined : 'Your login for the app and sendaswing.com'}>
-          <input type="email" className={inputCls} value={p.email} onChange={(e) => set('email', e.target.value)} placeholder="name@email.com" />
+          <input type="email" className={cn(inputCls, linked && 'opacity-70 cursor-not-allowed')} value={p.email} readOnly={linked} onChange={(e) => set('email', e.target.value)} placeholder="name@email.com" />
         </Field>
         {!setup && (
           <>
@@ -368,14 +378,6 @@ export function ProfileForm({
       )}
 
       {setup && <BagSetup bag={p.bag} onChange={(b) => set('bag', b)} />}
-
-      {(isNew || !original?.termsAcceptedAt) && (
-        <TermsAgree
-          value={!!p.termsAcceptedAt}
-          onChange={(v) => setP((x) => ({ ...x, termsAcceptedAt: v ? new Date().toISOString() : '', termsVersion: v ? TERMS_VERSION : '' }))}
-          error={err('terms')}
-        />
-      )}
 
       <SignInSetting value={p.staySignedIn} onChange={(v) => set('staySignedIn', v)} />
 

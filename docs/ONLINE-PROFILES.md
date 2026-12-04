@@ -9,6 +9,15 @@ compete: highest rating, fastest ball speed, longest carry, most 100s, Sim round
 course. Tied to their **sendaswing.com account**, so the app, the website and the Sim share one
 identity.
 
+## Dec 3 2026 update — usernames only (D28)
+
+No more names anywhere: an account is a **username + email + password** (+ Terms), and in the
+app a golfer *is* their username (profile, folder, everything shown). New golfers are made only
+through the sendaswing.com pop-up, whose page shows **Create your account first and Log in right
+below**; either one links the PC in one step. The site's `/login/` page uses the same form
+(`[sas_account]`). Older profiles take their username (folder renamed) when they link. Offline →
+Guest. Plugin 0.2.0 is on the **live** site. Where this file says "name" below, read "username".
+
 ## What goes online — and what doesn't
 
 | Goes online (light, a few KB per golfer) | Stays on the PC |

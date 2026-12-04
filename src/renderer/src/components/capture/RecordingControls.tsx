@@ -15,6 +15,7 @@ import { cn } from '../../lib/utils/cn'
 import { ScorecardWidget } from '../scorecard/ScorecardWidget'
 import { ScorecardPopover, useTodayItems } from '../scorecard/ScorecardPopover'
 import { FirstTimeTip } from '../common/FirstTimeTip'
+import { ShotWatchPill } from './ShotWatchPill'
 import type { GridLayout } from '../../types/camera'
 
 const LAYOUTS: Array<{ layout: GridLayout; icon: React.ComponentType<any>; label: string }> = [
@@ -81,7 +82,10 @@ export function RecordingControls() {
       {scOpen && <ScorecardPopover items={todayItems} title="Scorecard · today" onClose={() => setScOpen(false)} />}
       {/* Club + Scorecard strip (centre, club just left of it) · player (right) */}
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-        <div />
+        {/* Is the app watching for the next shot's numbers? (Dec 3 2026) */}
+        <div className="flex justify-start min-w-0">
+          <ShotWatchPill />
+        </div>
         <div className="flex items-center justify-center gap-2 min-w-0">
           {/* Club for the next swing: badges from the player's bag (also the Scorecard's club) */}
           <div className="relative flex items-center shrink-0">

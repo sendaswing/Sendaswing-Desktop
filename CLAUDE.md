@@ -82,6 +82,11 @@ Core workflows the app supports:
   (case-insensitive; "Guest" is reserved). `activePlayer` (persisted) is whose
   folder captures/imports go into; `openProfile(name | NEW_PROFILE)` picks what
   the tab shows next. Each profile has **staySignedIn**.
+- **Golfers = sendaswing.com usernames** (Dec 3 2026, D28): no names. New golfers
+  only via `signUpOrLogIn()` (lib/online/account.ts) → the sendaswing.com pop-up
+  (Create your account first, Log in below; plugin `wordpress/sas-connect` 0.2.0,
+  live). Profile name = username = Swing Database folder; ProfileForm has no
+  Name field. Offline → Guest.
 - **Launch flow** (`layout/SwingRootSetup.tsx` then `layout/LaunchGate.tsx`,
   once per app run via a sessionStorage flag): step 1 pick the Swing Database
   folder → step 2 create your profile (required when there are none) → on
@@ -390,6 +395,20 @@ Core workflows the app supports:
   3–4 = 2×2); on Analyze it replays the swing — every angle of the latest
   buffered swing, all starting together at the replay speed, looping, kept in
   sync. Optional LIVE / REPLAY / FO·DL labels. Double-click = fullscreen.
+- **Scorecard mini window** (Dec 3 2026, `components/scorecard/mini/`) — a
+  small frameless box that stays on top of the sim (`setAlwaysOnTop(true,
+  'screen-saver')` for window name `sas-scorecard-mini` in `src/main/index.ts`;
+  no taskbar button). Opened with the sidebar **Mini** button or the strip's
+  picture-in-picture button. Built like the Stream window (window.open, same
+  JS realm, inline styles, reads the Scorecard store only). Four versions on
+  its top bar: all-time · session · last shot · all three; version + position
+  in localStorage `sas-mini-scorecard`; changing version reopens it at the new
+  size in the same spot. Title `SaS Scorecard` is how screen reading knows it.
+  **Screen reading pauses while any Sendaswing window that is focused or on
+  top covers the sim's tile areas** (`coveredByUs` in `screenScan.ts`; the mini
+  window shows "Over the sim's numbers — drag me aside"), and a problem found
+  on a shot read must repeat on the next read before the popup opens
+  (`raiseSteady`).
 - **Hotkeys** (rebindable in Settings): **Tab** toggles Live (Capture) ⇄
   Replay (Analyze); **S** on the Capture screen saves a buffered swing (or
   starts/stops a Standard recording). Handled in `hooks/useGlobalHotkeys.ts`.

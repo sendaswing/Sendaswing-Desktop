@@ -119,6 +119,10 @@ class Controller {
   async trigger(at: number = performance.now()): Promise<void> {
     if (!this.armed || this.capturing || !this.cameras.length) return
     this.capturing = true
+    // A swing just happened: screen reading looks fast for the shot's numbers,
+    // and Capture's "watching for the shot" light shows it (ShotWatchPill)
+    ;(window as any).electronAPI?.launchMonitor?.scanHint?.()
+    window.dispatchEvent(new CustomEvent('sas:strike'))
     this.mic?.suppress()
     this.updateStatus()
 

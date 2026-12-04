@@ -59,12 +59,12 @@ export function OnlineProfileCard({ profile }: { profile?: PlayerProfile }) {
       ) : (
         <>
           <p className="text-xs text-white/50 leading-relaxed">
-            One account for the app and sendaswing.com: log in (or sign up) once and your rating, records and
-            rounds can go on the leaderboards. Your videos stay on this PC.
+            Golfers are now their Sendaswing username. Sign up (or log in) once: this profile, its swing
+            folder and Scorecard take the account’s username, and the rating can go on leaderboards. Videos stay on this PC.
           </p>
           <button onClick={() => void link()} disabled={busy || !profile}
-            className="self-start flex items-center gap-1.5 px-3 py-1.5 rounded bg-gold-500/15 hover:bg-gold-500/25 text-xs text-gold-300 disabled:opacity-50">
-            <Link2 size={13} /> {busy ? 'Waiting for the log-in window…' : 'Log in with sendaswing.com'}
+            className="self-start flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 text-xs font-semibold text-forest-950 disabled:opacity-50">
+            <Link2 size={13} /> {busy ? 'Finish in the sign-up window…' : 'Sign up or log in'}
           </button>
         </>
       )}

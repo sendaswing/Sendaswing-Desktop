@@ -2,8 +2,13 @@
  * Analyze's footer (Brendan, Dec 1 2026), laid out like Capture's: the club
  * picker just left of centre, then the Scorecard strip. When the swing on
  * screen was hit with a launch-monitor shot, the strip is that shot (grade,
- * club, main numbers, shape); otherwise it's today's Scorecard strip. Click it
- * for the Scorecard popup above the footer (components/scorecard/ScorecardPopover).
+ * club, main numbers, shape). Click it for the Scorecard popup above the
+ * footer (components/scorecard/ScorecardPopover).
+ *
+ * Dec 3 2026 (Brendan): Analyze only shows shots tied to the swing(s) open —
+ * both panels when two are side by side (FO + DL of one swing share a shot, so
+ * it's listed once). No tied shot = a plain "No shot with this swing" note,
+ * not today's whole Scorecard.
  *
  * Read-only: it never touches the video, the scrubber or the cameras.
  */
@@ -12,8 +17,7 @@ import { Link2, Clock, Info, Target } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
 import { useClipShots, type ClipShot } from '../../lib/scorecard/useClipShots'
 import { gradeColor } from '../../lib/scorecard/useScorecard'
-import { ScorecardWidget } from '../scorecard/ScorecardWidget'
-import { ScorecardPopover, useTodayItems, type PopoverItem } from '../scorecard/ScorecardPopover'
+import { ScorecardPopover, type PopoverItem } from '../scorecard/ScorecardPopover'
 import { ClubBadge } from '../common/ClubBadge'
 import { ClubSelect } from '../common/ClubSelect'
 import { clubLabel, isNoClub } from '../../../../shared/clubs'
@@ -92,23 +96,28 @@ function ShotStrip({ item, count, onOpen, open }: { item: ClipShot; count: numbe
 }
 
 /** The footer bar under Analyze's video(s). */
-export function ShotFooter({ filePath }: { filePath: string | null | undefined }) {
-  const { items } = useClipShots(filePath)
-  const today = useTodayItems()
+export function ShotFooter({ filePath, otherPath }: { filePath: string | null | undefined; otherPath?: string | null }) {
+  const { items: mine } = useClipShots(filePath)
+  const { items: other } = useClipShots(otherPath && otherPath !== filePath ? otherPath : null)
+  // Both panels' shots, each shot once (two angles of one swing share it)
+  const items = useMemo(() => {
+    const seen = new Set<string>()
+    return [...mine, ...other].filter((x) => (seen.has(x.shot.id) ? false : (seen.add(x.shot.id), true)))
+  }, [mine, other])
   const [open, setOpen] = useState(false)
   const pendingClub = useRecordingStore((s) => s.pendingClub)
   const activePlayer = usePlayerStore((s) => s.activePlayer)
   const bag = useBag(activePlayer)
 
-  // The popup shows this swing's shot(s) when it has any, else today's shots
+  // The popup shows only the shot(s) tied to the swing(s) open
   const popItems = useMemo<PopoverItem[]>(
-    () => (items.length ? items.map((x) => ({ shot: x.shot, grade: x.grade, club: x.club, n: x.n, of: x.of, date: x.date, how: x.how })) : today),
-    [items, today]
+    () => items.map((x) => ({ shot: x.shot, grade: x.grade, club: x.club, n: x.n, of: x.of, date: x.date, how: x.how })),
+    [items]
   )
 
   return (
     <div className="relative flex items-center justify-center gap-2 px-3 py-1.5 bg-surface-800 border-t border-white/5 shrink-0 min-w-0">
-      {open && <ScorecardPopover items={popItems} title={items.length ? 'Scorecard · this swing' : 'Scorecard · today'} onClose={() => setOpen(false)} />}
+      {open && items.length > 0 && <ScorecardPopover items={popItems} title={otherPath && items.length > 1 ? 'Scorecard · these swings' : 'Scorecard · this swing'} onClose={() => setOpen(false)} />}
       {/* Club for the next shot (same club as Capture and the Scorecard) */}
       <ClubSelect
         value={pendingClub}
@@ -123,7 +132,11 @@ export function ShotFooter({ filePath }: { filePath: string | null | undefined }
       />
       {items.length
         ? <ShotStrip item={items[0]} count={items.length} onOpen={() => setOpen((x) => !x)} open={open} />
-        : <ScorecardWidget onOpen={() => setOpen((x) => !x)} popupOpen={open} />}
+        : (
+          <span className="flex items-center gap-2 h-9 px-3 rounded-full border border-white/10 bg-white/[0.03] text-[11px] text-white/40" title="Shots from a launch monitor are tied to the swing saved with them">
+            <Target size={13} className="text-white/30" /> {filePath ? 'No launch-monitor shot with this swing' : 'Open a swing to see its shot'}
+          </span>
+        )}
     </div>
   )
 }

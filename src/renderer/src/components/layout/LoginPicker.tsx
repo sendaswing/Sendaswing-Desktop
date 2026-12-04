@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { create } from 'zustand'
-import { UserPlus, User, ArrowLeft, X, Search, Check, Globe } from 'lucide-react'
+import { UserPlus, User, X, Search, Check, WifiOff } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
 import { usePlayerStore, sameName, type PlayerProfile } from '../../store/playerStore'
-import { ProfileForm, Toggle } from '../profile/ProfileForm'
+import { Toggle } from '../profile/ProfileForm'
 import { Avatar } from '../profile/ProfileView'
 import { RatingBadge } from '../common/RatingBadge'
-import { connectToSite, linkProfile } from '../../lib/online/account'
+import { signUpOrLogIn, OFFLINE_NOTE } from '../../lib/online/account'
 
 /**
  * Log in / switch golfer (Dec 2 2026, Brendan): one clean list of every
@@ -14,6 +14,11 @@ import { connectToSite, linkProfile } from '../../lib/online/account'
  * Opened from the launch check (LaunchGate), Home's "Log in" banner, Home's
  * Switch button and Capture's player button: `useLoginPicker.getState().show()`.
  * Profile pictures stay on the Profile tab; this list is names + scores only.
+ *
+ * Dec 3 2026 (Brendan): new golfers sign up on sendaswing.com. "New golfer"
+ * opens the sign-up pop-up (Create your account first, Log in below); the
+ * profile on this PC is made from the account (username + email). Offline →
+ * a note and Guest.
  */
 export const useLoginPicker = create<{ open: boolean; show: () => void; hide: () => void }>()((set) => ({
   open: false,
@@ -50,11 +55,11 @@ export function LoginPicker({ onDone, launch = false }: { onDone: () => void; la
   const setActivePlayer = usePlayerStore((s) => s.setActivePlayer)
   const upsert = usePlayerStore((s) => s.upsert)
   const ratings = useRatings(true)
-  const [adding, setAdding] = useState(false)
   const [keep, setKeep] = useState(false)
   const [query, setQuery] = useState('')
   const [siteBusy, setSiteBusy] = useState(false)
   const [siteError, setSiteError] = useState<string | null>(null)
+  const [offline, setOffline] = useState(false)
 
   useEffect(() => {
     if (launch) return
@@ -72,17 +77,17 @@ export function LoginPicker({ onDone, launch = false }: { onDone: () => void; la
     return out
   }, [players, activePlayer, query])
 
-  // One account for the site + app (v1.0.1): log in or sign up on sendaswing.com in a small locked
-  // window; the golfer's profile on this PC is found (or made) from the account and they're signed in
+  // New golfer or log in: the sendaswing.com pop-up; their profile on this PC is found (or made)
+  // from the account and they're signed in. No internet → offer Guest.
   const logInWithSite = async () => {
     setSiteBusy(true)
     setSiteError(null)
+    setOffline(false)
     try {
-      const r = await connectToSite()
-      if (!r.account) { if (r.error) setSiteError(r.error); return }
-      const l = await linkProfile(r.account)
-      if (l.profile) await pick(l.profile)
-      else setSiteError(l.error ?? 'Couldn’t sign in.')
+      const r = await signUpOrLogIn()
+      if (r.profile) { await pick(r.profile); return }
+      if (r.offline) setOffline(true)
+      else if (r.error) setSiteError(r.error)
     } finally {
       setSiteBusy(false)
     }
@@ -100,7 +105,7 @@ export function LoginPicker({ onDone, launch = false }: { onDone: () => void; la
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 backdrop-blur-sm p-6"
       onMouseDown={(e) => { if (!launch && e.target === e.currentTarget) onDone() }}
     >
-      <div className={cn('relative max-w-[94vw] max-h-[90vh] overflow-y-auto rounded-xl border border-gold-500/25 bg-surface-800 p-6 shadow-2xl', wide ? 'w-[680px]' : 'w-[520px]')}>
+      <div className={cn('relative max-w-[94vw] max-h-[90vh] overflow-y-auto rounded-xl border border-gold-500/25 bg-forest-850 p-6 shadow-2xl', wide ? 'w-[680px]' : 'w-[520px]')}>
         {!launch && (
           <button onClick={onDone} title="Close" className="absolute top-3 right-3 p-1.5 rounded-md text-white/40 hover:text-white hover:bg-white/10">
             <X size={16} />
@@ -110,27 +115,6 @@ export function LoginPicker({ onDone, launch = false }: { onDone: () => void; la
       </div>
     </div>
   )
-
-  if (adding) {
-    return shell(
-      <>
-        <button onClick={() => setAdding(false)} className="flex items-center gap-1.5 mb-3 text-xs text-white/45 hover:text-white">
-          <ArrowLeft size={13} /> Back
-        </button>
-        <h2 className="text-lg font-semibold text-white/90 mb-5">New player</h2>
-        <ProfileForm
-          initial={{ newName: '' }}
-          recordingNames={[]}
-          mode="setup"
-          autoFocus
-          submitLabel="Start session"
-          onCancel={() => setAdding(false)}
-          onSaved={(p) => { setActivePlayer(p.name); onDone() }}
-        />
-      </>,
-      true
-    )
-  }
 
   const row = 'w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors'
   return shell(
@@ -177,23 +161,22 @@ export function LoginPicker({ onDone, launch = false }: { onDone: () => void; la
         {list.length === 0 && <p className="px-3 py-4 text-sm text-white/40">{query ? 'No golfer by that name.' : 'No profiles yet.'}</p>}
       </div>
 
-      <button
-        onClick={() => void logInWithSite()}
-        disabled={siteBusy}
-        className={cn(row, 'mt-3 justify-center bg-gold-500/15 text-gold-300 hover:bg-gold-500/25 disabled:opacity-60')}
-      >
-        <Globe size={16} /> {siteBusy ? 'Finish in the log-in window…' : 'Log in with sendaswing.com'}
-      </button>
-      {siteError && <p className="mt-1 px-1 text-xs text-red-300">{siteError}</p>}
-
       <div className="flex gap-2 mt-3 pt-3 border-t border-white/5">
-        <button onClick={() => setAdding(true)} className={cn(row, 'flex-1 justify-center border border-dashed border-gold-500/40 text-gold-400 hover:bg-gold-500/10')}>
-          <UserPlus size={16} /> New player
+        <button
+          onClick={() => void logInWithSite()}
+          disabled={siteBusy}
+          className={cn(row, 'flex-[2] justify-center bg-gold-500 text-forest-950 font-semibold hover:bg-gold-400 disabled:opacity-60')}
+        >
+          <UserPlus size={16} /> {siteBusy ? 'Finish in the sign-up window…' : 'New golfer · sign up or log in'}
         </button>
         <button onClick={() => void pick(null)} className={cn(row, 'flex-1 justify-center border border-dashed border-white/15 text-white/60 hover:bg-white/5', !activePlayer && 'ring-1 ring-white/25')}>
           <User size={16} /> Guest
         </button>
       </div>
+      {offline && (
+        <p className="mt-2 flex gap-2 px-1 text-xs text-amber-300/90"><WifiOff size={14} className="shrink-0 mt-px" /> {OFFLINE_NOTE}</p>
+      )}
+      {siteError && <p className="mt-2 px-1 text-xs text-red-300">{siteError}</p>}
 
       <label className="flex items-center gap-3 mt-4 pt-3 border-t border-white/5 cursor-pointer">
         <Toggle checked={keep} onChange={setKeep} label="Keep me signed in on this PC" />
