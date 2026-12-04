@@ -15,7 +15,7 @@ import { cn } from '../../lib/utils/cn'
 import { useScorecard, gradeColor } from '../../lib/scorecard/useScorecard'
 import { useRating } from '../../lib/scorecard/useRating'
 import type { ClipShot } from '../../lib/scorecard/useClipShots'
-import { MetricTiles, ScoreBreakdown, GradeRing } from './ScorecardView'
+import { MetricTiles, ScoreBreakdown, GradeRing, WhatHappened } from './ScorecardView'
 import { HandednessPrompt } from './HandednessPrompt'
 import { ClubBadge } from '../common/ClubBadge'
 import { clubLabel, clubName, isNoClub, toClubKey } from '../../../../shared/clubs'
@@ -46,6 +46,19 @@ function Stat({ label, value, sub, title }: { label: string; value: number | und
         {sub && <span className="text-[10px] text-white/35 truncate">{sub}</span>}
       </span>
       <span className={cn('font-serif text-xl font-bold tabular-nums', gradeColor(value))}>{value === undefined ? '—' : Math.round(value)}</span>
+    </div>
+  )
+}
+
+/** The two scores that lead the popup (Dec 4 2026): all-time rating, then the session */
+function BigScore({ kicker, value, sub, title }: { kicker: string; value: number | undefined; sub?: string; title?: string }) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl bg-forest-850 border border-gold-500/30 px-3 py-2.5 min-w-0" title={title}>
+      <GradeRing value={value} size={72} />
+      <span className="flex flex-col min-w-0">
+        <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">{kicker}</span>
+        {sub && <span className="text-[11px] text-white/45 leading-snug">{sub}</span>}
+      </span>
     </div>
   )
 }
@@ -122,6 +135,19 @@ export function ScorecardPopover({ items, title, onClose }: { items: PopoverItem
 
       <HandednessPrompt player={player} />
 
+      {/* Master score first (Brendan, Dec 4 2026): all-time rating, with the session beside it */}
+      <div className="grid gap-2 grid-cols-2">
+        <BigScore
+          kicker="All-time rating"
+          value={rating?.overall}
+          sub={rating ? `${Math.round(rating.shots)} shots${rating.provisional ? ' · provisional' : ''}${rating.spread !== undefined ? ` · ±${Math.round(rating.spread)} spread` : ''}` : 'builds with every shot'}
+          title="One number for your game: every shot you've hit, how good and how consistent. It gets harder to raise the better you are."
+        />
+        {!item?.date
+          ? <BigScore kicker="Session" value={session?.overall?.grade} sub={session?.overall ? `${session.overall.provisional ? 'provisional · ' : ''}today` : 'grades as shots come in'} />
+          : <BigScore kicker={`Session ${item.date}`} value={undefined} sub="open the Scorecard tab for that day" />}
+      </div>
+
       {!item ? (
         <p className="text-xs text-white/45 py-6 text-center">No shots yet today. Grades show here as shots come in.</p>
       ) : (
@@ -149,20 +175,7 @@ export function ScorecardPopover({ items, title, onClose }: { items: PopoverItem
                 </p>
               </div>
             </div>
-            {d && (
-              <div className={cn('flex flex-col gap-1 rounded-xl border px-3 py-2', /^On target/.test(d.summary) ? 'bg-emerald-500/[0.06] border-emerald-400/25' : 'bg-amber-400/[0.07] border-amber-400/30')}>
-                <span className="text-xs text-white/85 leading-snug">{d.summary}</span>
-                {d.causes.length > 1 && !/^On target/.test(d.summary) && (
-                  <ul className="flex flex-col gap-0.5">
-                    {d.causes.slice(0, 4).map((c, k) => (
-                      <li key={k} className="text-[11px] text-white/50 leading-snug">
-                        <span className="text-white/70 tabular-nums">{Math.round(Math.hypot(c.sideYd, c.depthYd))} yd</span> · {c.text}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
+            {d && <WhatHappened d={d} compact />}
             {!score && g?.message && <p className="text-xs text-white/50">{g.message}</p>}
             <MetricTiles shot={item.shot} devs={[]} filled={g?.filled} estimated={g?.estimated} expectedRoll={g?.expectedRoll} />
           </div>
@@ -191,13 +204,6 @@ export function ScorecardPopover({ items, title, onClose }: { items: PopoverItem
                 <span className="text-[10px] text-white/35">points a shot, vs good shots by everyone here</span>
               </div>
             ) : null}
-            {!item.date && <Stat label="Session" value={session?.overall?.grade} sub={session?.overall?.provisional ? 'provisional' : undefined} />}
-            <Stat
-              label="All-time rating"
-              value={rating?.overall}
-              sub={rating ? `${Math.round(rating.shots)} shots${rating.provisional ? ' · provisional' : ''}${rating.spread !== undefined ? ` · ±${Math.round(rating.spread)} spread` : ''}` : 'builds with every shot'}
-              title="One number for your game: every shot you've hit, how good and how consistent. It gets harder to raise the better you are."
-            />
             {clubKey && (
               <Stat
                 label={`${clubLabel(clubKey)} all-time`}

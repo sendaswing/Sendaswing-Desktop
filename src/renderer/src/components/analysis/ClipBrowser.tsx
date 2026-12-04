@@ -19,13 +19,15 @@ const ANGLES: CameraAngle[] = ['FO', 'DL', 'Other']
 
 type Tab = 'clips' | 'library'
 
-function toLibClip(f: { name: string; filePath: string }): Clip {
+type LibFile = { name: string; filePath: string; folder?: string }
+
+function toLibClip(f: LibFile, label = 'Library'): Clip {
   return {
     id: `lib-${f.filePath}`,
     name: f.name,
     filePath: f.filePath,
     duration: 0, fps: 30, frameCount: 0, thumbnailPath: null,
-    recordedAt: '', cameraLabel: 'Library',
+    recordedAt: '', cameraLabel: label,
     cameraAngle: '', club: '', tags: [], annotations: []
   }
 }
@@ -83,17 +85,21 @@ export function ClipBrowser() {
 
   const [tab, setTab] = useState<Tab>('clips')
   const [query, setQuery] = useState('')
-  const [libFiles, setLibFiles] = useState<Array<{ name: string; filePath: string }>>([])
+  const [libFiles, setLibFiles] = useState<LibFile[]>([])
+  // Downloaded tour swings (Pro Library → Tour Library folder), Dec 4 2026
+  const [tourFiles, setTourFiles] = useState<LibFile[]>([])
   const [libLoading, setLibLoading] = useState(false)
 
   const scanLibrary = useCallback(async () => {
-    if (!libraryDir) return
     setLibLoading(true)
+    const api = (window as any).electronAPI.fs
     try {
-      const result = await (window as any).electronAPI.fs.scanDirectory(libraryDir)
-      setLibFiles(result?.files ?? [])
-    } catch {
-      setLibFiles([])
+      const [tour, mine] = await Promise.all([
+        api.listTourSwings().catch(() => []),
+        libraryDir ? api.scanDirectory(libraryDir).catch(() => null) : Promise.resolve(null)
+      ])
+      setTourFiles(tour ?? [])
+      setLibFiles(mine?.files ?? [])
     } finally {
       setLibLoading(false)
     }
@@ -139,6 +145,7 @@ export function ClipBrowser() {
     return next
   })
   const filteredLib = q ? libFiles.filter(f => f.name.toLowerCase().includes(q)) : libFiles
+  const filteredTour = q ? tourFiles.filter(f => `${f.folder ?? ''} ${f.name}`.toLowerCase().includes(q)) : tourFiles
 
   return (
     <div className="flex flex-col h-full w-52 shrink-0 bg-surface-800 border-r border-white/5">
@@ -248,12 +255,13 @@ export function ClipBrowser() {
         ) : (
           <LibraryPane
             files={filteredLib}
+            tourFiles={filteredTour}
             loading={libLoading}
             libraryDir={libraryDir}
             hasQuery={!!query}
             activeClipId={activeClip?.id}
-            onLoad={(f) => {
-              const clip = toLibClip(f)
+            onLoad={(f, label) => {
+              const clip = toLibClip(f, label)
               addClip(clip)
               setActiveClip(clip)
             }}
@@ -267,23 +275,18 @@ export function ClipBrowser() {
 }
 
 function LibraryPane({
-  files, loading, libraryDir, hasQuery, activeClipId, onLoad
+  files, tourFiles, loading, libraryDir, hasQuery, activeClipId, onLoad
 }: {
-  files: Array<{ name: string; filePath: string }>
+  files: LibFile[]
+  tourFiles: LibFile[]
   loading: boolean
   libraryDir: string
   hasQuery: boolean
   activeClipId: string | undefined
-  onLoad: (f: { name: string; filePath: string }) => void
+  onLoad: (f: LibFile, label: string) => void
 }) {
-  if (!libraryDir) {
-    return (
-      <div className="flex flex-col items-center justify-center h-32 gap-2 text-white/20 px-4">
-        <Library size={24} />
-        <span className="text-xs text-center">Set a library folder in Settings</span>
-      </div>
-    )
-  }
+  // Tour swings start open, My folder too; both fold away
+  const [open, setOpen] = useState<Record<'tour' | 'mine', boolean>>({ tour: true, mine: true })
 
   if (loading) {
     return (
@@ -293,30 +296,60 @@ function LibraryPane({
     )
   }
 
-  if (files.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center h-32 gap-2 text-white/20">
-        <Film size={24} />
-        <span className="text-xs text-center px-4">
-          {hasQuery ? 'No matching videos' : 'No videos in library folder'}
-        </span>
-      </div>
-    )
-  }
+  const section = (key: 'tour' | 'mine', title: string, list: LibFile[], label: string, empty: React.ReactNode) => (
+    <div key={key}>
+      <button
+        onClick={() => setOpen((o) => ({ ...o, [key]: !o[key] }))}
+        aria-expanded={open[key] || hasQuery}
+        className="sticky top-0 z-10 w-full flex items-center gap-1.5 px-2 py-1.5 bg-surface-800/95 border-b border-white/5 text-left text-[11px] font-semibold text-white/55 hover:text-white/85"
+      >
+        {open[key] || hasQuery ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        <span className="flex-1 truncate">{title}</span>
+        <span className="font-normal text-white/30">{list.length}</span>
+      </button>
+      {(open[key] || hasQuery) && (list.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-5 gap-1.5 text-white/20 px-3">
+          {empty}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-1.5 p-1.5">
+          {list.map((f) => {
+            const clip = toLibClip(f, label)
+            return (
+              <ClipItem
+                key={f.filePath}
+                clip={clip}
+                isActive={activeClipId === clip.id}
+                onClick={() => onLoad(f, label)}
+              />
+            )
+          })}
+        </div>
+      ))}
+    </div>
+  )
 
   return (
-    <div className="grid grid-cols-2 gap-1.5 p-1.5">
-      {files.map((f) => {
-        const clip = toLibClip(f)
-        return (
-          <ClipItem
-            key={f.filePath}
-            clip={clip}
-            isActive={activeClipId === clip.id}
-            onClick={() => onLoad(f)}
-          />
-        )
-      })}
+    <div>
+      {section('tour', 'Tour swings', tourFiles, 'Tour', (
+        <>
+          <Film size={20} />
+          <span className="text-[11px] text-center">
+            {hasQuery ? 'No matching tour swings' : 'No tour swings yet. Download them in Library → Pro Library.'}
+          </span>
+        </>
+      ))}
+      {section('mine', 'My folder', files, 'Library', libraryDir ? (
+        <>
+          <Film size={20} />
+          <span className="text-[11px] text-center">{hasQuery ? 'No matching videos' : 'No videos in this folder'}</span>
+        </>
+      ) : (
+        <>
+          <Library size={20} />
+          <span className="text-[11px] text-center">Choose a folder in Library → My Folder</span>
+        </>
+      ))}
     </div>
   )
 }

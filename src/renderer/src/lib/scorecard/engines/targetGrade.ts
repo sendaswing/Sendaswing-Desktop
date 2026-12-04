@@ -100,8 +100,21 @@ export const V3_TUNING = {
    * on the ball (carry, line, flight). Was: optimal + 0.06 threw the shot out.
    */
   smashImpossibleOver: 0.22,
-  smashImpossibleCap: 1.6
+  smashImpossibleCap: 1.6,
+  /**
+   * Where a club's targets START before the golfer has shots with it (Dec 4
+   * 2026, Brendan: "starting targets closer to an 18 handicap than a PGA or
+   * scratch"). Carry: an 18 handicap carries about this share of what their
+   * ball speed would carry with the ideal launch + spin. Smash: this share of
+   * the club's tour-optimal smash. Both are rough first guesses for Brendan
+   * to check; the golfer's own shots replace them within a few shots.
+   */
+  startCarryRatio: 0.93,
+  startSmashShare: 0.97
 }
+
+/** The strike target a club starts from (≈ 18 handicap), before the golfer's own smash takes over */
+export const startSmash = (spec: ClubSpec): number => spec.optimalSmash * V3_TUNING.startSmashShare
 
 /** True when smash is beyond anything a real strike can do for this club (a misread) */
 export function smashImpossible(spec: ClubSpec, smash: number): boolean {
@@ -173,7 +186,7 @@ const ownShare = (n: number): number => (n ? n / (V3_TUNING.learnK / (1 + n / V3
  * every golfer on this PC carries with this club, from the master scorecard)
  * and moving to their own fast.
  */
-const ratioHat = (a: Agg | undefined, base = 1): number => {
+const ratioHat = (a: Agg | undefined, base = V3_TUNING.startCarryRatio): number => {
   const n = a?.n ?? 0
   if (!n) return base
   const k = V3_TUNING.learnK / (1 + n / V3_TUNING.learnFade)
@@ -181,15 +194,29 @@ const ratioHat = (a: Agg | undefined, base = 1): number => {
 }
 
 /**
- * Where a club's target starts before the golfer has shots: the physics, plus
- * a small share (MASTER_DISTANCE_SHARE) of everyone's carry ratio once the
+ * Where a club's target starts before the golfer has shots: an 18 handicap's
+ * share of the physics (V3_TUNING.startCarryRatio, Dec 4 2026), plus a small
+ * share (MASTER_DISTANCE_SHARE) of the way to everyone's carry ratio once the
  * club has 20 shots in the master scorecard (Brendan, Dec 1 2026: distance
  * from the master only nudges; the golfer's own ball speed sets the target).
  * The ratio is speed-free, so a slower swinger still gets a shorter target.
  */
-function baseRatio(master: MasterTotals | null, club: string): number {
+function baseRatio(master: MasterTotals | null, club: string, noClub = false): number {
+  // No club: the target is what the ball's own flight carries straight, so no handicap discount
+  const start = noClub ? 1 : V3_TUNING.startCarryRatio
   const r = masterReady(master, club)?.ratio
-  return r && r.n >= 5 ? 1 + MASTER_DISTANCE_SHARE * (r.mean - 1) : 1
+  return r && r.n >= 5 ? start + MASTER_DISTANCE_SHARE * (r.mean - start) : start
+}
+
+/**
+ * The golfer's strike target with a club (Dec 4 2026, Brendan: "always judge
+ * against your learned normal"): starts at an 18 handicap's smash and moves to
+ * the golfer's own usual smash on solid strikes as fast as the carry target
+ * does. A hot cavity back that runs 1.40 with a 9i soon expects 1.40.
+ */
+function smashTarget(spec: ClubSpec, learned: Agg | undefined): number {
+  const start = startSmash(spec)
+  return learned?.n ? start + ownShare(learned.n) * (learned.mean - start) : start
 }
 
 interface GradedRow {
@@ -300,7 +327,7 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
     const learnSpeed = combine(p.prior.ballSpeed, p.today.ballSpeed)
     const learnSmash = combine(p.prior.smash, p.today.smash)
     const learnClub = combine(p.prior.clubSpeed, p.today.clubSpeed)
-    let startRatio = baseRatio(master, noClub ? (guess?.club ?? row.key) : key)
+    let startRatio = baseRatio(master, noClub ? (guess?.club ?? row.key) : key, noClub)
     if (gp && guess) {
       const picked = combine(priorFor(memory, guess.club, date).ratio, pools.get(guess.club)?.today.ratio)
       if (picked?.n) startRatio = startRatio + ownShare(picked.n) * (picked.mean - startRatio)
@@ -347,7 +374,9 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
     const offline = m.offline ?? 0
     const depth = m.carry - target
     const accuracy = accuracyPoints(spec, row, hand, target, depth, offline)
-    const strike = smash !== undefined ? strikePoints(spec, smash) : undefined
+    // Strike vs the golfer's own usual smash with this club (18-handicap start; no club: the start)
+    const smashAim = noClub ? startSmash(spec) : smashTarget(spec, learnSmash)
+    const strike = smash !== undefined ? strikePoints({ ...spec, optimalSmash: smashAim }, smash) : undefined
     const flight = noClub ? undefined : flightV3(spec, row, m, usualV, estimated.has('landingAngle'), shot)
     // Strike/flight share (30%): weighted mean of what's there; a worked-out
     // landing angle counts half, and only that half of the 30% is used
@@ -363,7 +392,7 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
     const diagnosis = diagnoseShot({
       hand, m, estimated, row, noClub: noClub && !guess, target, ratio,
       usualBallSpeed: usualV,
-      usualSmash: learnSmash?.n ? learnSmash.mean : spec.optimalSmash,
+      usualSmash: smashAim,
       usualClubSpeed: learnClub?.n ? learnClub.mean : undefined,
       usualLaunch
     })
@@ -378,7 +407,7 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
           label: `Accuracy (${pct}%)`, value: accuracy,
           detail: `Target ${Math.round(target)} yd${noClub ? ` (a ${clubLabel(row.key)} hit right at this ball speed)` : ` (your usual ${r1(usualV)} mph)`} · ${deep}${s('carry')}, ${side}${raw.offline === undefined ? ' (no offline data)' : s('offline')}`
         },
-        { label: 'Strike', value: strike, detail: smash !== undefined ? `Smash ${smash.toFixed(2)}${s('smashFactor')} of ${spec.optimalSmash.toFixed(2)} optimal` : smashDropped !== undefined ? `Smash ${smashDropped.toFixed(2)} can't be real (club speed misread?). Not graded.` : 'No data: the sim showed no club speed / smash. Not graded.' },
+        { label: 'Strike', value: strike, detail: smash !== undefined ? `Smash ${smash.toFixed(2)}${s('smashFactor')} vs ${smashAim.toFixed(2)} ${noClub || !learnSmash?.n ? 'to start (18 handicap)' : 'your usual'}` : smashDropped !== undefined ? `Smash ${smashDropped.toFixed(2)} can't be real (club speed misread?). Not graded.` : 'No data: the sim showed no club speed / smash. Not graded.' },
         { label: 'Flight', value: flight?.value, detail: flight ? flight.detail : noClub ? 'Not graded with no club picked.' : 'No landing angle data. Not graded.' }
       ],
       notes: [

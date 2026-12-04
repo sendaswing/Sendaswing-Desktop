@@ -108,6 +108,9 @@ const electronAPI = {
       ipcRenderer.invoke('fs:scan-folder'),
     scanDirectory: (dirPath: string): Promise<{ folderPath: string; files: Array<{ name: string; filePath: string }> } | null> =>
       ipcRenderer.invoke('fs:scan-directory', dirPath),
+    /** Downloaded tour swings: every video under <Swing Database>/Tour Library, newest first */
+    listTourSwings: (): Promise<Array<{ name: string; filePath: string; folder: string; mtimeMs: number }>> =>
+      ipcRenderer.invoke('fs:list-tour'),
     getThumbnail: (filePath: string): Promise<string | null> =>
       ipcRenderer.invoke('fs:get-thumbnail', filePath),
     /** Size in bytes, or -1 if the file can't be read. */

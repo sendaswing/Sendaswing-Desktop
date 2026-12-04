@@ -77,20 +77,35 @@ export interface PoolPrior {
   spinRatio?: Agg
 }
 
+/**
+ * Recent sessions count more (Dec 4 2026, Brendan: learned targets follow the
+ * clubs actually being played — switch to a hotter set for a while and the
+ * targets move with it). Each earlier session with this club counts this
+ * share of the one after it: the newest earlier session in full, the one
+ * before ×0.6, then ×0.36… After 3 sessions with new clubs the old ones are
+ * down to about a fifth.
+ */
+export const SESSION_DECAY = 0.6
+
+/** An Agg counted at weight w (same mean and spread, fewer shots' worth) */
+const weigh = (a: Agg | undefined, w: number): Agg | undefined => (a && a.n && w < 1 ? { n: a.n * w, mean: a.mean, m2: a.m2 * w } : a)
+
 export function priorFor(memory: ScorecardMemory | null, pool: string, exceptDate?: string): PoolPrior {
   const out: PoolPrior = {}
   if (!memory) return out
-  for (const [date, s] of Object.entries(memory.sessions)) {
-    if (date === exceptDate) continue
-    const p = s?.pools?.[pool]
-    if (!p) continue
-    out.ratio = combine(out.ratio, p.ratio)
-    out.ballSpeed = combine(out.ballSpeed, p.ballSpeed)
-    out.smash = combine(out.smash, p.smash)
-    out.clubSpeed = combine(out.clubSpeed, p.clubSpeed)
-    out.launchOff = combine(out.launchOff, p.launchOff)
-    out.spinRatio = combine(out.spinRatio, p.spinRatio)
-  }
+  const list = Object.entries(memory.sessions)
+    .filter(([date, s]) => date !== exceptDate && !!s?.pools?.[pool])
+    .sort((a, b) => b[0].localeCompare(a[0]))
+  list.forEach(([, s], i) => {
+    const p = s.pools[pool]
+    const w = SESSION_DECAY ** i
+    out.ratio = combine(out.ratio, weigh(p.ratio, w))
+    out.ballSpeed = combine(out.ballSpeed, weigh(p.ballSpeed, w))
+    out.smash = combine(out.smash, weigh(p.smash, w))
+    out.clubSpeed = combine(out.clubSpeed, weigh(p.clubSpeed, w))
+    out.launchOff = combine(out.launchOff, weigh(p.launchOff, w))
+    out.spinRatio = combine(out.spinRatio, weigh(p.spinRatio, w))
+  })
   return out
 }
 

@@ -8,9 +8,10 @@
  * face; the same faults for a left-hander (mirror); a second session reading
  * the first from memory; a no-club shot with no carry (filled in *).
  */
-import { targetGrade } from '../engines/targetGrade'
+import { targetGrade, V3_TUNING } from '../engines/targetGrade'
 import { buildRating } from '../rating'
 import { masterFor, masterTotals, type MasterFile } from './master'
+import { asMemory, priorFor } from './memory'
 import type { SessionGrade, Shot, ShotMetrics } from '../types'
 
 export function runV3Checks(): { passed: number; failed: string[]; lines: string[] } {
@@ -42,7 +43,12 @@ export function runV3Checks(): { passed: number; failed: string[]; lines: string
   ok(/misses \d+ yd left/.test(c.pattern?.text ?? ''), 'RH: closed face → misses left')
   const d = g.shots[rh[1].id].diagnosis!
   ok(d.causes[0].key === 'face' && /closed/.test(d.causes[0].text), `RH shot: main cause clubface closed (${d.causes[0].text})`)
-  ok(g.shots[rh[0].id].live!.total > 90 && g.shots[rh[1].id].live!.total < 80, 'good shot grades high, closed-face shot low')
+  ok(/^Pull .*missed \d+ yd left.* because the clubface was [\d.]+°\*? closed\.$/.test(d.line ?? ''), `one-line summary: shape, miss, reason (${d.line})`)
+  ok(g.shots[rh[2].id].live!.total > 90 && g.shots[rh[1].id].live!.total < 80, 'good shot grades high, closed-face shot low')
+  // Dec 4 2026: targets START at an 18 handicap and the golfer's own shots take over fast
+  const t0 = g.shots[rh[0].id].live!.target!
+  const t2 = g.shots[rh[2].id].live!.target!
+  ok(t0 < 145 && t2 > 149, `first shot judged vs an 18-handicap carry (${t0.toFixed(1)} yd), then the golfer's own (${t2.toFixed(1)} yd)`)
   ok(!!g.memory && !!(g.memory as { pools: Record<string, unknown> }).pools['7i'], 'session memory has the 7i entry')
 
   // Smash (Dec 3 2026, GLGC): a hot cavity-back 9i at 1.37–1.43 is a real shot and gets graded;
@@ -54,6 +60,18 @@ export function runV3Checks(): { passed: number; failed: string[]; lines: string
   const mis = gSmash.shots[nineIds[3]]
   ok(mis.filled?.smashFactor === undefined && mis.filled?.clubSpeed === undefined && /can't be real/.test(mis.live?.breakdown[1].detail ?? ''), 'impossible smash: club speed + smash left out, strike not graded')
   ok(gSmash.shots[nineIds[0]].live!.breakdown[1].value === 100, 'smash 1.40 on a 9i scores full strike')
+  {
+    // Dec 4 2026: the strike target follows the golfer's own smash with this club
+    const hot = Array.from({ length: 6 }, () => S('9i', { ballSpeed: 112, clubSpeed: 80, smashFactor: 1.40, launchAngle: 21, spinRate: 8200, carry: 150, offline: 0 }))
+    const gh9 = grade(hot, 'R', null, '2026-12-05')
+    const aim = (id: string): number => Number(/vs (\d\.\d\d)/.exec(gh9.shots[id].live!.breakdown[1].detail ?? '')?.[1] ?? 0)
+    ok(aim(hot[0].id) < 1.26 && aim(hot[5].id) > 1.38, `strike target moves to the golfer's own smash (${aim(hot[0].id)} → ${aim(hot[5].id)})`)
+    // …and recent sessions count more: 60 old shots at 1.30, then 3 sessions of 15 at 1.40 (a hotter set)
+    const ses = (date: string, n: number, sm: number) => ({ date, updatedAt: '', hand: 'R', pools: { '9i': { shots: n, smash: { n, mean: sm, m2: 0 } } } })
+    const mem = { version: 1, player: 'T', updatedAt: '', sessions: { '2026-11-01': ses('2026-11-01', 60, 1.30), '2026-12-01': ses('2026-12-01', 15, 1.40), '2026-12-02': ses('2026-12-02', 15, 1.40), '2026-12-03': ses('2026-12-03', 15, 1.40) } }
+    const pr = priorFor(asMemory(mem), '9i', '2026-12-04').smash!
+    ok(pr.mean > 1.36, `recent sessions count more: usual smash ${pr.mean.toFixed(3)} after 3 sessions with new clubs (plain average 1.32)`)
+  }
 
   // Left-hander: same faults mirrored → closed face misses RIGHT
   const lh = session(-1)
@@ -136,7 +154,8 @@ export function runV3Checks(): { passed: number; failed: string[]; lines: string
     const t0 = gm(null).shots[first.id]?.live?.target ?? 0
     const t19 = gm(file({ a: entry('Me', 19, 1.2) })).shots[first.id]?.live?.target ?? 0
     const t25 = gm(file({ a: entry('Me', 25, 1.2) })).shots[first.id]?.live?.target ?? 0
-    ok(Math.abs(t19 - t0) < 0.01 && Math.abs(t25 / t0 - 1.04) < 0.001,
+    const st = V3_TUNING.startCarryRatio
+    ok(Math.abs(t19 - t0) < 0.01 && Math.abs(t25 / t0 - (st + 0.2 * (1.2 - st)) / st) < 0.001,
       `master unused under 20 shots; at 20+ it nudges a new golfer's target 20% of the way (${t0.toFixed(1)} → 19 shots ${t19.toFixed(1)} → 25 shots ${t25.toFixed(1)})`)
 
     // Launch/spin judged against the usual here once the master knows the club

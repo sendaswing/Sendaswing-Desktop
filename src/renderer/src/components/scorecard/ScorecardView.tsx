@@ -42,7 +42,7 @@ import { banner, emptyShots, strikeFace } from './scorecardArt'
 import { selectClub } from '../../lib/clubSelection'
 import { CLUBS, NO_CLUB, clubLabel, clubName, sortClubs } from '../../../../shared/clubs'
 import {
-  METRIC_FIELDS, type ClubSessionGrade, type SessionGrade, type Shot, type ShotMetrics, type ShotScore
+  METRIC_FIELDS, type ClubSessionGrade, type SessionGrade, type Shot, type ShotMetrics, type ShotScore, type ShotDiagnosis
 } from '../../lib/scorecard/types'
 
 const GOLD = '#c9a15a'
@@ -97,13 +97,45 @@ export function GradeRing({ value, size = 84, muted = false }: { value: number |
   )
 }
 
-/** One of the three scores at the top */
-function ScoreMedallion({ kicker, icon, value, title, lines, badge }: {
-  kicker: string; icon?: string; value: number | undefined; title: React.ReactNode; lines: React.ReactNode[]; badge?: React.ReactNode
+/**
+ * What happened on one shot (Dec 4 2026, Brendan): the one-line summary first
+ * ("Push hook, missed 20 yd left because…"), the full reasoning folded under Why.
+ */
+export function WhatHappened({ d, compact = false }: { d: ShotDiagnosis; compact?: boolean }) {
+  const onTarget = /^On target/.test(d.summary)
+  const line = d.line ?? d.summary
+  return (
+    <div className={cn('flex flex-col gap-1 rounded-xl border px-3', compact ? 'py-2' : 'py-2.5', onTarget ? 'bg-emerald-500/[0.06] border-emerald-400/25' : 'bg-amber-400/[0.07] border-amber-400/30')}>
+      {!compact && <span className="text-[10px] uppercase tracking-wider font-semibold text-amber-200/75">What happened</span>}
+      <span className={cn('text-white/90 leading-snug', compact ? 'text-[13px]' : 'text-sm')}>{line}</span>
+      {d.line && !onTarget && (
+        <details className="group">
+          <summary className="cursor-pointer select-none text-[11px] text-white/40 hover:text-white/70 list-none">
+            <span className="group-open:hidden">Why ›</span><span className="hidden group-open:inline">Why ⌄</span>
+          </summary>
+          <p className="mt-1 text-[11px] text-white/60 leading-snug">{d.summary}</p>
+          {d.causes.length > 1 && (
+            <ul className="flex flex-col gap-0.5 mt-1">
+              {d.causes.slice(0, 4).map((c, i) => (
+                <li key={i} className="text-[11px] text-white/50 leading-snug">
+                  <span className="text-white/70 tabular-nums">{Math.round(Math.hypot(c.sideYd, c.depthYd))} yd</span> · {c.text}
+                </li>
+              ))}
+            </ul>
+          )}
+        </details>
+      )}
+    </div>
+  )
+}
+
+/** One of the scores at the top (big = All-time and Session, Dec 4 2026) */
+function ScoreMedallion({ kicker, icon, value, title, lines, badge, big = false }: {
+  kicker: string; icon?: string; value: number | undefined; title: React.ReactNode; lines: React.ReactNode[]; badge?: React.ReactNode; big?: boolean
 }) {
   return (
-    <div className="flex items-center gap-4 rounded-2xl bg-forest-850 border border-gold-500/20 px-4 py-3.5 min-w-0">
-      <GradeRing value={value} />
+    <div className={cn('flex items-center gap-4 rounded-2xl border min-w-0', big ? 'bg-forest-850 border-gold-500/40 px-5 py-4' : 'bg-forest-850/70 border-gold-500/15 px-4 py-2.5')}>
+      <GradeRing value={value} size={big ? 104 : 60} />
       <div className="min-w-0 flex flex-col gap-0.5">
         <span className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">
           {icon && <ArtIcon src={icon} size={14} className="text-gold-500" />}{kicker}
@@ -584,9 +616,22 @@ export function ScorecardView() {
 
           <HandednessPrompt player={player} />
 
-          {/* The scores: session, this club, no club, all-time */}
-          <div className="grid gap-3 grid-cols-1 lg:grid-cols-2 2xl:grid-cols-4">
+          {/* The scores (Dec 4 2026, Brendan): the all-time rating is the master score, with
+              the session beside it; this club and no club are smaller underneath */}
+          <div className="grid gap-3 grid-cols-1 lg:grid-cols-2">
             <ScoreMedallion
+              big
+              kicker="All-time"
+              icon={scBell}
+              value={rating?.overall}
+              title="Your rating"
+              lines={[
+                rating ? `${Math.round(rating.shots)} shots${rating.provisional ? ' · provisional' : ''}${rating.spread !== undefined ? ` · ±${Math.round(rating.spread)} spread` : ''}` : 'Builds with every shot you hit',
+                'Every shot counts · harder to raise the better you get'
+              ]}
+            />
+            <ScoreMedallion
+              big
               kicker="Session"
               icon={scTarget}
               value={overall?.grade}
@@ -598,6 +643,8 @@ export function ScorecardView() {
                 overall?.note ?? ''
               ]}
             />
+          </div>
+          <div className="grid gap-3 grid-cols-1 lg:grid-cols-2">
             <ScoreMedallion
               kicker="This club"
               value={rowValue(clubRow)}
@@ -615,16 +662,6 @@ export function ScorecardView() {
               badge={<ClubBadge club="" size={28} />}
               title="Overall pattern"
               lines={[noClubRow ? `${noClubRow.shots} shot${noClubRow.shots === 1 ? '' : 's'} today · club guessed from the ball flight` : 'Shots hit without picking a club']}
-            />
-            <ScoreMedallion
-              kicker="All-time"
-              icon={scBell}
-              value={rating?.overall}
-              title="Your rating"
-              lines={[
-                rating ? `${Math.round(rating.shots)} shots${rating.provisional ? ' · provisional' : ''}${rating.spread !== undefined ? ` · ±${Math.round(rating.spread)} spread` : ''}` : 'Builds with every shot you hit',
-                'Every shot counts · harder to raise the better you get'
-              ]}
             />
           </div>
 
@@ -717,27 +754,13 @@ export function ScorecardView() {
                     {score?.target !== undefined && <p className="text-xs text-white/40">Aimed at {Math.round(score.target)} yd</p>}
                   </div>
                 </div>
+                {sg?.diagnosis && <WhatHappened d={sg.diagnosis} />}
                 {score ? (
                   <ScoreBreakdown score={score} />
                 ) : (
                   <p className="text-xs text-white/40">
                     {sg?.message ?? (engine ? (selected ? 'Scoring…' : 'Hit or enter a shot to see its grade.') : 'Grades show here once a scoring engine is installed.')}
                   </p>
-                )}
-                {sg?.diagnosis && (
-                  <div className={cn('flex flex-col gap-1.5 rounded-xl border px-3 py-2.5', /^On target/.test(sg.diagnosis.summary) ? 'bg-emerald-500/[0.06] border-emerald-400/25' : 'bg-amber-400/[0.07] border-amber-400/30')}>
-                    <span className="text-[10px] uppercase tracking-wider font-semibold text-amber-200/75">What happened</span>
-                    <span className="text-xs text-white/85 leading-snug">{sg.diagnosis.summary}</span>
-                    {sg.diagnosis.causes.length > 1 && !/^On target/.test(sg.diagnosis.summary) && (
-                      <ul className="flex flex-col gap-0.5 mt-0.5">
-                        {sg.diagnosis.causes.slice(0, 4).map((c, i) => (
-                          <li key={i} className="text-[11px] text-white/50 leading-snug">
-                            <span className="text-white/70 tabular-nums">{Math.round(Math.hypot(c.sideYd, c.depthYd))} yd</span> · {c.text}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
                 )}
                 {strike && (
                   <div className="flex items-center gap-3 rounded-xl bg-forest-950/70 border border-white/[0.07] p-2">

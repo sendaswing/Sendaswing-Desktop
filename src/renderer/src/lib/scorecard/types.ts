@@ -112,6 +112,8 @@ export interface ShotDiagnosis {
   causes: ShotCause[]
   /** One or two sentences for the shot card */
   summary: string
+  /** One line, coach's words (Dec 4 2026): "Push hook, missed 20 yd left because the face was 6° closed to the path." */
+  line?: string
   /** Miss vs target: + = long / open side (golfer-relative) */
   depthYd: number
   sideYd: number

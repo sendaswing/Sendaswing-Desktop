@@ -137,6 +137,10 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 - **GLGC Dec 3 — fix built, check it on the next installer:** "Only for me" now always installs to your own user folder (no folder page, no admin needed; "Anyone" goes to Program Files and asks for admin) · icons fixed (installer, uninstaller, shortcuts, taskbar). If an old icon still shows, unpin and re-pin the taskbar icon — Windows caches them.
 - **GLGC Dec 3 — fix built, check it:** window didn't fit the screen it's on → now sized and zoomed to each screen.
 - **Dec 3 — fix built, check it:** "missing data" popup every time the Scorecard tab opened (Sendaswing's own window was over the sim's numbers and got read) → reading pauses while Sendaswing covers the tiles.
+- **Dec 4 — built, check it:** Scorecard tab and popup lead with the **All-time rating** (big) and the **Session** grade beside it; This club / No club are smaller underneath. Each shot gets **one line**, e.g. *"Pull draw, missed 22 yd left because the clubface was 3.5° closed."* — the full reasoning is under **Why ›**. The Capture strip shows the same line.
+- **Dec 4 — built, check it:** starting targets are now an **18 handicap's** (carry a bit under ideal for your ball speed, smash 97% of tour) instead of tour numbers. Your own shots take over in about 3 shots.
+- **Dec 4 — built, check it:** the **strike (smash) target learns too**: hit a hot cavity-back 9-iron at 1.40 and after a few shots it expects 1.40 from you. Recent sessions count more than old ones, so switching sets moves every target within a session or two.
+- **Dec 4 — built, check it:** Analyze → **Library** tab now shows your downloaded **Tour swings** (from Pro Library) above My folder.
 - **Dec 3 — fix built, check it:** with a 4K screen connected, the sim screen was grabbed at 4K and a whole 4K picture is too big for Windows' text reading → each screen at its own size, big pictures shrunk for reading.
 
 ### Beta feedback

@@ -86,7 +86,7 @@ export function ScorecardWidget({ onOpen, popupOpen = false }: { onOpen?: () => 
           <Score label={clubLabel(pool)} value={clubGrade?.running ?? clubGrade?.grade} title={`Running grade: ${clubLabel(pool)}`} />
           <Score label="Session" value={overall} title={session?.overall?.note ?? 'Overall grade for the session'} />
           {cause
-            ? <span className="text-[11px] text-amber-200/80 truncate min-w-0 max-w-[300px]" title={lastGrade?.diagnosis?.summary}>{cause.text}</span>
+            ? <span className="text-[11px] text-amber-200/80 truncate min-w-0 max-w-[340px]" title={lastGrade?.diagnosis?.summary}>{lastGrade?.diagnosis?.line ?? cause.text}</span>
             : dev && <span className="text-[11px] text-amber-200/80 truncate min-w-0 max-w-[260px]" title={dev.text}>{dev.text}</span>}
           <span className="text-[10px] text-white/30 shrink-0">{shots.length} shot{shots.length === 1 ? '' : 's'}</span>
         </>

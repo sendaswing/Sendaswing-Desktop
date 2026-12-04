@@ -104,8 +104,6 @@ export class ScreenScanner {
   private pendingCount = 0
   /** Sendaswing's own window is in front of the tile areas (Dec 3 2026) */
   private covered: 'mini' | 'app' | null = null
-  /** Sim tiles have been seen this run. Until then "no sim on screen" problems only show in Settings, no popup (Dec 2 2026: screen reading is on by default, so a PC with no sim open must stay quiet). */
-  private seenTiles = false
   private dir = join(tmpdir(), 'sendaswing-scan')
   private fileSeq = 0
   /** Decimal places each tile shows, learned from readings that kept their point */
@@ -483,7 +481,6 @@ export class ScreenScanner {
   }
 
   private handle(read: ScreenRead): void {
-    if (read.tiles.length >= 2) this.seenTiles = true
     // Popups wait for NEW numbers: the first reading is whatever was already on the screen
     if (!this.armed) {
       const sig = read.tiles.map((t) => `${t.key}=${t.raw}`).sort().join('|')
@@ -554,7 +551,6 @@ export class ScreenScanner {
       const b = best!
       const { width, height } = b.img.getSize()
       if (b.read.tiles.length >= 2) {
-        this.seenTiles = true
         if (!cfg.displayId) this.learned.displayId = b.id
         this.learn(cfg.sim, b.read.tiles.map((t) => t.box), width, height)
         this.lastPrint = null

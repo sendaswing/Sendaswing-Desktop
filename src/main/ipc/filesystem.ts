@@ -164,4 +164,31 @@ export function registerFilesystemHandlers(): void {
 
     return { folderPath: dirPath, files }
   })
+
+  /**
+   * Downloaded tour swings (Dec 4 2026, Brendan: they belong in Analyze's
+   * Library tab next to the clips): every video under <Swing Database>/Tour
+   * Library, Drive subfolders included, newest first.
+   */
+  ipcMain.handle('fs:list-tour', async () => {
+    const root = join(getRecordingsDir(), TOUR_FOLDER)
+    const out: Array<{ name: string; filePath: string; folder: string; mtimeMs: number }> = []
+    const walk = async (dir: string, rel: string[], depth: number): Promise<void> => {
+      let entries: Dirent[] = []
+      try { entries = await readdir(dir, { withFileTypes: true }) } catch { return }
+      for (const e of entries) {
+        if (e.name.startsWith('.')) continue
+        const p = join(dir, e.name)
+        if (e.isDirectory()) {
+          if (depth < 4) await walk(p, [...rel, e.name], depth + 1)
+        } else if (VIDEO_EXTS.has(extname(e.name).toLowerCase())) {
+          let mtimeMs = 0
+          try { mtimeMs = (await stat(p)).mtimeMs } catch { /* keep 0 */ }
+          out.push({ name: e.name, filePath: p, folder: rel.join(' / '), mtimeMs })
+        }
+      }
+    }
+    await walk(root, [], 0)
+    return out.sort((a, b) => b.mtimeMs - a.mtimeMs)
+  })
 }

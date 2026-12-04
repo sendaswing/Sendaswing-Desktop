@@ -277,7 +277,59 @@ export function diagnoseShot(x: DiagnoseInput): ShotDiagnosis {
     if (showB) summary += ` Also: ${b.text}.`
     if (a.estimated || (showB && b.estimated)) summary += ' (* = worked out by the Scorecard, not measured by the sim.)'
   }
-  return { causes, summary, depthYd: depth, sideYd: side, shape }
+  // ── One line (Dec 4 2026, Brendan: "Push hook missed 20 yards left because the
+  // path was too many degrees inside-out") — shape, the miss, the main reason ──
+  const onTarget = Math.abs(depth) <= tol && Math.abs(side) <= tol
+  const misses: string[] = []
+  const bigSide = m.offline !== undefined && Math.abs(side) > tol
+  const bigDepth = Math.abs(depth) > tol
+  if (bigSide && (!bigDepth || Math.abs(side) >= Math.abs(depth))) misses.push(`${r0(side)} yd ${sideWord(side, hand)}`, ...(bigDepth ? [`${r0(depth)} yd ${depthWord(depth)}`] : []))
+  else if (bigDepth) misses.push(`${r0(depth)} yd ${depthWord(depth)}`, ...(bigSide ? [`${r0(side)} yd ${sideWord(side, hand)}`] : []))
+  const head = shape ?? (onTarget ? 'On target' : 'Missed')
+  let line: string
+  if (onTarget) {
+    line = `${shape ? `${shape}, on target` : 'On target'}: ${Math.round(Math.hypot(depth, m.offline !== undefined ? side : 0))} yd from the ${Math.round(x.target)} yd target.`
+  } else {
+    const reason = causes[0] ? shortReason(causes[0], m, ref, x) : ''
+    line = `${head}${shape ? ', missed' : ''} ${misses.join(' and ')}${reason ? ` because ${reason}` : ''}.`
+  }
+  return { causes, summary, line, depthYd: depth, sideYd: side, shape }
+}
+
+/** The main cause in a few words, for the one-line shot summary */
+function shortReason(c: ShotCause, m: ShotMetrics, ref: { launch: number; spin: number; label: string }, x: { usualSmash?: number; usualClubSpeed?: number; usualBallSpeed: number }): string {
+  const v = c.value
+  const s = star(!!c.estimated)
+  switch (c.key) {
+    case 'face':
+      return v === undefined ? 'of the clubface' : `the clubface was ${r1(v)}°${s} ${v < 0 ? 'closed' : 'open'}`
+    case 'clubPath':
+      return v === undefined ? 'of the club path' : `the path was ${r1(v)}°${s} ${v >= 0 ? 'in-to-out' : 'out-to-in'}`
+    case 'path':
+      if (v === undefined) return 'of the curve'
+      return c.metric === 'faceToPath'
+        ? `the face was ${r1(v)}°${s} ${v < 0 ? 'closed' : 'open'} to the path`
+        : `the spin axis tilted ${r1(v)}°${s} to the ${v < 0 ? 'hook' : 'slice'} side`
+    case 'strike':
+      return c.depthYd < 0
+        ? `of the strike (smash ${m.smashFactor?.toFixed(2) ?? '—'}${s} vs your usual ${x.usualSmash?.toFixed(2) ?? '—'})`
+        : `of a better strike than usual (smash ${m.smashFactor?.toFixed(2) ?? '—'}${s})`
+    case 'speed':
+      return v === undefined ? 'of swing speed' : `swing speed was ${r1(v)} mph ${v < 0 ? 'slower' : 'faster'} than usual`
+    case 'launchSpin': {
+      if (c.metric === 'spinRate' && m.spinRate !== undefined) {
+        const d = m.spinRate - ref.spin
+        return `spin was ${Math.round(Math.abs(d))} rpm ${d < 0 ? 'less' : 'more'} than ${ref.label}`
+      }
+      if (m.launchAngle !== undefined) {
+        const d = m.launchAngle - ref.launch
+        return `launch was ${r1(d)}° ${d < 0 ? 'lower' : 'higher'} than ${ref.label}`
+      }
+      return ''
+    }
+    default:
+      return ''
+  }
 }
 
 // ── Session pattern ─────────────────────────────────────────────────────────
