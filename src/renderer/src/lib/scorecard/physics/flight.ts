@@ -74,12 +74,19 @@ const MPH_TO_MS = 0.44704
 const M_TO_YD = 1 / 0.9144
 const DEG = Math.PI / 180
 
+/** One point of the flight path (yards; seconds): x along the line, y right, z up. */
+export interface PathPoint { t: number; x: number; y: number; z: number }
+
 /**
  * Flies one ball. x = along the target line, y = right, z = up (metres
  * inside, yards out). Same time step and integration as birdies so the
  * straight-shot numbers match it exactly.
+ *
+ * `path` (Dec 8 2026, 3D range view): pass an array to also get the flight
+ * path, one point every `pathEvery` steps plus the landing point. Collecting
+ * it never changes the numbers returned.
  */
-export function simulate(l: LaunchData, dt = 0.005): Trajectory {
+export function simulate(l: LaunchData, dt = 0.005, path?: PathPoint[], pathEvery = 4): Trajectory {
   const v0 = Math.max(0, l.ballSpeed) * MPH_TO_MS
   const la = l.launch * DEG
   const psi = (l.direction ?? 0) * DEG
@@ -94,6 +101,8 @@ export function simulate(l: LaunchData, dt = 0.005): Trajectory {
   const wz = Math.sin(tilt)
   let x = 0, y = 0, z = 0, t = 0, apex = 0
   let w = (Math.max(0, l.spin) * 2 * Math.PI) / 60
+  let step = 0
+  path?.push({ t: 0, x: 0, y: 0, z: 0 })
 
   while (t < 20) {
     const v = Math.sqrt(vx * vx + vy * vy + vz * vz)
@@ -118,7 +127,11 @@ export function simulate(l: LaunchData, dt = 0.005): Trajectory {
     t += dt
     w *= Math.exp(-dt / SPIN_TAU)
     if (z > apex) apex = z
-    if (z < 0 && vz < 0) break
+    if (z < 0 && vz < 0) {
+      path?.push({ t, x: x * M_TO_YD, y: y * M_TO_YD, z: 0 })
+      break
+    }
+    if (path && ++step % pathEvery === 0) path.push({ t, x: x * M_TO_YD, y: y * M_TO_YD, z: z * M_TO_YD })
   }
 
   const vh = Math.sqrt(vx * vx + vy * vy)
