@@ -300,10 +300,8 @@ export const SIM_LAYOUTS: SimLayout[] = [
 
 // ── Label matching ──────────────────────────────────────────────────────────
 /** Metrics the scanner can fill, plus extras that land in Shot.extra. */
-export type TileKey =
-  | keyof ShotMetrics
-  | 'backSpin' | 'sideSpin' | 'spinLoft' | 'closureRate' | 'impactH' | 'impactV'
-  | 'curve' | 'roll' | 'hangTime' | 'fromPin' | 'puttSpeed' | 'clubLie' | 'sideTotal'
+// Every standard number is a metric since Dec 7 2026 (LmMetrics); only putt speed stays an extra
+export type TileKey = keyof ShotMetrics | 'puttSpeed'
 
 /**
  * OCR'd tile label → metric. Normalised (lower case, punctuation squashed)
@@ -332,14 +330,17 @@ const LABEL_ALIASES: Array<[TileKey, string[]]> = [
   ['offline', ['offline raw', 'offline', 'off line', 'side', 'lateral', 'hor offset']],
   ['sideTotal', ['side tot', 'side total']],
   ['closureRate', ['closure rate', 'closing rate', 'cr impact', 'cr at impact']],
-  ['impactH', ['hor impact', 'h impact']],
-  ['impactV', ['vert impact', 'v impact']],
+  ['impactOffset', ['hor impact', 'h impact', 'impact offset', 'horizontal impact']],
+  ['impactHeight', ['vert impact', 'v impact', 'impact height', 'vertical impact']],
   ['curve', ['curve']],
   ['roll', ['roll']],
-  ['hangTime', ['hang time', 'flight time']],
+  ['hangTime', ['hang time', 'flight time', 'air time']],
   ['fromPin', ['from pin', 'dist to pin', 'distance to pin']],
   ['puttSpeed', ['putt speed']],
-  ['clubLie', ['club lie', 'lie angle', 'lie']]
+  ['dynamicLie', ['club lie', 'lie angle', 'lie', 'dyn lie', 'dynamic lie']],
+  ['swingPlane', ['swing plane']],
+  ['swingDirection', ['swing direction', 'swing dir']],
+  ['lowPoint', ['low point', 'low point distance', 'low pt']]
 ]
 
 const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
@@ -379,6 +380,9 @@ export function parseTileValue(raw: string): ParsedValue | null {
   // L/R as a prefix or suffix glued to the number
   const lr = s.match(/^([LR])\s*(?=[\d.])/i) ?? s.match(/(?<=[\d.°"'])\s*([LR])$/i)
   if (lr) sign = lr[1].toUpperCase() === 'L' ? -1 : 1
+  // Trackman low point: "4.1A" = ahead of the ball, "2.0B" = behind (Dec 7 2026)
+  const ab = s.match(/(?<=[\d."])\s*([AB])$/i)
+  if (ab && !lr) sign = ab[1].toUpperCase() === 'B' ? -1 : 1
   // Feet + inches (Trackman "1' 4\"L")
   const fi = s.match(/(-?\d+)\s*'\s*(\d+(?:\.\d+)?)?\s*"?/)
   if (fi) {
@@ -391,19 +395,25 @@ export function parseTileValue(raw: string): ParsedValue | null {
   if (value < 0) sign = 1 // an explicit minus wins
   value *= sign
   const after = s.slice((m.index ?? 0) + m[1].length).toLowerCase()
-  const u = after.match(/km\/h|kmh|mph|rpm|yds?|yards?|ft|feet|in\b|m\b|°|deg/)
+  const u = after.match(/km\/h|kmh|mph|rpm|yds?|yards?|ft|feet|mm\b|cm\b|in\b|m\b|°|deg/)
   let unit: string | undefined
   if (u) {
     const t = u[0]
     unit = t.startsWith('y') ? 'yd' : t === 'kmh' ? 'km/h' : t === 'deg' ? '°' : t === 'feet' ? 'ft' : t.trim()
   } else if (/^\s*y\b/.test(after)) unit = 'yd'
+  else if (/^\s*"/.test(after)) unit = 'in'
   return { value, unit }
 }
 
 /** Converts metric units to the Scorecard's (yd, mph). Height stays in ft. */
+const YARD_KEYS = new Set<TileKey>(['offline', 'carry', 'total', 'sideTotal', 'curve', 'roll', 'fromPin'])
+
 export function toScorecardUnits(key: TileKey, p: ParsedValue): number {
+  // Face impact in mm, low point in inches (Dec 7 2026)
+  if (key === 'impactHeight' || key === 'impactOffset') return p.unit === 'in' ? p.value * 25.4 : p.unit === 'cm' ? p.value * 10 : p.value
+  if (key === 'lowPoint') return p.unit === 'cm' ? p.value / 2.54 : p.unit === 'mm' ? p.value / 25.4 : p.value
   if (p.unit === 'km/h') return p.value * 0.621371
   if (p.unit === 'm') return key === 'height' ? p.value * 3.28084 : p.value * 1.09361
-  if (p.unit === 'ft' && (key === 'offline' || key === 'carry' || key === 'total' || key === 'sideTotal')) return p.value / 3
+  if (p.unit === 'ft' && YARD_KEYS.has(key)) return p.value / 3
   return p.value
 }

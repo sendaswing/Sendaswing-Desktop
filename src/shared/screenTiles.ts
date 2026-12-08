@@ -16,7 +16,7 @@
  *     top). Labels are matched by name, never by position: tiles can be moved.
  */
 import { matchTileLabel, parseTileValue, toScorecardUnits, CARRY_PRIORITY, SIM_LAYOUTS, type TileKey } from './simLayouts'
-import { finishMetrics, spinFromComponents, clubFromGsproCode, type LmMetrics } from './launchMonitor'
+import { finishMetrics, clubFromGsproCode, CLUB_METRIC_KEYS, METRIC_KEYS, type LmMetrics } from './launchMonitor'
 import { toClubKey } from './clubs'
 
 export interface OcrWord { t: string; x: number; y: number; w: number; h: number }
@@ -343,11 +343,7 @@ export function readScreen(
     if (isMetric(key)) metrics[key as keyof LmMetrics] = t.value
     else extra[key] = t.value
   }
-  if (metrics.spinRate === undefined && extra.backSpin !== undefined) {
-    const s = spinFromComponents(extra.backSpin, extra.sideSpin)
-    metrics.spinRate = s.spinRate
-    if (metrics.spinAxis === undefined && s.spinAxis !== undefined) metrics.spinAxis = s.spinAxis
-  }
+  // finishMetrics works out total spin + axis from back + side spin when they're missing
   return { tiles, metrics: finishMetrics(metrics), extra }
 }
 
@@ -379,7 +375,8 @@ export function oddTiles(read: ScreenRead): TileReading[] {
   return read.tiles.filter((t) => t.value !== undefined && !sane(t.key, t.value))
 }
 
-const METRIC_SET = new Set<string>(['clubSpeed', 'ballSpeed', 'smashFactor', 'launchAngle', 'launchDirection', 'spinRate', 'spinAxis', 'attackAngle', 'clubPath', 'faceAngle', 'faceToPath', 'dynamicLoft', 'height', 'landingAngle', 'carry', 'total', 'offline'])
+// Every standard number (Dec 7 2026: Trackman's full list too), not just the core 17
+const METRIC_SET = new Set<string>(METRIC_KEYS)
 const isMetric = (k: string): boolean => METRIC_SET.has(k)
 
 // ─── Problems ──────────────────────────────────────────────────────────────
@@ -412,7 +409,10 @@ const SANE: Partial<Record<TileKey, [number, number]>> = {
   ballSpeed: [3, 225], clubSpeed: [3, 160], launchAngle: [-15, 75], launchDirection: [-45, 45], spinRate: [0, 15000],
   backSpin: [-3000, 15000], sideSpin: [-6000, 6000], spinAxis: [-60, 60], carry: [0, 430], total: [0, 480], offline: [-150, 150],
   height: [0, 250], landingAngle: [-5, 90], attackAngle: [-20, 20], clubPath: [-30, 30], faceAngle: [-30, 30], faceToPath: [-30, 30],
-  smashFactor: [0.2, 1.65], dynamicLoft: [-10, 75]
+  smashFactor: [0.2, 1.65], dynamicLoft: [-10, 75],
+  spinLoft: [-10, 80], dynamicLie: [-30, 30], closureRate: [-5000, 10000], impactHeight: [-40, 40], impactOffset: [-50, 50],
+  swingPlane: [20, 80], swingDirection: [-30, 30], lowPoint: [-15, 15], hangTime: [0, 15], curve: [-150, 150],
+  sideTotal: [-200, 200], roll: [-50, 200], fromPin: [0, 600]
 }
 
 const has = (read: ScreenRead, keys: TileKey[]): boolean => read.tiles.some((t) => keys.includes(t.key))
@@ -698,7 +698,7 @@ export function screenShotMetrics(m: LmMetrics): LmMetrics | null {
   }
   return out
 }
-const CLUB_KEYS: Array<keyof LmMetrics> = ['clubSpeed', 'smashFactor', 'clubPath', 'faceAngle', 'faceToPath', 'attackAngle', 'dynamicLoft']
+const CLUB_KEYS = CLUB_METRIC_KEYS
 
 /**
  * Group tile boxes (pixels) into regions to watch, as fractions of the screen,

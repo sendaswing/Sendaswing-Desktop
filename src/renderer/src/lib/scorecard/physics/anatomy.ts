@@ -256,16 +256,19 @@ export function spinLoftGuess(row: TourRow | null | undefined, launchAngle?: num
  *  - Start direction = share × face + (1 − share) × path (share 0.75 irons,
  *    0.85 woods), and path = face − face to path, so
  *    face = start + (1 − share) × face to path.
- * Pass any measured value in `known` and it's used instead of the guess.
+ * Pass any measured value in `known` and it's used instead of the guess; a
+ * measured spin loft (or delivered loft + attack angle) replaces the guessed one.
  * World signs in and out; works the same for a lefty.
  */
 export function estimateFacePath(
-  m: { launchDirection?: number; spinAxis?: number; launchAngle?: number },
+  m: { launchDirection?: number; spinAxis?: number; launchAngle?: number; spinLoft?: number; dynamicLoft?: number; attackAngle?: number },
   row: TourRow | null | undefined,
   known: { faceToPath?: number; faceAngle?: number; clubPath?: number } = {}
 ): FacePathEstimate {
   const T = ANATOMY_TUNING
-  const spinLoft = spinLoftGuess(row, m.launchAngle)
+  // The monitor's own spin loft (or delivered loft − attack) beats the guess (Dec 7 2026)
+  const measured = m.spinLoft ?? (m.dynamicLoft !== undefined && m.attackAngle !== undefined ? m.dynamicLoft - m.attackAngle : undefined)
+  const spinLoft = measured !== undefined && measured >= T.spinLoftRange[0] && measured <= T.spinLoftRange[1] ? measured : spinLoftGuess(row, m.launchAngle)
   const share = isWoodRow(row) ? T.faceShareWood : T.faceShareIron
   const rad = Math.PI / 180
   const out: FacePathEstimate = { spinLoft }

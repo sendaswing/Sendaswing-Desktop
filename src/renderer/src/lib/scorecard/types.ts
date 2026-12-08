@@ -6,30 +6,20 @@
  * later a screen scan of the simulator display. Every metric is optional:
  * the scanner imports whatever tiles it can read.
  */
+import type { LmMetrics } from '../../../../shared/launchMonitor'
 
 /** Where a shot's numbers came from. */
 export type ShotSource = 'manual' | 'screen-scan' | 'import' | 'launch-monitor'
 
-/** Known metrics (units in the comments). Anything else goes in `extra`. */
-export interface ShotMetrics {
-  clubSpeed?: number      // mph
-  ballSpeed?: number      // mph
-  smashFactor?: number
-  launchAngle?: number    // degrees
-  launchDirection?: number // degrees, + = right
-  spinRate?: number       // rpm
-  spinAxis?: number       // degrees, + = right
-  attackAngle?: number    // degrees
-  clubPath?: number       // degrees, + = in-to-out
-  faceAngle?: number      // degrees, + = open
-  faceToPath?: number     // degrees
-  dynamicLoft?: number    // degrees
-  height?: number         // ft
-  landingAngle?: number   // degrees (descent angle)
-  carry?: number          // yd
-  total?: number          // yd
-  offline?: number        // yd, + = right
-}
+/**
+ * Every number a shot can have, the same list every source converts into
+ * (shared/launchMonitor.ts LmMetrics, Dec 7 2026): the 17 core numbers the
+ * Scorecard grades with plus everything else a monitor can show (back/side
+ * spin, spin loft, lie, impact, swing plane/direction, low point, hang time,
+ * curve, total side, roll, from pin). Units: mph, yd, ft (height), rpm,
+ * degrees, mm (impact), inches (low point), seconds; + = right / open / in-to-out.
+ */
+export type ShotMetrics = LmMetrics
 
 export interface Shot {
   id: string
@@ -262,8 +252,8 @@ export interface ScoringEngine {
   gradeSession?: (shots: Shot[], opts: SessionOptions) => SessionGrade
 }
 
-/** Labels + units for the data tiles, in display order. */
-export const METRIC_FIELDS: Array<{ key: keyof ShotMetrics; label: string; unit: string }> = [
+/** Labels + units for the data tiles, in display order. `more` = shown only when the shot has it, not in the hand-entry form (Dec 7 2026). */
+export const METRIC_FIELDS: Array<{ key: keyof ShotMetrics; label: string; unit: string; more?: true }> = [
   { key: 'clubSpeed', label: 'Club speed', unit: 'mph' },
   { key: 'ballSpeed', label: 'Ball speed', unit: 'mph' },
   { key: 'smashFactor', label: 'Smash', unit: '' },
@@ -280,5 +270,20 @@ export const METRIC_FIELDS: Array<{ key: keyof ShotMetrics; label: string; unit:
   { key: 'landingAngle', label: 'Land angle', unit: '°' },
   { key: 'carry', label: 'Carry', unit: 'yd' },
   { key: 'total', label: 'Total', unit: 'yd' },
-  { key: 'offline', label: 'Offline', unit: 'yd' }
+  { key: 'offline', label: 'Offline', unit: 'yd' },
+  { key: 'backSpin', label: 'Back spin', unit: 'rpm', more: true },
+  { key: 'sideSpin', label: 'Side spin', unit: 'rpm', more: true },
+  { key: 'spinLoft', label: 'Spin loft', unit: '°', more: true },
+  { key: 'dynamicLie', label: 'Lie', unit: '°', more: true },
+  { key: 'closureRate', label: 'Closure rate', unit: '°/s', more: true },
+  { key: 'impactHeight', label: 'Impact height', unit: 'mm', more: true },
+  { key: 'impactOffset', label: 'Impact offset', unit: 'mm', more: true },
+  { key: 'swingPlane', label: 'Swing plane', unit: '°', more: true },
+  { key: 'swingDirection', label: 'Swing dir', unit: '°', more: true },
+  { key: 'lowPoint', label: 'Low point', unit: 'in', more: true },
+  { key: 'hangTime', label: 'Hang time', unit: 's', more: true },
+  { key: 'curve', label: 'Curve', unit: 'yd', more: true },
+  { key: 'sideTotal', label: 'Total side', unit: 'yd', more: true },
+  { key: 'roll', label: 'Roll', unit: 'yd', more: true },
+  { key: 'fromPin', label: 'From pin', unit: 'yd', more: true }
 ]

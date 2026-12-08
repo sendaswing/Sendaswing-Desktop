@@ -10,7 +10,8 @@
  */
 import { accuracyFromR, clubTarget, targetGrade, V3_TUNING } from '../engines/targetGrade'
 import { buildRating } from '../rating'
-import { implausible, masterFor, masterTotals, type MasterFile } from './master'
+import { carryFitsHangTime, implausible, masterFor, masterTotals, type MasterFile } from './master'
+import { estimateFacePath } from '../physics/anatomy'
 import { baselineTotals, condenseMaster, shippedBaseline } from './baseline'
 import { frozenFor, shotSig, stampGrades, unfreeze } from './frozen'
 import { tourRow } from '../physics/tourTable'
@@ -300,6 +301,31 @@ export function runV3Checks(): { passed: number; failed: string[]; lines: string
     ok(cb.model === '9.9' && masterFor(baselineTotals(cb), '7i').n === masterFor(masterTotals(mf), '7i').n && cb.from.models.includes(MODEL_VERSION),
       'a baseline condensed from a master carries the same club numbers and which models graded them')
     ok(shippedBaseline().model === MODEL_VERSION, `the shipped baseline is for model ${MODEL_VERSION}`)
+  }
+
+  // Dec 7 2026: every number kept, the extra ones put to work
+  {
+    const full = S('7i', { ballSpeed: 110, launchAngle: 17, spinRate: 6800, carry: 154, offline: 2, spinLoft: 24.5, swingPlane: 62, lowPoint: 3.9, hangTime: 6.1, impactOffset: 4 })
+    const gf = grade([full], 'R', null, '2026-12-07')
+    const ms = (gf.master as { shots: Array<{ id: string; n?: Record<string, number> }> }).shots.find((x) => x.id === full.id)
+    ok(!!ms?.n && ms.n.swingPlane === 62 && ms.n.lowPoint === 3.9 && ms.n.impactOffset === 4 && ms.n.carry === 154, 'master keeps every number the shot came with (Trackman extras too)')
+    // Hang time vs carry: a real flight fits, a misread carry doesn't
+    ok(carryFitsHangTime(full.metrics) === true && carryFitsHangTime({ ...full.metrics, carry: 15 }) === false && carryFitsHangTime({ ballSpeed: 110, carry: 154 }) === undefined,
+      'carry ÷ hang time: 154 yd in 6.1 s fits a 110 mph 7i, 15 yd doesn\'t, no hang time = no check')
+    const misread = S('7i', { ballSpeed: 110, launchAngle: 17, spinRate: 6800, carry: 15, offline: 1, hangTime: 6.1 })
+    const gm2 = grade([misread], 'R', null, '2026-12-07').shots[misread.id]
+    ok(gm2.estimated?.includes('carry') === true && (gm2.filled?.carry ?? 0) > 120 && /can't match a 6.1 s hang time/.test(gm2.live?.notes ?? '') && misread.metrics.carry === 15,
+      `misread carry (15 yd, 6.1 s in the air) worked out from launch + spin instead (${Math.round(gm2.filled?.carry ?? 0)}*), saved shot untouched`)
+    ok(implausible({ ballSpeed: 110, launchAngle: 17, carry: 15, hangTime: 6.1 }, tourRow('7i'), '7i').includes('carry'), 'the master flags it too')
+    // Measured spin loft beats the guess when working out face to path from the spin axis
+    const guess = estimateFacePath({ spinAxis: 10, launchDirection: 0, launchAngle: 17 }, tourRow('7i'))
+    const meas = estimateFacePath({ spinAxis: 10, launchDirection: 0, launchAngle: 17, spinLoft: 35 }, tourRow('7i'))
+    ok(meas.spinLoft === 35 && Math.abs(meas.faceToPath!) > Math.abs(guess.faceToPath!), `measured spin loft used (${guess.spinLoft.toFixed(1)}° guessed → 35° measured, face to path ${guess.faceToPath!.toFixed(1)}° → ${meas.faceToPath!.toFixed(1)}°)`)
+    // What happened names the delivered loft when the launch/spin is off
+    const base7 = Array.from({ length: 5 }, () => S('7i', { ballSpeed: 110, launchAngle: 17, spinRate: 6800, carry: 154, offline: 0 }))
+    const ballooned = S('7i', { ballSpeed: 110, launchAngle: 23, spinRate: 8600, carry: 140, offline: 0, dynamicLoft: 31, attackAngle: -2 })
+    const gb = grade([...base7, ballooned], 'R', null, '2026-12-07').shots[ballooned.id]
+    ok(/delivered loft 31°, spin loft 33°/.test(JSON.stringify(gb.diagnosis ?? {})), `what happened names delivered + spin loft (${gb.diagnosis?.causes.find((c) => c.key === 'launchSpin')?.text})`)
   }
 
   return { passed, failed, lines }

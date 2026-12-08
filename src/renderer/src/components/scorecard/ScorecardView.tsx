@@ -164,7 +164,7 @@ function ManualEntry({ clubs, defaultClub, onAdd, onClose }: {
 
   const add = () => {
     const metrics: ShotMetrics = {}
-    for (const f of METRIC_FIELDS) {
+    for (const f of METRIC_FIELDS.filter((x) => !x.more)) {
       const raw = values[f.key]?.trim()
       if (raw) {
         const n = Number(raw)
@@ -197,7 +197,7 @@ function ManualEntry({ clubs, defaultClub, onAdd, onClose }: {
         <label className="flex flex-col gap-1 text-[11px] text-white/45">Target (yd)
           <input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} className={input} />
         </label>
-        {METRIC_FIELDS.map((f) => (
+        {METRIC_FIELDS.filter((x) => !x.more).map((f) => (
           <label key={f.key} className="flex flex-col gap-1 text-[11px] text-white/45">
             {f.label}{f.unit ? ` (${f.unit})` : ''}
             <input
@@ -273,7 +273,8 @@ export function MetricTiles({ shot, devs, requires, filled, estimated, expectedR
       </div>
     )
   }
-  const rest = METRIC_FIELDS.filter((f) => !HEADLINE.some((h) => h.key === f.key))
+  // The core numbers always (— when missing); the extra ones only when the shot has them
+  const rest = METRIC_FIELDS.filter((f) => !HEADLINE.some((h) => h.key === f.key) && (!f.more || shot?.metrics[f.key] !== undefined || filled?.[f.key] !== undefined))
   return (
     <div className="flex flex-col gap-2">
       <div className="grid gap-2 grid-cols-[repeat(auto-fill,minmax(150px,1fr))]">

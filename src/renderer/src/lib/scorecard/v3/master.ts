@@ -101,6 +101,12 @@ export interface MasterShot {
   src?: string
   /** Numbers that can't be real (implausible()): kept for study, left out of what's learned */
   x?: string[]
+  /**
+   * Every number the shot came with, as measured/read (standard names + units,
+   * shared/launchMonitor.ts; Dec 7 2026), so a later model can learn from the
+   * ones 3.1 doesn't use yet (Trackman's full list). Nothing about the source.
+   */
+  n?: ShotMetrics
 }
 
 /** Older entries (Dec 1 2026, first build) logged guesses on their own */
@@ -248,7 +254,26 @@ export const PLAUSIBLE = {
   /** Carry under this share of the ball speed (yd per mph): a misread, not a top (a top at 89 mph still carries 14 yd) */
   minCarryPerMph: 0.1,
   /** Carry over this share of what the ball speed carries with the club's ideal launch + spin */
-  maxCarryShare: 1.3
+  maxCarryShare: 1.3,
+  /**
+   * Carry ÷ hang time = the ball's average speed downrange. Real flights average
+   * about 45–60% of the launch's horizontal speed (drag); outside these shares the
+   * carry and hang time can't both be right (Dec 7 2026)
+   */
+  hangShare: [0.2, 0.9] as const,
+  landing: [0, 85] as const
+}
+
+/**
+ * Does the carry fit the hang time? true / false, or undefined when the shot
+ * doesn't have ball speed, carry and hang time.
+ */
+export function carryFitsHangTime(m: ShotMetrics): boolean | undefined {
+  if (m.carry === undefined || m.hangTime === undefined || m.ballSpeed === undefined || m.hangTime <= 0 || m.ballSpeed <= 0) return undefined
+  const launchCos = Math.cos(((m.launchAngle ?? 15) * Math.PI) / 180)
+  const across = m.ballSpeed * 0.488889 * launchCos // yd/s downrange at launch
+  const share = m.carry / m.hangTime / across
+  return share >= PLAUSIBLE.hangShare[0] && share <= PLAUSIBLE.hangShare[1]
 }
 
 /** Which of a shot's measured numbers can't be real (empty = all fine). `row` = the club picked or guessed. */
@@ -264,7 +289,9 @@ export function implausible(raw: ShotMetrics, row: TourRow | null | undefined, c
   if (raw.carry !== undefined && v !== undefined && !out.includes('ballSpeed')) {
     if (raw.carry < v * PLAUSIBLE.minCarryPerMph) out.push('carry')
     else if (row && raw.carry > idealFlight(row, v).carry * PLAUSIBLE.maxCarryShare) out.push('carry')
+    else if (carryFitsHangTime(raw) === false) out.push('carry')
   }
+  if (raw.landingAngle !== undefined && (raw.landingAngle < PLAUSIBLE.landing[0] || raw.landingAngle > PLAUSIBLE.landing[1])) out.push('landingAngle')
   return out
 }
 

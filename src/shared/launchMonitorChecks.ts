@@ -122,6 +122,28 @@ const j3 = readAnyJson({ BallData: { Speed: 140, SpinAxis: 0, TotalSpin: 3000, H
 check('json gspro shape', j3?.metrics.ballSpeed === 140, j3)
 check('json empty', readAnyJson({ hello: 1 }) === null)
 
+// Dec 7 2026: every number any source gives lands in the standard list (no source kept)
+check('low point A/B', parseSigned('4.1A') === 4.1 && parseSigned('2.0B') === -2)
+const tmFull = readCsv([
+  'Club,Ball Speed [mph],Launch Angle [deg],Spin Rate [rpm],Carry [yds],Spin Loft [deg],Swing Plane [deg],Swing Direction [deg],Low Point [in],Dyn. Lie [deg],Impact Offset [mm],Impact Height [mm],Hang Time [s],Curve [yds],Side Total [yds],Max Height [ft]',
+  '7 Iron,110.2,17.1,6800,154.0,24.5,62.1,1.2R,3.9A,0.8,4.1,-2.0,6.12,-6.3,4.0R,88'
+].join('\n'))
+const tf = tmFull.shots[0]?.metrics
+check('trackman full row: extra numbers are metrics', !!tf && tf.spinLoft === 24.5 && tf.swingPlane === 62.1 && tf.swingDirection === 1.2 && tf.lowPoint === 3.9 &&
+  tf.dynamicLie === 0.8 && tf.impactOffset === 4.1 && tf.impactHeight === -2 && tf.hangTime === 6.12 && tf.curve === -6.3 && tf.sideTotal === 4 && tf.height === 88, tf)
+const ocAll = readOpenConnect({
+  DeviceID: 'GC3', Units: 'Yards', ShotDataOptions: { ContainsBallData: true, ContainsClubData: true },
+  BallData: { Speed: 110, BackSpin: 6500, SideSpin: -400, HLA: 1, VLA: 17 },
+  ClubData: { Speed: 82, Lie: 1.5, VerticalFaceImpact: 3, HorizontalFaceImpact: -5, ClosureRate: 1800, Loft: 24, AngleOfAttack: -4 }
+})
+check('openconnect: back/side spin, lie, impact, closure are metrics; total spin + spin loft worked out',
+  ocAll.metrics.backSpin === 6500 && ocAll.metrics.sideSpin === -400 && near(ocAll.metrics.spinRate, 6512, 1) && ocAll.metrics.dynamicLie === 1.5 &&
+  ocAll.metrics.impactHeight === 3 && ocAll.metrics.impactOffset === -5 && ocAll.metrics.closureRate === 1800 && ocAll.metrics.spinLoft === 28, ocAll.metrics)
+const ocNoClub = readOpenConnect({ ShotDataOptions: { ContainsBallData: true, ContainsClubData: true }, BallData: { Speed: 100, TotalSpin: 5000, VLA: 15, HLA: 0, SpinAxis: 0 }, ClubData: { Speed: 0, Lie: 0, ClosureRate: 0 } })
+check('openconnect: club data all 0 → every club number dropped', ocNoClub.metrics.clubSpeed === undefined && ocNoClub.metrics.dynamicLie === undefined && ocNoClub.metrics.closureRate === undefined, ocNoClub.metrics)
+const gb = readGarminBall({ BallSpeed: 100, LaunchAngle: 15, TotalSpin: 5000, BackSpin: 4950, SideSpin: 300, SpinAxis: 357 })
+check('garmin: back/side spin are metrics', gb.metrics.backSpin === 4950 && gb.metrics.sideSpin === 300, gb.metrics)
+
 // Config cleaning
 const cfg = cleanLmConfig({ openConnect: { enabled: true, port: 99999 }, garmin: { port: '2484' }, triggerLatencyMs: 99999 })
 check('config', cfg.openConnect.enabled && cfg.openConnect.port === 921 && cfg.garmin.port === 2484 && cfg.triggerLatencyMs === 5000 && cfg.clubFrom === 'monitor', cfg)

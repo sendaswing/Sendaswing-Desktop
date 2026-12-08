@@ -244,7 +244,7 @@ export function diagnoseShot(x: DiagnoseInput): ShotDiagnosis {
     causes.push({
       key: 'launchSpin', metric: Math.abs(m.spinRate / ref.spin - 1) > Math.abs(m.launchAngle / ref.launch - 1) ? 'spinRate' : 'launchAngle',
       value: m.spinRate - ref.spin, sideYd: 0, depthYd: launchSpinDepth, estimated: e,
-      text: `Launch ${r1(m.launchAngle)}°${star(est('launchAngle'))} / spin ${Math.round(m.spinRate)}${star(est('spinRate'))} vs ${ref.label} ${r1(ref.launch)}° / ${Math.round(ref.spin)} → ${r0(launchSpinDepth)} yd ${depthWord(launchSpinDepth)}`
+      text: `Launch ${r1(m.launchAngle)}°${star(est('launchAngle'))} / spin ${Math.round(m.spinRate)}${star(est('spinRate'))} vs ${ref.label} ${r1(ref.launch)}° / ${Math.round(ref.spin)} → ${r0(launchSpinDepth)} yd ${depthWord(launchSpinDepth)}${loftWhy(m)}`
     })
   }
   if (anat.startOpen === undefined && Math.abs(side) >= T.minYd) otherSide = side
@@ -301,6 +301,19 @@ export function diagnoseShot(x: DiagnoseInput): ShotDiagnosis {
 }
 
 /** The main cause in a few words, for the one-line shot summary */
+/**
+ * What the club delivered, when the monitor measured it (Dec 7 2026: the extra
+ * numbers at work): spin loft drives spin, delivered loft drives launch.
+ * Never worked out (*) here: only what the monitor showed.
+ */
+function loftWhy(m: ShotMetrics): string {
+  const bits: string[] = []
+  if (m.dynamicLoft !== undefined) bits.push(`delivered loft ${r1(m.dynamicLoft)}°`)
+  if (m.spinLoft !== undefined) bits.push(`spin loft ${r1(m.spinLoft)}°`)
+  else if (m.dynamicLoft !== undefined && m.attackAngle !== undefined) bits.push(`spin loft ${r1(m.dynamicLoft - m.attackAngle)}°`)
+  return bits.length ? ` (${bits.join(', ')})` : ''
+}
+
 function shortReason(c: ShotCause, m: ShotMetrics, ref: { launch: number; spin: number; label: string }, x: { usualSmash?: number; usualClubSpeed?: number; usualBallSpeed: number }): string {
   const v = c.value
   const s = star(!!c.estimated)
@@ -326,11 +339,11 @@ function shortReason(c: ShotCause, m: ShotMetrics, ref: { launch: number; spin: 
     case 'launchSpin': {
       if (c.metric === 'spinRate' && m.spinRate !== undefined) {
         const d = m.spinRate - ref.spin
-        return `spin was ${Math.round(Math.abs(d))} rpm ${d < 0 ? 'less' : 'more'} than ${ref.label}`
+        return `spin was ${Math.round(Math.abs(d))} rpm ${d < 0 ? 'less' : 'more'} than ${ref.label}${loftWhy(m)}`
       }
       if (m.launchAngle !== undefined) {
         const d = m.launchAngle - ref.launch
-        return `launch was ${r1(d)}° ${d < 0 ? 'lower' : 'higher'} than ${ref.label}`
+        return `launch was ${r1(Math.abs(d))}° ${d < 0 ? 'lower' : 'higher'} than ${ref.label}${loftWhy(m)}`
       }
       return ''
     }

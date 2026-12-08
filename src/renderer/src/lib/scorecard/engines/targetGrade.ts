@@ -54,16 +54,28 @@ import { missTilt, toOpenSide, type Hand } from '../physics/anatomy'
 import { fillIn } from '../v3/fillIn'
 import { guessClubs, GUESS_CLUBS, type OwnClub } from '../v3/clubGuess'
 import {
-  MASTER_DISTANCE_SHARE, MasterBuilder, costZ, implausible, masterMetrics, masterReady,
+  MASTER_DISTANCE_SHARE, MasterBuilder, carryFitsHangTime, costZ, implausible, masterMetrics, masterReady,
   type CostKey, type MasterShotMetrics, type MasterTotals
 } from '../v3/master'
 import { asBaseline, baselineTotals } from '../v3/baseline'
 import { frozenFor, frozenShotGrade } from '../v3/frozen'
 import { MODEL_VERSION } from '../../../../../shared/scoringModel'
+import { METRIC_KEYS } from '../../../../../shared/launchMonitor'
+
 import { DIAG_TUNING, diagnoseShot, sessionPattern } from '../v3/diagnose'
 import {
   addValue, asMemory, combine, priorFor, recurring, targetTrack, type Agg, type PoolMemory, type SessionMemory
 } from '../v3/memory'
+
+/** Every number the shot came with, rounded for the master (Dec 7 2026) */
+function allNumbers(m: ShotMetrics): ShotMetrics {
+  const out: ShotMetrics = {}
+  for (const k of METRIC_KEYS) {
+    const v = m[k]
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = Math.round(v * 100) / 100
+  }
+  return out
+}
 
 export const V3_TUNING = {
   /**
@@ -423,6 +435,14 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
       raw = { ...raw, smashFactor: undefined, clubSpeed: undefined }
       f = fillIn(raw, row)
     }
+    // A carry the hang time says can't be right (Dec 7 2026, the extra numbers at work): the
+    // carry was misread. Keep the shot, work carry out from launch + spin instead (*)
+    let carryDropped: number | undefined
+    if (carryFitsHangTime(raw) === false && raw.launchAngle !== undefined && raw.spinRate !== undefined) {
+      carryDropped = raw.carry
+      raw = { ...raw, carry: undefined }
+      f = fillIn(raw, row)
+    }
     const m = f.metrics
     const estimated = new Set(f.estimated)
     const base: ShotGrade = { status: 'invalid', filled: m, estimated: f.estimated, expectedRoll: f.expectedRoll }
@@ -549,7 +569,8 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
         result === undefined ? 'No strike or flight to grade: graded on accuracy alone.' : '',
         flight && flight.weight < 1 ? 'Landing angle was worked out (*), so flight counts half.' : '',
         fromSpeed >= 1 ? `${Math.round(fromSpeed)} yd of the long came from ${r1(m.ballSpeed - usualV)} mph more ball speed: that part counts half.` : '',
-        estimated.has('carry') ? 'Carry was filled in (*) from launch + spin.' : ''
+        carryDropped !== undefined ? `The sim's carry (${Math.round(carryDropped)} yd) can't match a ${r1(shot.metrics.hangTime ?? 0)} s hang time, so carry was worked out (*) from launch + spin.`
+          : estimated.has('carry') ? 'Carry was filled in (*) from launch + spin.' : ''
       ].filter(Boolean).join(' ') || undefined
     }
     const fresh: ShotGrade = { ...base, status: 'graded', live: score, final: score, diagnosis, ...(guess ? { guess: { club: guess.club, conf: guess.conf, switched: guess.switched } } : {}) }
@@ -577,6 +598,7 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
         id: shot.id, club: mClub, grade: Math.round(gradeNow * 10) / 10, m: mm,
         v: frozen?.model ?? MODEL_VERSION, src: shot.source,
         ...(bad.length ? { x: bad } : {}),
+        n: allNumbers(shot.metrics),
         ...(guess ? { guess: Math.round(guess.conf * 1000) / 1000, ...(guess.switched ? { switched: true } : {}) } : {})
       })
       if (!bad.length) {

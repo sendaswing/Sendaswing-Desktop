@@ -11,31 +11,75 @@
  */
 import { getClub, toClubKey } from './clubs'
 
-/** Same keys and units as the renderer's ShotMetrics (lib/scorecard/types.ts). */
+/**
+ * Every number a shot can have, from any source (Dec 7 2026, Brendan: "it's
+ * looking for the complete list of possible data it can collect on every shot
+ * … and then accept and work with the data that it does find"). Every
+ * connection (screen reading, GSPro OpenConnect, Garmin R10, CSV files, the
+ * web inbox) converts into these names and units; nothing about the source is
+ * kept. The renderer's ShotMetrics IS this type (lib/scorecard/types.ts).
+ *
+ * Signs: + = right of target / open / in-to-out (world-relative), as before.
+ * The first 17 are the core the Scorecard grades with; the rest (Trackman's
+ * full list, the GSPro connector's club data) are kept on every shot and in
+ * the master, and used where they help.
+ */
 export interface LmMetrics {
-  clubSpeed?: number
-  ballSpeed?: number
+  // ── Core ──
+  clubSpeed?: number       // mph
+  ballSpeed?: number       // mph
   smashFactor?: number
-  launchAngle?: number
-  launchDirection?: number
-  spinRate?: number
-  spinAxis?: number
-  attackAngle?: number
-  clubPath?: number
-  faceAngle?: number
-  faceToPath?: number
-  dynamicLoft?: number
-  height?: number
-  landingAngle?: number
-  carry?: number
-  total?: number
-  offline?: number
+  launchAngle?: number     // degrees
+  launchDirection?: number // degrees, + = right
+  spinRate?: number        // rpm (total)
+  spinAxis?: number        // degrees, + = tilted right (curves right)
+  attackAngle?: number     // degrees, + = up
+  clubPath?: number        // degrees, + = in-to-out
+  faceAngle?: number       // degrees, + = open (right of target)
+  faceToPath?: number      // degrees, + = open to the path
+  dynamicLoft?: number     // degrees
+  height?: number          // ft (apex)
+  landingAngle?: number    // degrees (descent)
+  carry?: number           // yd
+  total?: number           // yd
+  offline?: number         // yd, + = right (at carry)
+  // ── More numbers (Dec 7 2026) ──
+  backSpin?: number        // rpm
+  sideSpin?: number        // rpm, + = curves right
+  spinLoft?: number        // degrees (≈ dynamic loft − attack angle)
+  dynamicLie?: number      // degrees, + = toe up
+  closureRate?: number     // degrees per second
+  impactHeight?: number    // mm on the face, + = above centre
+  impactOffset?: number    // mm on the face, + = toward the toe
+  swingPlane?: number      // degrees
+  swingDirection?: number  // degrees, + = right
+  lowPoint?: number        // inches, + = ahead of the ball
+  hangTime?: number        // seconds
+  curve?: number           // yd, + = curves right
+  sideTotal?: number       // yd, + = right (where it finished)
+  roll?: number            // yd
+  fromPin?: number         // yd
 }
 
-export const METRIC_KEYS: Array<keyof LmMetrics> = [
+/** The core numbers (graded with since v1) */
+export const CORE_METRIC_KEYS: Array<keyof LmMetrics> = [
   'clubSpeed', 'ballSpeed', 'smashFactor', 'launchAngle', 'launchDirection', 'spinRate', 'spinAxis',
   'attackAngle', 'clubPath', 'faceAngle', 'faceToPath', 'dynamicLoft', 'height', 'landingAngle',
   'carry', 'total', 'offline'
+]
+
+/** The extra numbers kept with every shot (Dec 7 2026) */
+export const MORE_METRIC_KEYS: Array<keyof LmMetrics> = [
+  'backSpin', 'sideSpin', 'spinLoft', 'dynamicLie', 'closureRate', 'impactHeight', 'impactOffset',
+  'swingPlane', 'swingDirection', 'lowPoint', 'hangTime', 'curve', 'sideTotal', 'roll', 'fromPin'
+]
+
+export const METRIC_KEYS: Array<keyof LmMetrics> = [...CORE_METRIC_KEYS, ...MORE_METRIC_KEYS]
+
+/** Club numbers: a monitor without club data sends these as 0 (dropped) */
+export const CLUB_METRIC_KEYS: Array<keyof LmMetrics> = [
+  'clubSpeed', 'smashFactor', 'attackAngle', 'clubPath', 'faceAngle', 'faceToPath', 'dynamicLoft',
+  'spinLoft', 'dynamicLie', 'closureRate', 'impactHeight', 'impactOffset', 'swingPlane', 'swingDirection', 'lowPoint'
 ]
 
 /** One shot from any connection, as main sends it to the renderer (`lm:shot`). */
@@ -211,8 +255,12 @@ export function parseSigned(text: string): number | undefined {
     const letter = /^[LR]$/i.test(lr[1]) ? lr[1] : lr[2]
     s = /^[LR]$/i.test(lr[1]) ? lr[2] : lr[1]
     if (letter.toUpperCase() === 'L') sign = -1
+  } else {
+    // Trackman low point: "4.1A" (ahead of the ball) / "2.0B" (behind)
+    const ab = s.match(/^([\d.]+)\s*([AB])$/i)
+    if (ab) { s = ab[1]; if (ab[2].toUpperCase() === 'B') sign = -1 }
   }
-  s = s.replace(/[°%]|rpm|mph|yds?|ft|m\/s|km\/h/gi, '').replace(/,(?=\d{3}\b)/g, '').trim()
+  s = s.replace(/[°%]|rpm|mph|yds?|ft|m\/s|km\/h|deg\/s|mm|in\b|sec|s\b/gi, '').replace(/,(?=\d{3}\b)/g, '').trim()
   if (/^-?\d+,\d+$/.test(s)) s = s.replace(',', '.') // European decimal comma
   if (!/^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(s)) return undefined
   const n = Number(s)
@@ -233,6 +281,15 @@ export function finishMetrics(m: LmMetrics): LmMetrics {
   }
   if (out.faceToPath === undefined && out.faceAngle !== undefined && out.clubPath !== undefined) {
     out.faceToPath = round(out.faceAngle - out.clubPath, 1)
+  }
+  // Back + side spin → total + axis when the monitor didn't send them (and the other way round)
+  if (out.spinRate === undefined && out.backSpin !== undefined) {
+    const s = spinFromComponents(out.backSpin, out.sideSpin)
+    out.spinRate = s.spinRate
+    if (out.spinAxis === undefined && s.spinAxis !== undefined) out.spinAxis = s.spinAxis
+  }
+  if (out.spinLoft === undefined && out.dynamicLoft !== undefined && out.attackAngle !== undefined) {
+    out.spinLoft = round(out.dynamicLoft - out.attackAngle, 1)
   }
   // Putts and rolled-along-the-ground balls often come through with 0 everywhere
   if (out.ballSpeed !== undefined && out.ballSpeed <= 0) delete out.ballSpeed
@@ -331,8 +388,8 @@ export function readOpenConnect(msg: unknown): OpenConnectRead {
     metrics.launchDirection = num(ball.HLA)
     const back = num(ball.BackSpin)
     const side = num(ball.SideSpin)
-    if (back !== undefined) extra.backSpin = back
-    if (side !== undefined) extra.sideSpin = side
+    if (back !== undefined) metrics.backSpin = back
+    if (side !== undefined) metrics.sideSpin = side
     const fromParts = spinFromComponents(back, side)
     metrics.spinRate = num(ball.TotalSpin) ?? fromParts.spinRate
     metrics.spinAxis = num(ball.SpinAxis) ?? fromParts.spinAxis
@@ -345,18 +402,15 @@ export function readOpenConnect(msg: unknown): OpenConnectRead {
     metrics.faceAngle = num(club.FaceToTarget)
     metrics.clubPath = num(club.Path)
     metrics.dynamicLoft = num(club.Loft)
-    const lie = num(club.Lie)
-    if (lie !== undefined) extra.lie = lie
-    const v = num(club.VerticalFaceImpact)
-    const h = num(club.HorizontalFaceImpact)
-    if (v !== undefined) extra.impactVertical = v
-    if (h !== undefined) extra.impactHorizontal = h
-    const cr = num(club.ClosureRate)
-    if (cr !== undefined) extra.closureRate = cr
+    metrics.dynamicLie = num(club.Lie)
+    // Face impact (GSPro's units: mm from the centre, + = up / toward the toe)
+    metrics.impactHeight = num(club.VerticalFaceImpact)
+    metrics.impactOffset = num(club.HorizontalFaceImpact)
+    metrics.closureRate = num(club.ClosureRate)
   }
   // Monitors that don't measure club data often send zeros: drop them
   if (metrics.clubSpeed === 0) {
-    delete metrics.clubSpeed; delete metrics.attackAngle; delete metrics.faceAngle; delete metrics.clubPath; delete metrics.dynamicLoft
+    for (const k of CLUB_METRIC_KEYS) delete metrics[k]
   }
   const fin = finishMetrics(metrics)
   return {
@@ -405,8 +459,8 @@ export function toOpenConnect(m: LmMetrics, shotNumber: number, device: string, 
       Speed: m.ballSpeed ?? 0,
       SpinAxis: m.spinAxis ?? 0,
       TotalSpin: m.spinRate ?? 0,
-      ...(typeof extra?.backSpin === 'number' ? { BackSpin: extra.backSpin } : {}),
-      ...(typeof extra?.sideSpin === 'number' ? { SideSpin: extra.sideSpin } : {}),
+      ...(m.backSpin !== undefined ? { BackSpin: m.backSpin } : typeof extra?.backSpin === 'number' ? { BackSpin: extra.backSpin } : {}),
+      ...(m.sideSpin !== undefined ? { SideSpin: m.sideSpin } : typeof extra?.sideSpin === 'number' ? { SideSpin: extra.sideSpin } : {}),
       HLA: m.launchDirection ?? 0,
       VLA: m.launchAngle ?? 0
     },
@@ -448,8 +502,6 @@ export function readGarminBall(ball: unknown): { metrics: LmMetrics; extra: Reco
   const extra: Record<string, number> = {}
   const back = num(b.BackSpin)
   const side = num(b.SideSpin)
-  if (back !== undefined) extra.backSpin = back
-  if (side !== undefined) extra.sideSpin = side
   let axis = num(b.SpinAxis)
   if (axis !== undefined) {
     if (axis > 90) axis -= 360
@@ -462,7 +514,9 @@ export function readGarminBall(ball: unknown): { metrics: LmMetrics; extra: Reco
       launchAngle: num(b.LaunchAngle),
       launchDirection: num(b.LaunchDirection),
       spinRate: num(b.TotalSpin) ?? spinFromComponents(back, side).spinRate,
-      spinAxis: axis
+      spinAxis: axis,
+      ...(back !== undefined ? { backSpin: back } : {}),
+      ...(side !== undefined ? { sideSpin: side } : {})
     },
     extra
   }
@@ -499,11 +553,11 @@ export const garminMsg = {
     Details: {
       Apex: 0,
       BallData: {
-        BackSpin: extra.backSpin ?? m.spinRate ?? 0,
+        BackSpin: m.backSpin ?? extra.backSpin ?? m.spinRate ?? 0,
         BallSpeed: m.ballSpeed ?? 0,
         LaunchAngle: m.launchAngle ?? 0,
         LaunchDirection: m.launchDirection ?? 0,
-        SideSpin: extra.sideSpin ?? 0,
+        SideSpin: m.sideSpin ?? extra.sideSpin ?? 0,
         SpinAxis: m.spinAxis === undefined ? 0 : (360 - m.spinAxis) % 360,
         TotalSpin: m.spinRate ?? 0
       },
@@ -610,14 +664,8 @@ export function readAnyJson(body: unknown): { club: string; clubRaw?: string; me
     if (col) {
       const n = num(v)
       if (n === undefined) continue
-      if (col.key === 'backSpin' || col.key === 'sideSpin') extra[col.key] = n
-      else if (col.key !== 'club' && col.key !== 'date') metrics[col.key] = convertUnit(n, col.key, col.unit)
+      if (col.key !== 'club' && col.key !== 'date') metrics[col.key] = convertUnit(n, col.key, col.unit)
     }
-  }
-  if (metrics.spinRate === undefined && typeof extra.backSpin === 'number') {
-    const s = spinFromComponents(extra.backSpin, typeof extra.sideSpin === 'number' ? extra.sideSpin : undefined)
-    metrics.spinRate = s.spinRate
-    if (metrics.spinAxis === undefined) metrics.spinAxis = s.spinAxis
   }
   const fin = finishMetrics(metrics)
   if (fin.ballSpeed === undefined && fin.carry === undefined) return null
@@ -633,8 +681,8 @@ export function readAnyJson(body: unknown): { club: string; clubRaw?: string; me
 
 // ─── CSV exports (Trackman, Garmin Golf, Rapsodo, FS Golf, Uneekor, GCQuad/FSX, SkyTrak …) ──
 
-type Unit = 'mph' | 'ms' | 'kmh' | 'yd' | 'm' | 'ft' | 'deg' | 'rpm' | ''
-type ColumnKey = keyof LmMetrics | 'club' | 'date' | 'backSpin' | 'sideSpin'
+type Unit = 'mph' | 'ms' | 'kmh' | 'yd' | 'm' | 'ft' | 'in' | 'cm' | 'mm' | 'deg' | 'rpm' | ''
+type ColumnKey = keyof LmMetrics | 'club' | 'date'
 
 /**
  * Column names as the exports write them (lower case, units and punctuation
@@ -650,6 +698,19 @@ const COLUMN_ALIASES: Array<[ColumnKey, string[]]> = [
   ['spinRate', ['spin rate', 'total spin', 'spin', 'spinrate', 'spin_rate', 'totalspin']],
   ['backSpin', ['back spin', 'backspin', 'back_spin']],
   ['sideSpin', ['side spin', 'sidespin', 'side_spin']],
+  ['spinLoft', ['spin loft', 'spinloft', 'spin_loft']],
+  ['dynamicLie', ['dynamic lie', 'dyn lie', 'lie', 'lie angle', 'club lie', 'dynamiclie']],
+  ['closureRate', ['closure rate', 'closing rate', 'face closure rate', 'closurerate']],
+  ['impactHeight', ['impact height', 'vertical face impact', 'impact vertical', 'v impact', 'face impact vertical', 'impactheight']],
+  ['impactOffset', ['impact offset', 'horizontal face impact', 'impact horizontal', 'h impact', 'face impact horizontal', 'impactoffset']],
+  ['swingPlane', ['swing plane', 'swingplane', 'swing_plane']],
+  ['swingDirection', ['swing direction', 'swingdirection', 'swing_direction']],
+  ['lowPoint', ['low point', 'low point distance', 'lowpoint', 'low_point']],
+  ['hangTime', ['hang time', 'flight time', 'hangtime', 'hang_time', 'air time']],
+  ['curve', ['curve', 'curve distance', 'carry curve']],
+  ['sideTotal', ['side total', 'total side', 'total deviation distance', 'total deviation', 'side total distance', 'total lateral', 'lateral total']],
+  ['roll', ['roll', 'roll distance', 'run', 'rollout']],
+  ['fromPin', ['from pin', 'dist to pin', 'distance to pin', 'to pin']],
   ['spinAxis', ['spin axis', 'axis', 'spinaxis', 'spin_axis', 'spin tilt']],
   ['attackAngle', ['attack angle', 'angle of attack', 'aoa', 'attackangle', 'attack_angle', 'attack']],
   ['clubPath', ['club path', 'path', 'clubpath', 'club_path', 'swing path']],
@@ -675,6 +736,9 @@ function unitFrom(text: string): Unit {
   if (/mph/.test(t)) return 'mph'
   if (/\byds?\b|yards?/.test(t)) return 'yd'
   if (/\bft\b|feet/.test(t)) return 'ft'
+  if (/\bmm\b|millimet/.test(t)) return 'mm'
+  if (/\bcm\b|centimet/.test(t)) return 'cm'
+  if (/\bin\b|inch/.test(t)) return 'in'
   if (/\bm\b|meters?|metres?/.test(t)) return 'm'
   if (/rpm/.test(t)) return 'rpm'
   if (/deg|°/.test(t)) return 'deg'
@@ -719,6 +783,16 @@ function convertUnit(v: number, key: keyof LmMetrics, unit: Unit): number {
       return unit === 'm' ? round(v * 1.09361, 1) : unit === 'ft' ? round(v / 3, 1) : v
     case 'height':
       return unit === 'm' ? round(v * 3.28084, 1) : unit === 'yd' ? round(v * 3, 1) : v
+    case 'curve':
+    case 'sideTotal':
+    case 'roll':
+    case 'fromPin':
+      return unit === 'm' ? round(v * 1.09361, 1) : unit === 'ft' ? round(v / 3, 1) : v
+    case 'impactHeight':
+    case 'impactOffset':
+      return unit === 'in' ? round(v * 25.4, 1) : unit === 'cm' ? round(v * 10, 1) : v
+    case 'lowPoint':
+      return unit === 'cm' ? round(v / 2.54, 2) : unit === 'mm' ? round(v / 25.4, 2) : v
     default:
       return v
   }
@@ -827,14 +901,8 @@ export function readCsv(text: string): CsvRead {
       }
       const n = parseSigned(cell)
       if (n === undefined) return
-      if (c.key === 'backSpin' || c.key === 'sideSpin') { extra[c.key] = n; return }
       metrics[c.key] = convertUnit(n, c.key, c.unit)
     })
-    if (metrics.spinRate === undefined && typeof extra.backSpin === 'number') {
-      const s = spinFromComponents(extra.backSpin, typeof extra.sideSpin === 'number' ? extra.sideSpin : undefined)
-      metrics.spinRate = s.spinRate
-      if (metrics.spinAxis === undefined) metrics.spinAxis = s.spinAxis
-    }
     const fin = finishMetrics(metrics)
     // Summary rows ("Average", "Std. Dev.") and blank shots are skipped
     const label = (row[0] ?? '').trim().toLowerCase()

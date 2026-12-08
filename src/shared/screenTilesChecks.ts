@@ -258,5 +258,23 @@ check('regions: two panels kept apart', regs.length === 2 && regs.every((r) => r
   check('connector: club data 0.0 (off) is dropped, not sent as zeros', !!sent && sent.clubSpeed === undefined && sent.clubPath === undefined && sent.faceAngle === undefined && sent.ballSpeed === 63.2, sent)
 }
 
+// ── Dec 7 2026: Trackman's extra tiles are standard numbers now (not extras) ──
+{
+  const cols: Array<[string, string, string]> = [
+    ['Ball Speed', '110.2', 'mph'], ['Carry', '154.0', 'yds'], ['Spin Loft', '24.5', 'deg'], ['Swing Plane', '62.1', 'deg'],
+    ['Low Point', '3.9A', 'in'], ['Hang Time', '6.1', 's'], ['Dyn. Lie', '0.8', 'deg'], ['Curve', '6.3L', 'yds']
+  ]
+  const tm: OcrLine[] = [{ words: [] }, { words: [] }, { words: [] }]
+  cols.forEach(([name, value, unit], i) => {
+    const x = 10 + i * 120
+    tm[0].words.push(...label(name, x, 900, 12).words)
+    tm[1].words.push({ t: value, x: x + 5, y: 918, w: value.length * 13, h: 22 })
+    if (unit) tm[2].words.push({ t: unit, x: x + 10, y: 946, w: unit.length * 7, h: 11 })
+  })
+  const r = readScreen(tm, { value: 'below' })
+  const m = r.metrics
+  check('trackman extras read as standard numbers', m.spinLoft === 24.5 && m.swingPlane === 62.1 && m.lowPoint === 3.9 && m.hangTime === 6.1 && m.dynamicLie === 0.8 && m.curve === -6.3 && !Object.keys(r.extra).length, { m, extra: r.extra })
+}
+
 console.log(`${passed} passed, ${failed} failed`)
 if (failed) process.exitCode = 1
