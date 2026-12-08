@@ -408,10 +408,12 @@ Core workflows the app supports:
   3–4 = 2×2); on Analyze it replays the swing — every angle of the latest
   buffered swing, all starting together at the replay speed, looping, kept in
   sync. Optional LIVE / REPLAY / FO·DL labels. Double-click = fullscreen.
-- **Scorecard 3D range** (Dec 8 2026, PREVIEW behind the header's **3D range**
-  button, off by default, choice in localStorage `sas-scorecard-view`) —
+- **Scorecard 3D range** (Dec 8 2026; the Scorecard's ONLY view since the
+  same day, Brendan: the classic layout and its toggle are gone; its cards
+  live on as popups ScorecardView passes in as `extraPanels`: Grade, All
+  numbers, History = ShotPlot, Session, Your numbers, closed until opened) —
   `components/scorecard/range3d/`: `RangeView.tsx` (lazy-loaded, so three.js
-  is its own chunk and costs nothing in the classic view) fills the tab with
+  is its own chunk, kept out of app start-up) fills the tab with
   the range and floats popups over it (`Panel.tsx`: drag, fold, close; spots in
   `sas-range3d-panels`, camera/mode/popups in `sas-range3d-prefs`): Scores,
   Shots, Shot, Club data (`ClubGraphics.tsx`: Sendaswing's own overhead

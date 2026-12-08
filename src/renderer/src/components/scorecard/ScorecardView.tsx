@@ -1,28 +1,24 @@
 /**
- * Scorecard (beta). Rebuilt Nov 30 2026 in the SendASwing art style: forest
- * green and gold, art from the gallery (components/scorecard/scorecardArt.ts,
- * icons in common/artIcons.ts). Top to bottom:
- *   header   — title over the ball-flight banner, Live/Test, Enter shot
- *   scores   — three medallions: Session (overall), This club, No club
- *   main     — shots today (left) · shot plot with history + analysis and the
- *              shot's numbers (middle) · the shot's grade (right)
- *   below    — session grades per club, then "Your numbers" per club
- * Scoring comes from the registered engine (lib/scorecard/engine.ts — Target
- * Grade v3 since Nov 30 2026: numbers filled in by the engine show with *,
- * "What happened" names the cause of each miss, the session panel shows the
- * session's pattern and each club's target over time). Engines with `gradeSession` grade the whole session at
- * once; older per-shot engines (`score`) still work.
- *
- * The session lives in store/scorecardStore.ts (shared with Capture's strip)
- * and is saved to <DB>/<Player>/<date>/scorecard.json; learned numbers in
- * <DB>/<Player>/scorecard.json, the no-club pattern in
- * <DB>/scorecard-noclub.json. Picking a club is optional; there's no
- * calibration — every score runs from the first shot. History for the plot
- * comes from every earlier session file (lib/scorecard/useScorecardHistory.ts).
- * Screen-scan capture of sim data comes later (lib/scorecard/simLayouts.ts).
+ * Scorecard (beta). Rebuilt Nov 30 2026 in the SendASwing art style (forest
+ * green and gold, components/scorecard/scorecardArt.ts, icons in
+ * common/artIcons.ts). Since Dec 8 2026 (Brendan) the whole tab is the 3D
+ * range (range3d/RangeView.tsx); the classic layout is gone. Top to bottom:
+ *   header — title over the ball-flight banner, sim-screen status, Enter shot
+ *   strip  — club picker, manual entry, handedness prompt, errors
+ *   range  — the 3D range with popups: Scores, Shots, Shot, Club data, Spread
+ *            (RangeView's own) plus the ones built here from the classic
+ *            cards: Grade (breakdown, furthest from usual), All numbers,
+ *            History (ShotPlot), Session (grades per club + all-time),
+ *            Your numbers. Those start closed; the bar at the top opens them.
+ * Scoring comes from the registered engine (lib/scorecard/engine.ts, Target
+ * Grade v3). The session lives in store/scorecardStore.ts (shared with
+ * Capture's strip) and is saved to <DB>/<Player>/<date>/scorecard.json;
+ * learned numbers in <DB>/<Player>/scorecard.json, the no-club pattern in
+ * <DB>/scorecard-noclub.json. History comes from every earlier session file
+ * (lib/scorecard/useScorecardHistory.ts).
  */
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react'
-import { Plus, ScanLine, PlugZap, Trash2, X, Flag, Trophy, ChevronDown, ChevronRight, Box } from 'lucide-react'
+import { Plus, ScanLine, PlugZap, X, Flag, Trophy, Hash, ChevronDown, ChevronRight, History, ListChecks } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
 import { scoringContext, useScorecardStore } from '../../store/scorecardStore'
 import { useLaunchMonitorStore } from '../../store/launchMonitorStore'
@@ -41,7 +37,7 @@ import { ShotPlot } from './ShotPlot'
 import { ClubBadge } from '../common/ClubBadge'
 import { ArtIcon } from '../common/ArtIcon'
 import { scBell, scCarry, scDispersion, scLaunch, scSpeed, scSpin, scStrike, scTarget } from '../common/artIcons'
-import { banner, emptyShots, strikeFace } from './scorecardArt'
+import { banner } from './scorecardArt'
 import { selectClub } from '../../lib/clubSelection'
 import { CLUBS, NO_CLUB, clubLabel, clubName, sortClubs } from '../../../../shared/clubs'
 import {
@@ -51,11 +47,11 @@ import {
 const GOLD = '#c9a15a'
 
 /**
- * 3D range view (Dec 8 2026, preview): a switch in the header, off by default.
- * Loaded only when switched on, so three.js costs nothing in the classic view.
+ * The 3D range (Dec 8 2026; the only Scorecard view since Brendan's call the
+ * same day). Loaded when the Scorecard tab opens, so three.js stays out of
+ * the app's start-up.
  */
 const RangeView = lazy(() => import('./range3d/RangeView'))
-const VIEW_KEY = 'sas-scorecard-view'
 
 function fmt(v: number | undefined, unit: string): string {
   if (v === undefined || Number.isNaN(v)) return '—'
@@ -135,24 +131,6 @@ export function WhatHappened({ d, compact = false }: { d: ShotDiagnosis; compact
           )}
         </details>
       )}
-    </div>
-  )
-}
-
-/** One of the scores at the top (big = All-time and Session, Dec 4 2026) */
-function ScoreMedallion({ kicker, icon, value, title, lines, badge, big = false }: {
-  kicker: string; icon?: string; value: number | undefined; title: React.ReactNode; lines: React.ReactNode[]; badge?: React.ReactNode; big?: boolean
-}) {
-  return (
-    <div className={cn('flex items-center gap-4 rounded-2xl border min-w-0', big ? 'bg-forest-850 border-gold-500/40 px-5 py-4' : 'bg-forest-850/70 border-gold-500/15 px-4 py-2.5')}>
-      <GradeRing value={value} size={big ? 104 : 60} />
-      <div className="min-w-0 flex flex-col gap-0.5">
-        <span className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">
-          {icon && <ArtIcon src={icon} size={14} className="text-gold-500" />}{kicker}
-        </span>
-        <span className="flex items-center gap-2 text-[15px] text-white/90 truncate">{badge}{title}</span>
-        {lines.filter(Boolean).map((l, i) => <span key={i} className="text-xs text-white/50 leading-snug">{l}</span>)}
-      </div>
     </div>
   )
 }
@@ -515,8 +493,6 @@ export function ScorecardView() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [entering, setEntering] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [view3d, setView3d] = useState<boolean>(() => localStorage.getItem(VIEW_KEY) === '3d')
-  useEffect(() => { localStorage.setItem(VIEW_KEY, view3d ? '3d' : 'classic') }, [view3d])
 
   // Picking a new club (Dec 5 2026): the map and grade panel follow that club, fresh, until its
   // first shot; the last shot only shows when it's with the club being hit (or no club is picked)
@@ -539,7 +515,6 @@ export function ScorecardView() {
   const score: ShotScore | undefined = selected ? (session ? sg?.live : scores[selected.id]) : undefined
   const finalScore = sg?.final
   const devs = deviationsFor(selected)
-  const strike = score?.breakdown.find((b) => b.label === 'Strike')
 
   /** Today's shots as miss points for the plot */
   const todayPoints = useMemo<MissPoint[]>(() => {
@@ -551,8 +526,6 @@ export function ScorecardView() {
     }
     return out
   }, [shots, session, scores, date])
-
-  const listGrade = (s: Shot): number | undefined => (session ? session.shots[s.id]?.live?.total : scores[s.id]?.total)
 
   const addShot = async (partial: Omit<Shot, 'id' | 'at' | 'player'>) => {
     const before = shots
@@ -574,12 +547,8 @@ export function ScorecardView() {
   }
 
   // The three scores
-  const overall = session?.overall
   const clubPool = poolKey(currentClub)
   const clubPicked = clubPool !== NO_CLUB
-  const clubRow = clubPicked ? session?.clubs.find((c) => c.club === clubPool) : undefined
-  const noClubRow = session?.clubs.find((c) => c.club === NO_CLUB)
-  const rowValue = (c: ClubSessionGrade | undefined): number | undefined => (c ? c.running ?? c.grade : undefined)
   const plotClub = selected ? selected.club : currentClub
   // The picked club's target before its first swing (and as it learns), Dec 5 2026
   const memory = useScorecardStore((s) => s.memory)
@@ -616,14 +585,6 @@ export function ScorecardView() {
             </p>
           </div>
           <div className="flex-1" />
-          <button
-            onClick={() => setView3d(!view3d)}
-            title={view3d ? 'Back to the classic Scorecard' : 'Preview: your shots on a 3D range, with popups for the numbers'}
-            className={cn('flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs border transition-colors', view3d ? 'bg-gold-500 text-forest-950 border-gold-500 font-semibold' : 'text-gold-300/80 border-gold-500/30 hover:bg-gold-500/10')}
-          >
-            <Box size={13} /> {view3d ? 'Classic view' : '3D range'}
-            {!view3d && <span className="ml-0.5 px-1.5 rounded-full bg-gold-500/15 text-[9px] uppercase tracking-wider">Preview</span>}
-          </button>
           <button disabled title="Coming soon: a standard test like the Trackman Combine — set targets per club, one score you can repeat and compare" className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs text-white/30 border border-white/10 cursor-not-allowed">
             <Trophy size={13} /> Combine test · Coming soon
           </button>
@@ -644,223 +605,100 @@ export function ScorecardView() {
         </div>
       </header>
 
-      {view3d && (
-        <>
-          <div data-no-global-hotkeys className="shrink-0 flex flex-col gap-2 px-6 py-2.5 border-b border-gold-500/15">
-            {error && <div className="px-4 py-2 rounded-xl bg-red-500/10 text-xs text-red-300">{error}</div>}
-            {saveError && <div className="px-4 py-2 rounded-xl bg-red-500/10 text-xs text-red-300">Couldn’t save the scorecard: {saveError}</div>}
-            <ClubPicker clubs={clubs} bag={bag} player={player} value={currentClub} onChange={setClub} learned={learned} />
-            {entering && <ManualEntry clubs={clubs} defaultClub={currentClub} onAdd={(s) => { void addShot(s) }} onClose={() => setEntering(false)} />}
+      <div data-no-global-hotkeys className="shrink-0 flex flex-col gap-2 px-6 py-2.5 border-b border-gold-500/15">
+        {!engine && (
+          <div className="px-4 py-2 rounded-xl bg-white/[0.03] border border-white/10 text-xs text-white/50">
+            No scoring engine is installed. You can enter shots to try the layout; they’ll show their data but no score.
           </div>
-          <Suspense fallback={<div className="flex-1 flex items-center justify-center text-sm text-white/40">Loading the 3D range…</div>}>
-            <RangeView />
-          </Suspense>
-        </>
-      )}
-      {!view3d && (
-      <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className="flex flex-col gap-4 px-6 py-4">
-          {!engine && (
-            <div className="px-4 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 text-xs text-white/50">
-              No scoring engine is installed. You can enter shots to try the layout; they’ll show their data but no score.
-            </div>
-          )}
-          {error && <div className="px-4 py-2 rounded-xl bg-red-500/10 text-xs text-red-300">{error}</div>}
-          {saveError && <div className="px-4 py-2 rounded-xl bg-red-500/10 text-xs text-red-300">Couldn’t save the scorecard: {saveError}</div>}
-
-          {/* Club for the next shots (optional) */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <ClubPicker clubs={clubs} bag={bag} player={player} value={currentClub} onChange={setClub} learned={learned} />
-          </div>
-
-          {entering && <ManualEntry clubs={clubs} defaultClub={currentClub} onAdd={(s) => { void addShot(s) }} onClose={() => setEntering(false)} />}
-
-          <HandednessPrompt player={player} />
-
-          {/* The scores (Dec 4 2026, Brendan): the all-time rating is the master score, with
-              the session beside it; this club and no club are smaller underneath */}
-          <div className="grid gap-3 grid-cols-1 lg:grid-cols-2">
-            <ScoreMedallion
-              big
-              kicker="All-time"
-              icon={scBell}
-              value={rating?.overall}
-              title="Your rating"
-              lines={[
-                rating ? `${Math.round(rating.shots)} shots${rating.provisional ? ' · provisional' : ''}${rating.spread !== undefined ? ` · ±${Math.round(rating.spread)} spread` : ''}` : 'Builds with every shot you hit',
-                'Every shot counts · harder to raise the better you get'
-              ]}
-            />
-            <ScoreMedallion
-              big
-              kicker="Session"
-              icon={scTarget}
-              value={overall?.grade}
-              title="Overall grade"
-              lines={[
-                overall
-                  ? `${shots.length} shot${shots.length === 1 ? '' : 's'} · ${overall.groups.length} group${overall.groups.length === 1 ? '' : 's'}${overall.provisional ? ' · provisional' : ''}`
-                  : shots.length ? 'Grading as shots come in' : 'Every shot counts, club or not',
-                overall?.note ?? ''
-              ]}
-            />
-          </div>
-          <div className="grid gap-3 grid-cols-1 lg:grid-cols-2">
-            <ScoreMedallion
-              kicker="This club"
-              value={rowValue(clubRow)}
-              badge={<ClubBadge club={clubPicked ? clubPool : ''} size={28} selected={clubPicked} />}
-              title={clubPicked ? `${clubName(clubPool)} · running` : 'No club picked'}
-              lines={[
-                clubPicked
-                  ? clubRow ? `${clubRow.shots} shot${clubRow.shots === 1 ? '' : 's'} today · ${clubShotCount(learned, clubPool) >= CALIBRATED_SHOTS ? 'numbers known' : 'learning'}` : 'No shots with this club yet today'
-                  : 'Pick a club to score and learn it on its own',
-                pickedTarget ? `Target ${Math.round(pickedTarget.target)} yd${pickedTarget.from === 'guess' ? ' · starting guess from your speed' : ` · your usual ${Math.round(pickedTarget.ballSpeed)} mph`}` : ''
-              ]}
-            />
-            <ScoreMedallion
-              kicker="No club"
-              value={rowValue(noClubRow)}
-              badge={<ClubBadge club="" size={28} />}
-              title="Overall pattern"
-              lines={[noClubRow ? `${noClubRow.shots} shot${noClubRow.shots === 1 ? '' : 's'} today · club guessed from the ball flight` : 'Shots hit without picking a club']}
-            />
-          </div>
-
-          {/* Shots · plot + numbers · grade */}
-          <div className="grid gap-4 grid-cols-1 xl:grid-cols-[260px_minmax(0,1fr)_320px] items-start">
-            <Card title={<>Shots today {shots.length > 0 && <span className="normal-case tracking-normal text-white/30">· {shots.length}</span>}</>} className="xl:sticky xl:top-0">
-              <div className="flex flex-col gap-1 max-h-[640px] overflow-y-auto -mx-1 px-1">
-                {shots.length === 0 ? (
-                  <p className="py-6 text-xs text-white/35 text-center">No shots yet. They show here as they come in.</p>
-                ) : [...shots].reverse().map((s, i) => {
-                  const st = session?.shots[s.id]?.status
-                  const g = listGrade(s)
-                  const isSel = selected?.id === s.id
-                  return (
-                    <div
-                      key={s.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => setSelectedId(s.id)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') setSelectedId(s.id) }}
-                      className={cn('group flex items-center gap-2.5 px-2 py-1.5 rounded-xl cursor-pointer', isSel ? 'bg-gold-500/[0.12] ring-1 ring-gold-500/50' : 'hover:bg-white/[0.04]')}
-                    >
-                      <span className="w-5 text-right text-[11px] text-white/30 tabular-nums">{shots.length - i}</span>
-                      <ClubBadge club={s.club && poolKey(s.club) !== NO_CLUB ? s.club : ''} size={26} />
-                      <span className="flex-1 min-w-0">
-                        <span className="block text-[13px] font-medium text-white/85 truncate">{clubLabel(s.club) || 'No club'}</span>
-                        <span className="block text-[11px] text-white/40 truncate">
-                          {s.metrics.carry !== undefined
-                            ? `${fmt(s.metrics.carry, 'yd')}`
-                            : session?.shots[s.id]?.filled?.carry !== undefined ? `${fmt(session.shots[s.id].filled!.carry, 'yd')}*` : 'no carry'}
-                          {s.metrics.offline !== undefined ? ` · ${Math.abs(Math.round(s.metrics.offline))} ${s.metrics.offline >= 0 ? 'R' : 'L'}` : ''}
-                          {st === 'baseline' && ' · baseline'}
-                          {st === 'invalid' && ' · not graded'}
-                        </span>
-                      </span>
-                      <span className={cn(
-                        'w-10 py-0.5 rounded-lg text-center font-serif text-[15px] font-bold tabular-nums',
-                        g === undefined ? 'text-white/25 bg-white/[0.04]' : g >= 90 ? 'text-emerald-300 bg-emerald-500/10' : g >= 75 ? 'text-white bg-white/[0.06]' : g >= 50 ? 'text-amber-300 bg-amber-500/10' : 'text-red-300 bg-red-500/10'
-                      )}>
-                        {g !== undefined ? Math.round(g) : st === 'baseline' ? '…' : '—'}
-                      </span>
-                      <button onClick={(e) => { e.stopPropagation(); onRemove(s.id) }} className="p-1 rounded text-white/20 hover:text-red-300 opacity-0 group-hover:opacity-100" title="Remove shot" aria-label="Remove shot">
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  )
-                })}
-              </div>
-            </Card>
-
-            <div className="flex flex-col gap-4 min-w-0">
-              {shots.length === 0 && history.points.length === 0 ? (
-                <Card>
-                  <div className="flex flex-col items-center gap-3 py-4 text-center">
-                    <img src={emptyShots} alt="" className="w-full max-w-[560px] rounded-xl opacity-90" />
-                    <p className="text-sm text-gold-300">Hit or enter your first shot.</p>
-                    <p className="text-xs text-white/45 max-w-md">Picking a club is optional: pick one and that club gets its own score; skip it and your overall pattern builds up. The session score counts every shot.</p>
-                  </div>
-                </Card>
-              ) : (
-                <Card>
-                  <ShotPlot
-                    today={todayPoints}
-                    history={history.points}
-                    historyLoading={history.loading}
-                    selectedId={selected?.id ?? null}
-                    focusClub={plotClub}
-                    date={date}
-                    targetLine={poolKey(plotClub) === clubPool ? targetLine : undefined}
-                  />
-                </Card>
-              )}
-              <Card
-                title={selected ? <>Shot {selectedNo} · <span className="normal-case tracking-normal text-white/70">{clubName(selected.club) || 'No club'}</span></> : 'Shot numbers'}
-                icon={scCarry}
-                right={selected?.target ? <span className="text-[11px] text-white/40">Target {selected.target} yd</span> : undefined}
-              >
-                <MetricTiles shot={selected} devs={devs} requires={engine?.requires} filled={sg?.filled} estimated={sg?.estimated} expectedRoll={sg?.expectedRoll} />
-              </Card>
-            </div>
-
-            <Card title="Shot grade" icon={scBell} className="xl:sticky xl:top-0">
-              <div className="flex flex-col gap-4">
-                <div className="flex items-center gap-4">
-                  <GradeRing value={score?.total} size={104} />
-                  <div className="min-w-0">
-                    <p className="text-sm text-white/85">{selected ? `Shot ${selectedNo} · ${clubLabel(selected.club) || 'No club'}` : 'No shot selected'}</p>
-                    {score && finalScore && Math.round(finalScore.total) !== Math.round(score.total) && (
-                      <p className="text-xs text-white/45">Against the session baseline now: <span className="text-white/80">{Math.round(finalScore.total)}</span></p>
-                    )}
-                    {score?.target !== undefined && <p className="text-xs text-white/40">Aimed at {Math.round(score.target)} yd</p>}
-                  </div>
-                </div>
-                {sg?.diagnosis && <WhatHappened d={sg.diagnosis} />}
-                {score ? (
-                  <ScoreBreakdown score={score} />
-                ) : (
-                  <p className="text-xs text-white/40">
-                    {sg?.message ?? (engine ? (selected ? 'Scoring…' : 'Hit or enter a shot to see its grade.') : 'Grades show here once a scoring engine is installed.')}
-                  </p>
-                )}
-                {strike && (
-                  <div className="flex items-center gap-3 rounded-xl bg-forest-950/70 border border-white/[0.07] p-2">
-                    <img src={strikeFace} alt="" className="w-16 h-16 rounded-lg object-cover" />
-                    <div className="min-w-0">
-                      <p className="text-xs text-white/75">Strike {strike.value !== undefined ? Math.round(strike.value) : '— no data'}</p>
-                      <p className="text-[11px] text-white/40">{strike.detail}</p>
-                      <p className="text-[10px] text-white/25 mt-0.5">Where on the face: coming with screen scan</p>
-                    </div>
-                  </div>
-                )}
-                {devs.length > 0 && (
-                  <div className="flex flex-col gap-1 rounded-xl bg-amber-400/[0.07] border border-amber-400/30 px-3 py-2.5">
-                    <span className="text-[10px] uppercase tracking-wider text-amber-200/75 font-semibold">Furthest from your usual</span>
-                    {devs.map((d) => <span key={d.metric} className="text-xs text-amber-100/90 leading-snug">{d.text}</span>)}
-                  </div>
-                )}
-                {selected && !devs.length && clubShotCount(learned, selected.club) < CALIBRATED_SHOTS && (
-                  <p className="text-[11px] text-white/40">
-                    Learning your {poolKey(selected.club) === NO_CLUB ? 'no-club pattern' : clubLabel(selected.club)}: {clubShotCount(learned, selected.club)} of {CALIBRATED_SHOTS} shots before it can point out what’s different.
-                  </p>
-                )}
-              </div>
-            </Card>
-          </div>
-
-          {session && <SessionPanel session={session} />}
-          {rating && <AllTimeCard rating={rating} />}
-          <YourNumbers learned={learned} clubs={clubs} />
-          {profilePath && (
-            <p className="text-[10px] text-white/25">
-              {player ?? 'Guest'}’s scorecard: {profilePath} · today’s session is saved in its dated folder
-            </p>
-          )}
-        </div>
+        )}
+        {error && <div className="px-4 py-2 rounded-xl bg-red-500/10 text-xs text-red-300">{error}</div>}
+        {saveError && <div className="px-4 py-2 rounded-xl bg-red-500/10 text-xs text-red-300">Couldn’t save the scorecard: {saveError}</div>}
+        <ClubPicker clubs={clubs} bag={bag} player={player} value={currentClub} onChange={setClub} learned={learned} />
+        {entering && <ManualEntry clubs={clubs} defaultClub={currentClub} onAdd={(s) => { void addShot(s) }} onClose={() => setEntering(false)} />}
+        <HandednessPrompt player={player} />
       </div>
-      )}
+      <Suspense fallback={<div className="flex-1 flex items-center justify-center text-sm text-white/40">Loading the 3D range…</div>}>
+        <RangeView
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          onRemove={onRemove}
+          extraPanels={[
+            {
+              id: 'history', label: 'History', icon: <History size={13} />, corner: 'tr', width: 560,
+              content: (
+                <ShotPlot
+                  today={todayPoints}
+                  history={history.points}
+                  historyLoading={history.loading}
+                  selectedId={selected?.id ?? null}
+                  focusClub={plotClub}
+                  date={date}
+                  targetLine={poolKey(plotClub) === clubPool ? targetLine : undefined}
+                />
+              )
+            },
+            {
+              id: 'grade', label: 'Grade', icon: <Trophy size={13} />, corner: 'tr', width: 380,
+              content: (
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center gap-3">
+                    <GradeRing value={score?.total} size={72} />
+                    <div className="min-w-0">
+                      <p className="text-sm text-white/85">{selected ? `Shot ${selectedNo} · ${clubLabel(selected.club) || 'No club'}` : 'No shot selected'}</p>
+                      {score && finalScore && Math.round(finalScore.total) !== Math.round(score.total) && (
+                        <p className="text-xs text-white/45">Against the session baseline now: <span className="text-white/80">{Math.round(finalScore.total)}</span></p>
+                      )}
+                      {score?.target !== undefined && <p className="text-xs text-white/40">Aimed at {Math.round(score.target)} yd</p>}
+                    </div>
+                  </div>
+                  {score ? <ScoreBreakdown score={score} /> : (
+                    <p className="text-xs text-white/40">
+                      {sg?.message ?? (engine ? (selected ? 'Scoring…' : 'Hit or enter a shot to see its grade.') : 'Grades show here once a scoring engine is installed.')}
+                    </p>
+                  )}
+                  {devs.length > 0 && (
+                    <div className="flex flex-col gap-1 rounded-xl bg-amber-400/[0.07] border border-amber-400/30 px-3 py-2.5">
+                      <span className="text-[10px] uppercase tracking-wider text-amber-200/75 font-semibold">Furthest from your usual</span>
+                      {devs.map((d) => <span key={d.metric} className="text-xs text-amber-100/90 leading-snug">{d.text}</span>)}
+                    </div>
+                  )}
+                  {selected && !devs.length && clubShotCount(learned, selected.club) < CALIBRATED_SHOTS && (
+                    <p className="text-[11px] text-white/40">
+                      Learning your {poolKey(selected.club) === NO_CLUB ? 'no-club pattern' : clubLabel(selected.club)}: {clubShotCount(learned, selected.club)} of {CALIBRATED_SHOTS} shots before it can point out what’s different.
+                    </p>
+                  )}
+                </div>
+              )
+            },
+            {
+              id: 'numbers-all', label: 'All numbers', icon: <Hash size={13} />, corner: 'tr', width: 560,
+              content: <MetricTiles shot={selected} devs={devs} requires={engine?.requires} filled={sg?.filled} estimated={sg?.estimated} expectedRoll={sg?.expectedRoll} />
+            },
+            {
+              id: 'session', label: 'Session', icon: <Flag size={13} />, corner: 'tr', width: 520,
+              content: (
+                <div className="flex flex-col gap-3">
+                  {session ? <SessionPanel session={session} /> : <p className="text-xs text-white/45">Session grades show after the first shot.</p>}
+                  {rating && <AllTimeCard rating={rating} />}
+                </div>
+              )
+            },
+            {
+              id: 'numbers', label: 'Your numbers', icon: <ListChecks size={13} />, corner: 'tr', width: 560,
+              content: (
+                <div className="flex flex-col gap-2">
+                  <YourNumbers learned={learned} clubs={clubs} />
+                  {profilePath && (
+                    <p className="text-[10px] text-white/25">
+                      {player ?? 'Guest'}’s scorecard: {profilePath} · today’s session is saved in its dated folder
+                    </p>
+                  )}
+                </div>
+              )
+            }
+          ]}
+        />
+      </Suspense>
       <ScorecardIntro />
     </div>
   )

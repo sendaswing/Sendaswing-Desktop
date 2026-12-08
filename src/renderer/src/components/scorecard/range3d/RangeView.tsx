@@ -1,6 +1,6 @@
 /**
- * Scorecard · 3D range view (Dec 8 2026, preview behind the "3D range" switch
- * in the Scorecard header).
+ * Scorecard · 3D range view (Dec 8 2026; the Scorecard's only view since the same day,
+ * when Brendan dropped the classic view).
  *
  * The range fills the tab as a background; popups float over it:
  *   Scores    — all-time rating, session grade, this club
@@ -16,7 +16,7 @@
  * the sim's numbers (lib/scorecard/range3d/shotFlight.ts).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, Crosshair, Eye, LayoutGrid, ListOrdered, Play, RotateCcw, Target, Gauge } from 'lucide-react'
+import { Activity, Crosshair, Eye, LayoutGrid, ListOrdered, Play, RotateCcw, Target, Gauge, Trash2 } from 'lucide-react'
 import { cn } from '../../../lib/utils/cn'
 import { scoringContext, useScorecardStore } from '../../../store/scorecardStore'
 import { useScorecard } from '../../../lib/scorecard/useScorecard'
@@ -34,9 +34,18 @@ import { Panel, resetPanelPositions } from './Panel'
 import { OverheadDelivery, SideDelivery, SpeedSmash, SpinAxis, StrikeFace, type ClubData } from './ClubGraphics'
 
 const PREFS_KEY = 'sas-range3d-prefs'
-type PanelId = 'scores' | 'shots' | 'shot' | 'club' | 'spread'
-interface Prefs { preset: CameraPreset; mode: ViewMode; scope: 'club' | 'all'; open: Record<PanelId, boolean> }
+interface Prefs { preset: CameraPreset; mode: ViewMode; scope: 'club' | 'all'; open: Record<string, boolean> }
 const DEFAULT_PREFS: Prefs = { preset: 'tee', mode: 'flight', scope: 'club', open: { scores: true, shots: true, shot: true, club: true, spread: true } }
+
+/** A popup the Scorecard adds (History, Session, Your numbers); closed until opened from the bar */
+export interface ExtraPanel {
+  id: string
+  label: string
+  icon: React.ReactNode
+  corner: 'tl' | 'tr' | 'bl' | 'br'
+  width: number
+  content: React.ReactNode
+}
 
 function loadPrefs(): Prefs {
   try {
@@ -92,7 +101,13 @@ function Seg<T extends string>({ value, options, onChange }: { value: T; options
   )
 }
 
-export default function RangeView() {
+export default function RangeView({ selectedId, onSelect, onRemove, extraPanels = [] }: {
+  /** The shot picked in the list or on the range (null = the newest) */
+  selectedId: string | null
+  onSelect: (id: string | null) => void
+  onRemove?: (id: string) => void
+  extraPanels?: ExtraPanel[]
+}) {
   const { shots, session, hand } = useScorecard()
   const { rating } = useRating()
   const currentClub = useScorecardStore((s) => s.currentClub)
@@ -101,10 +116,10 @@ export default function RangeView() {
   const date = useScorecardStore((s) => s.date)
 
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const setSelectedId = onSelect
   const [resetKey, setResetKey] = useState(0)
   useEffect(() => { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)) }, [prefs])
-  const setOpen = (id: PanelId, v: boolean): void => setPrefs((p) => ({ ...p, open: { ...p.open, [id]: v } }))
+  const setOpen = (id: string, v: boolean): void => setPrefs((p) => ({ ...p, open: { ...p.open, [id]: v } }))
 
   const selected: Shot | null = useMemo(() => shots.find((s) => s.id === selectedId) ?? shots[shots.length - 1] ?? null, [shots, selectedId])
   const grade = (s: Shot): number | undefined => session?.shots[s.id]?.live?.total
@@ -150,9 +165,9 @@ export default function RangeView() {
       return
     }
     sceneRef.current = sc
-    sc.onPick = (id) => setSelectedId(id)
     return () => { sc.dispose(); sceneRef.current = null }
   }, [])
+  useEffect(() => { if (sceneRef.current) sceneRef.current.onPick = (id) => onSelect(id) }, [onSelect])
 
   const lastIdRef = useRef<string | null>(null)
   useEffect(() => {
@@ -193,7 +208,7 @@ export default function RangeView() {
       <div ref={hostRef} className="absolute inset-0" />
       {glError && (
         <div className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm text-white/60">
-          The 3D view couldn’t start on this PC’s graphics ({glError}). Switch back with “Classic view” in the header.
+          The 3D view couldn’t start on this PC’s graphics ({glError}). Updating the graphics driver usually fixes it.
         </div>
       )}
 
@@ -217,7 +232,7 @@ export default function RangeView() {
       )}
 
       {prefs.open.shots && (
-        <Panel id="shots" title={`Shots today · ${shots.length}`} corner="tl" offset={164} width={250} onClose={() => setOpen('shots', false)} resetKey={resetKey} className="max-h-[calc(52%-176px)] min-h-[120px]">
+        <Panel id="shots" title={`Shots today · ${shots.length}`} corner="tl" offset={164} width={275} onClose={() => setOpen('shots', false)} resetKey={resetKey} className="max-h-[calc(52%-176px)] min-h-[120px]">
           {shots.length === 0 && <p className="text-xs text-white/45">No shots yet. They’ll fly here as they come in.</p>}
           <ol className="flex flex-col gap-1">
             {shots.map((s, i) => ({ s, i })).reverse().map(({ s, i }) => {
@@ -229,11 +244,17 @@ export default function RangeView() {
                     className={cn('w-full flex items-center gap-2 px-2 py-1 rounded-lg text-left text-xs transition-colors', on ? 'bg-gold-500/15 border border-gold-500/40' : 'border border-transparent hover:bg-white/5')}>
                     <span className="w-5 text-white/35 tabular-nums">{i + 1}</span>
                     <ClubBadge club={s.club} size={20} />
-                    <span className="tabular-nums text-white/80">{fmt(s.metrics.carry, 0)}<span className="text-white/35"> yd</span></span>
-                    <span className="tabular-nums text-white/45 text-[11px]">{side(s.metrics.offline)}</span>
+                    <span className="tabular-nums text-white/80 whitespace-nowrap">{fmt(s.metrics.carry, 0)}<span className="text-white/35"> yd</span></span>
+                    <span className="tabular-nums text-white/45 text-[11px] whitespace-nowrap">{side(s.metrics.offline)}</span>
                     <span className="flex-1" />
                     <span className="w-2 h-2 rounded-full" style={{ background: gradeHex(g) }} />
                     <span className="w-6 text-right tabular-nums font-semibold" style={{ color: gradeHex(g) }}>{g !== undefined ? Math.round(g) : '—'}</span>
+                    {onRemove && (
+                      <span role="button" tabIndex={0} title="Delete this shot"
+                        onClick={(e) => { e.stopPropagation(); onRemove(s.id) }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onRemove(s.id) } }}
+                        className="p-0.5 rounded text-white/25 hover:text-red-300 hover:bg-white/10"><Trash2 size={12} /></span>
+                    )}
                   </button>
                 </li>
               )
@@ -299,9 +320,16 @@ export default function RangeView() {
         </Panel>
       )}
 
+      {extraPanels.map((p, i) => prefs.open[p.id] && (
+        <Panel key={p.id} id={p.id} title={p.label} icon={<span className="text-gold-400">{p.icon}</span>} corner={p.corner} offset={110 + i * 28} width={p.width}
+          onClose={() => setOpen(p.id, false)} resetKey={resetKey} className="z-[11] max-h-[80%]">
+          {p.content}
+        </Panel>
+      ))}
+
       {/* Dock */}
       <div title="Drag to turn · right-drag to move · scroll to zoom · click a landing spot to pick a shot"
-        className="absolute left-1/2 -translate-x-1/2 top-3 z-20 flex flex-wrap items-center justify-center gap-1.5 px-2 py-1.5 rounded-2xl border border-gold-500/25 bg-forest-950/85 backdrop-blur-md shadow-[0_12px_40px_rgba(0,0,0,0.45)] w-max max-w-[min(620px,calc(100%-24px))]">
+        className="absolute left-1/2 -translate-x-1/2 top-3 z-20 flex flex-wrap items-center justify-center gap-1.5 px-2 py-1.5 rounded-2xl border border-gold-500/25 bg-forest-950/85 backdrop-blur-md shadow-[0_12px_40px_rgba(0,0,0,0.45)] w-max max-w-[min(760px,calc(100%-24px))]">
         <Seg value={prefs.mode} onChange={(m) => setPrefs((p) => ({ ...p, mode: m }))} options={[
           { id: 'flight', label: <span className="flex items-center gap-1"><Activity size={12} />Flight</span>, title: 'Ball flights in 3D' },
           { id: 'dispersion', label: <span className="flex items-center gap-1"><Target size={12} />Dispersion</span>, title: 'Landing spots from above; the camera fits the spread' }
@@ -314,16 +342,17 @@ export default function RangeView() {
           { id: 'club', label: scopeClub !== NO_CLUB ? `This club (${clubLabel(scopeClub)})` : 'No club', title: 'Only shots with this club' },
           { id: 'all', label: 'All today', title: 'Every shot today' }
         ]} />
-        <div className="flex items-center gap-0.5">
+        <div className="flex flex-wrap items-center justify-center gap-0.5">
           {([
             ['scores', 'Scores', <Eye key="i" size={13} />],
             ['shots', 'Shots', <ListOrdered key="i" size={13} />],
             ['shot', 'Shot', <LayoutGrid key="i" size={13} />],
             ['club', 'Club data', <Gauge key="i" size={13} />],
-            ['spread', 'Spread', <Crosshair key="i" size={13} />]
-          ] as Array<[PanelId, string, React.ReactNode]>).map(([id, label, icon]) => (
+            ['spread', 'Spread', <Crosshair key="i" size={13} />],
+            ...extraPanels.map((p) => [p.id, p.label, p.icon] as [string, string, React.ReactNode])
+          ] as Array<[string, string, React.ReactNode]>).map(([id, label, icon]) => (
             <button key={id} onClick={() => setOpen(id, !prefs.open[id])} title={`${prefs.open[id] ? 'Hide' : 'Show'} ${label}`}
-              className={cn('flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px]', prefs.open[id] ? 'text-gold-300 bg-gold-500/10' : 'text-white/40 hover:text-white hover:bg-white/10')}>
+              className={cn('flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] whitespace-nowrap', prefs.open[id] ? 'text-gold-300 bg-gold-500/10' : 'text-white/40 hover:text-white hover:bg-white/10')}>
               {icon}{label}
             </button>
           ))}

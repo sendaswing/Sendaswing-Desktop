@@ -161,7 +161,7 @@ Merged into main Dec 3; the **Sendaswing Connect** plugin (0.3.0) is **live** on
 - [ ] Fix what testers report
 - [ ] **Home: filters + search** by tags and by student, like Library → Favorites
 - [ ] **Profile + scoring:** session summaries and the golfer's whole profile from the Scorecard · **records**: fastest ball speed, longest carry, highest score, number of 100s (per club and overall)
-- [ ] **Scorecard 3D range (preview, Dec 8):** Scorecard → **3D range** button. Try it on the bay PCs with real shots: camera buttons (Tee, High, Side, Landing, Overhead, Follow), drag/scroll to move, **Dispersion** (camera fills the view with your spread), popups (move, fold, close; ↺ puts them back), **Club data** pictures. Say what to change; then decide if it becomes the main Scorecard view
+- [ ] **Scorecard 3D range (Dec 8, now the only Scorecard view):** Try it on the bay PCs with real shots: camera buttons (Tee, High, Side, Landing, Overhead, Follow), drag/scroll to move, **Dispersion** (camera fills the view with your spread), popups (move, fold, close; ↺ puts them back), **Club data** pictures. Grade, All numbers, History, Session and Your numbers are popups in the bar at the top. Say what to change
 - [ ] Scorecard: tune the grades on real sessions · hit a baseline session (every club) for your scratch numbers · check the grading on real misses (closed-face pulls etc.)
 - [ ] **Compare: impact marker** — mark impact on each clip so two swings line up at the same moment (today it matches clip progress)
 - [ ] **Backup + restore** of everything (profiles, swings, Scorecard) and a restore test
