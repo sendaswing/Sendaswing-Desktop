@@ -61,6 +61,43 @@ export interface SimLayout {
 }
 
 export const SIM_LAYOUTS: SimLayout[] = [
+  // ── GSPro's launch-monitor connector (Dec 5 2026, BEEF screenshots) ───────
+  // Measured on the connector window itself (read as a window, "Read a window"), 920×505 incl. title bar.
+  {
+    id: 'gspro-connect-shot-data',
+    sim: 'GSPro connector (Foresight / Bushnell)',
+    mode: 'Shot Data tab',
+    aspect: 920 / 505,
+    values: { units: 'none', direction: ['sign'], theme: 'dark-on-light' },
+    regions: [
+      { name: 'Ball data (left)', x: 0.02, y: 0.30, w: 0.45, h: 0.52, grid: { cols: 2, rows: 3 }, label: 'above',
+        defaults: ['Ball Speed (mph)', 'Spin Axis', 'VLA', 'Spin(TS)', 'HLA', 'Carry(yds)'] },
+      { name: 'Club data (right)', x: 0.46, y: 0.30, w: 0.52, h: 0.62, grid: { cols: 2, rows: 5 }, label: 'above',
+        defaults: ['Club Head Speed (mph)', 'AoA', 'Path', 'Face to Target', 'Loft', 'Lie', 'V impact', 'H impact', 'Closing Rate'] }
+    ],
+    customizable: false,
+    confidence: 'measured',
+    sources: ['BEEF, Dec 5 2026: GSPro x Foresight Sports & Bushnell Golf v1.14 with a GC3 (club data off)'],
+    notes: 'Black numbers in grey boxes, label above each box. Club data boxes read 0.0 when club data is off (treated as no data). Carry shows "--" here: the Visual Data window has it. A green "Ready" box changes around each shot.'
+  },
+  {
+    id: 'gspro-connect-visual',
+    sim: 'GSPro connector (Foresight / Bushnell)',
+    mode: 'Visual Data ("Advanced Connect Add On")',
+    aspect: 984 / 585,
+    values: { units: 'separate', direction: ['L/R suffix'], theme: 'light-on-dark' },
+    regions: [
+      { name: 'Top strip', x: 0.0, y: 0.03, w: 1.0, h: 0.2, grid: { cols: 5, rows: 1 }, label: 'above',
+        defaults: ['BALL SPEED', 'CLUB SPEED', 'EFFICIENCY', 'CARRY', 'CR @ impact'] },
+      { name: 'Spin panels', x: 0.0, y: 0.4, w: 1.0, h: 0.5, grid: 'list', label: 'below',
+        defaults: ['Side Spin', 'Total Spin', 'Back Spin'] }
+    ],
+    customizable: false,
+    confidence: 'measured',
+    sources: ['BEEF, Dec 5 2026: Advanced Connect Add On window (Open Visual Data)'],
+    notes: 'Top strip: label over the number, units under it. Spin panels: number over its label ("1441 L" / Side Spin). Launch angle, start line and spin axis are drawn without labels (not read here: use the Shot Data tab for those).'
+  },
+
   // ── GSPro ──────────────────────────────────────────────────────────────────
   {
     id: 'gspro-range',
@@ -273,12 +310,12 @@ export type TileKey =
  * before lookup. Order matters only for the carry variants (see CARRY_PRIORITY).
  */
 const LABEL_ALIASES: Array<[TileKey, string[]]> = [
-  ['clubSpeed', ['club speed', 'club spd', 'club head speed', 'clubhead speed', 'chs', 'club']],
-  ['ballSpeed', ['ball speed', 'ball spd', 'ball']],
+  ['clubSpeed', ['club speed', 'club spd', 'club head speed', 'clubhead speed', 'chs', 'club', 'club head speed mph', 'club speed mph']],
+  ['ballSpeed', ['ball speed', 'ball spd', 'ball', 'ball speed mph']],
   ['smashFactor', ['smash factor', 'smash fac', 'smash', 'efficiency']],
   ['launchAngle', ['vla', 'launch angle', 'launch ang', 'launch', 'v launch', 'vertical launch', 'ball launch angle']],
   ['launchDirection', ['hla', 'launch direction', 'launch dir', 'h launch', 'horizontal launch', 'side angle', 'side ang', 'direction', 'ball path']],
-  ['spinRate', ['total spin', 'spin rate', 'spin']],
+  ['spinRate', ['total spin', 'spin rate', 'spin', 'spin ts']],
   ['backSpin', ['back spin', 'backspin']],
   ['sideSpin', ['side spin', 'sidespin']],
   ['spinAxis', ['spin axis', 'axis']],
@@ -286,15 +323,15 @@ const LABEL_ALIASES: Array<[TileKey, string[]]> = [
   ['clubPath', ['club path', 'swing path', 'path']],
   ['faceAngle', ['face to target', 'face target', 'face angle', 'face ang', 'club face']],
   ['faceToPath', ['face to path', 'f to path', 'face path', 'face relative to path']],
-  ['dynamicLoft', ['dynamic loft', 'dyn loft', 'club loft']],
+  ['dynamicLoft', ['dynamic loft', 'dyn loft', 'club loft', 'loft']],
   ['spinLoft', ['spin loft']],
   ['height', ['peak height', 'max height', 'height', 'apex']],
   ['landingAngle', ['descent angle', 'descent', 'land angle', 'land ang', 'landing angle']],
-  ['carry', ['carry lm', 'carry raw', 'carry', 'carry game']],
+  ['carry', ['carry lm', 'carry raw', 'carry', 'carry game', 'carry yds', 'carry yards']],
   ['total', ['total length', 'total distance', 'total', 'distance']],
   ['offline', ['offline raw', 'offline', 'off line', 'side', 'lateral', 'hor offset']],
   ['sideTotal', ['side tot', 'side total']],
-  ['closureRate', ['closure rate']],
+  ['closureRate', ['closure rate', 'closing rate', 'cr impact', 'cr at impact']],
   ['impactH', ['hor impact', 'h impact']],
   ['impactV', ['vert impact', 'v impact']],
   ['curve', ['curve']],
@@ -302,7 +339,7 @@ const LABEL_ALIASES: Array<[TileKey, string[]]> = [
   ['hangTime', ['hang time', 'flight time']],
   ['fromPin', ['from pin', 'dist to pin', 'distance to pin']],
   ['puttSpeed', ['putt speed']],
-  ['clubLie', ['club lie', 'lie angle']]
+  ['clubLie', ['club lie', 'lie angle', 'lie']]
 ]
 
 const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()

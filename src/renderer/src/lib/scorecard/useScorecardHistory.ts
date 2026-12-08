@@ -1,9 +1,14 @@
 /**
  * The golfer's shot history for the Scorecard plot: every earlier day's
- * session file (main: scorecard:history), regraded with the installed engine
- * so each shot has its grade and the carry it was aimed at, then turned into
- * miss points (lib/scorecard/analysis.ts). Reloads when the player or the
- * day changes; today's shots come from the live session instead.
+ * session file (main: scorecard:history), run through the engine so each shot
+ * has its grade and the carry it was aimed at, then turned into miss points
+ * (lib/scorecard/analysis.ts). Reloads when the player or the day changes;
+ * today's shots come from the live session instead.
+ *
+ * Scoring model 3.1 (Dec 5 2026): shots keep the grade saved with them when
+ * they were hit (v3/frozen.ts), so old days are no longer regraded by today's
+ * engine, and they're worked out once per load, not again after every shot.
+ * Only shots saved before 3.1 (no saved grade) get a fresh grade.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useScorecardStore, scoringContext } from '../../store/scorecardStore'
@@ -46,20 +51,23 @@ export function useScorecardHistory(): { points: MissPoint[]; days: number; load
     return () => { cancelled = true }
   }, [player, date, loaded])
 
-  const master = useScorecardStore((s) => s.master)
-  // Every earlier day regraded with what the engine knows now (D20); that day's own memory entry is left out
+  // Every earlier day through the engine: saved grades stand, only pre-3.1 shots get a fresh one.
+  // The memory at load time is enough (saved grades don't depend on it), so this runs once per
+  // load, not after every shot (Scorecard audit #2)
   const graded = useMemo(() => {
     const engine = getScoringEngine()
+    const mem = useScorecardStore.getState().memory ?? memory
     return days.map((d) => {
       let grades: SessionGrade | null = null
       try {
-        grades = engine?.gradeSession?.(d.shots, { mode: 'live', context: scoringContext(player, memory, d.date, master) }) ?? null
+        grades = engine?.gradeSession?.(d.shots, { mode: 'live', context: scoringContext(player, mem, d.date) }) ?? null
       } catch {
         grades = null
       }
       return { date: d.date, shots: d.shots, grades }
     })
-  }, [days, player, memory, master])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days, player])
 
   const points = useMemo(() => {
     const out: MissPoint[] = []

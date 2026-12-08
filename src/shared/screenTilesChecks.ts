@@ -3,7 +3,7 @@
  * output shaped like GSPro's and Trackman's tiles.
  * Run: npx tsx src/shared/screenTilesChecks.ts
  */
-import { readScreen, checkReading, readingKey, regionsFromTiles, DecimalMemory, blackAndWhite, type OcrLine } from './screenTiles'
+import { readScreen, checkReading, readingKey, regionsFromTiles, sameShot, screenShotMetrics, DecimalMemory, blackAndWhite, findClubText, clubRegion, identifySim, type OcrLine } from './screenTiles'
 
 let failed = 0
 let passed = 0
@@ -187,6 +187,75 @@ check('regions: two panels kept apart', regs.length === 2 && regs.every((r) => r
   }
   const bw = blackAndWhite(px, w, h)
   check('b/w: text black, background white', bw[0] === 0 && bw[5 * 4] === 255 && bw[3] === 255, Array.from(bw.slice(0, 24)))
+}
+
+// ── The club on the sim's screen (Dec 4 2026: a suggestion only) ──
+{
+  const club = (lines: OcrLine[], loose = false): string => findClubText(lines, { loose })?.club ?? ''
+  check('club: "7 Iron"', club([label('7 Iron', 60, 980, 30)]) === '7i')
+  check('club: glued "7Iron"', club([line(980, 30, [['7Iron', 60]])]) === '7i')
+  check('club: "Driver"', club([label('Driver', 60, 980, 30)]) === 'DR')
+  check('club: "Pitching Wedge"', club([label('Pitching Wedge', 60, 980, 30)]) === 'PW')
+  check('club: "3 Wood" next to a value', club([line(980, 30, [['3', 60], ['Wood', 80], ['245', 400]])]) === '3W')
+  check('club: tiles alone are no club', club(gsproPanel([['Club Speed', '92.1'], ['Ball Speed', '131.0'], ['Carry (raw)', '165']])) === '')
+  check('club: short code ignored on the whole screen', club([label('I7', 60, 980, 30)]) === '')
+  check('club: GSPro code in the learned area', club([label('I7', 60, 980, 30)], true) === '7i')
+  check('club: "PW" in the learned area', club([label('PW', 60, 980, 30)], true) === 'PW')
+  check('club: a bag menu (several clubs) = none', club([label('7 Iron', 60, 900, 24), label('8 Iron', 60, 940, 24)]) === '')
+  check('club: a launch angle is not a 56 deg wedge', club([line(980, 30, [['56°', 60]])], true) === '')
+  const r = clubRegion({ x: 60, y: 980, w: 90, h: 30 }, 1920, 1080)
+  check('club area stays on the screen and holds the text', r.x >= 0 && r.y >= 0 && r.x + r.w <= 1 && r.y + r.h <= 1 && r.x * 1920 <= 60 && (r.x + r.w) * 1920 >= 150, r)
+}
+
+// ── Which sim is this? (Dec 4 2026: never assume GSPro) ──
+{
+  const gs = identifySim(gsproPanel([['Ball Speed', '131.0'], ['VLA', '14.3'], ['Total Spin', '3250'], ['Carry (raw)', '165'], ['HLA', '-1.2'], ['Spin Axis', '3.4']]), 1920, 1080)
+  check('identify: GSPro panel → GSPro, numbers above labels', gs.match?.scanSim === 'gspro' && gs.value === 'above', gs.match)
+  check('identify: GSPro numbers read', gs.read.metrics.ballSpeed === 131 && gs.read.metrics.carry === 165, gs.read.metrics)
+  const tm = identifySim(tps, 1920, 1080)
+  check('identify: Trackman strip → Trackman TPS, numbers below labels', tm.match?.scanSim === 'trackman-tps' && tm.value === 'below', tm.match)
+  check('identify: Trackman numbers read', tm.read.metrics.ballSpeed === 121.9 && tm.read.metrics.carry === 165.2, tm.read.metrics)
+  const none = identifySim([line(500, 30, [['PRACTICE', 800], ['RANGE', 960]])], 1920, 1080)
+  check('identify: nothing on screen → no match', none.match === null && none.read.tiles.length === 0, none)
+}
+
+// ── One shot read twice / reads that aren't shots (Dec 5 2026, BEEF) ──
+{
+  const a = { ballSpeed: 106.3, launchAngle: 19.2, spinRate: 5200, carry: 3 }
+  const b = { ballSpeed: 106.3, launchAngle: 19.2, spinRate: 5200 }
+  check('same shot: same ball speed + launch + spin, carry differs', sameShot(a, b))
+  check('new shot: different ball speed', !sameShot(a, { ...b, ballSpeed: 104.9 }))
+  check('new shot: same speed, different launch', !sameShot(a, { ...b, launchAngle: 17.0 }))
+  check('putt / placement / misread under 20 mph is not a shot', screenShotMetrics({ ballSpeed: 15 }) === null && screenShotMetrics({ ballSpeed: 3 }) === null)
+  const bad = screenShotMetrics(a)
+  check('3 yd at 106 mph: carry dropped, shot kept', !!bad && bad.carry === undefined && bad.ballSpeed === 106.3, bad)
+  const top = screenShotMetrics({ ballSpeed: 89.5, carry: 14.2 })
+  check('a real top (14 yd at 89.5 mph) keeps its carry', top?.carry === 14.2, top)
+}
+
+// ── GSPro connector window, read as a window (Dec 5 2026, BEEF GC3, club data off) ──
+{
+  const k = 2 // window pictured at ~2× (920 px → 1840)
+  const L = (t: string, x: number, y: number): OcrLine => label(t, x * k, y * k, 11 * k)
+  const V = (t: string, cxp: number, cyp: number): OcrLine => {
+    const h = 30 * k
+    const w = t.length * h * 0.55
+    return { words: [{ t, x: cxp * k - w / 2, y: cyp * k - h / 2, w, h }] }
+  }
+  const lines: OcrLine[] = [
+    L('Ball Speed (mph)', 28, 161), V('63.2', 121, 205), L('Spin Axis', 233, 161), V('-15.9', 326, 205),
+    L('VLA', 28, 246), V('26.6', 121, 290), L('Spin(TS)', 233, 246), V('7875', 326, 290),
+    L('HLA', 28, 331), V('2.5', 121, 376), L('Carry(yds)', 233, 331), V('--', 326, 376),
+    L('Club Head Speed (mph)', 500, 169), V('0.0', 593, 197), L('AoA', 710, 169), V('0.0', 803, 197),
+    L('Path', 500, 229), V('0.0', 593, 258), L('Face to Target', 710, 229), V('0.0', 803, 258),
+    L('Loft', 500, 290), V('0.0', 593, 319), L('Closing Rate', 500, 411), V('0.0', 593, 440)
+  ]
+  const id = identifySim(lines, 920 * k, 505 * k)
+  check('connector: Shot Data tab recognised, numbers under labels', id.match?.layoutId === 'gspro-connect-shot-data' && id.value === 'below', { match: id.match, value: id.value })
+  const m = id.read.metrics
+  check('connector: ball numbers read', m.ballSpeed === 63.2 && m.launchAngle === 26.6 && m.spinRate === 7875 && m.launchDirection === 2.5 && m.spinAxis === -15.9, m)
+  const sent = screenShotMetrics(m)
+  check('connector: club data 0.0 (off) is dropped, not sent as zeros', !!sent && sent.clubSpeed === undefined && sent.clubPath === undefined && sent.faceAngle === undefined && sent.ballSpeed === 63.2, sent)
 }
 
 console.log(`${passed} passed, ${failed} failed`)

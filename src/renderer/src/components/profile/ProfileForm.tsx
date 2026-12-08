@@ -126,19 +126,26 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
   )
 }
 
-export function SignInSetting({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+/**
+ * "Open the app as me on this PC" (Dec 4 2026): one golfer per PC
+ * (playerStore.keepActive); off for everyone = the app opens as Guest.
+ * Changes straight away (not part of the form's Save).
+ */
+export function SignInSetting({ name }: { name: string }) {
+  const value = usePlayerStore((s) => sameName(s.keepActive, name))
+  const setKeepActive = usePlayerStore((s) => s.setKeepActive)
   return (
     <div className="flex items-center gap-3 p-3 rounded-xl bg-forest-950/60 border border-white/[0.07]">
       <KeyRound size={16} className="text-white/40 shrink-0" />
       <div className="flex-1 min-w-0">
-        <p className="text-sm text-white/85">Stay signed in on this PC</p>
+        <p className="text-sm text-white/85">Open the app as this golfer on this PC</p>
         <p className="text-[11px] text-white/40">
           {value
-            ? 'The app opens straight into this player’s session.'
-            : 'The app asks “Who’s hitting today?” every time it opens. Good for shared bays.'}
+            ? 'The app opens straight into this golfer’s session. Only one golfer per PC.'
+            : 'The app opens as Guest; signed-in golfers are one click away on Home and Capture.'}
         </p>
       </div>
-      <Toggle checked={value} onChange={onChange} label="Stay signed in on this PC" />
+      <Toggle checked={value} onChange={(v) => setKeepActive(v ? name : null)} label="Open the app as this golfer on this PC" />
     </div>
   )
 }
@@ -379,7 +386,7 @@ export function ProfileForm({
 
       {setup && <BagSetup bag={p.bag} onChange={(b) => set('bag', b)} />}
 
-      <SignInSetting value={p.staySignedIn} onChange={(v) => set('staySignedIn', v)} />
+      {original && <SignInSetting name={original.name} />}
 
       {/* Save bar: sticks to the bottom of the scrolling page while there are unsaved changes */}
       <div className={cn(

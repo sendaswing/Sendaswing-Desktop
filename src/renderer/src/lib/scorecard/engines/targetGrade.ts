@@ -18,11 +18,15 @@
  *    ratio. Offline target 0.
  *  - Learned only from shots fit to learn from: real (not filled-in) carry,
  *    within ±20% of the physics target, and no poor strike.
- *  - Master scorecard (v3/master.ts, every golfer on this PC): once a club has
- *    20 shots there, the starting carry ratio takes MASTER_DISTANCE_SHARE (20%)
- *    of everyone's (the golfer's own ball speed sets the rest), launch/spin
- *    start from everyone's usual instead of the tour ideal, and each club's
- *    summary names the numbers costing the most points vs good shots there.
+ *  - Baseline (v3/baseline.ts: everyone's shots, condensed from the master at
+ *    release time and frozen for the model version): once a club has 20 shots
+ *    there, the starting carry ratio takes MASTER_DISTANCE_SHARE (20%) of
+ *    everyone's (the golfer's own ball speed sets the rest), launch/spin start
+ *    from everyone's usual instead of the tour ideal, and each club's summary
+ *    names the numbers costing the most points vs good shots there. Before
+ *    3.1 (Dec 5 2026) this read the live master; now the master only collects.
+ *  - Grades are history (3.1): a shot that already has its grade saved
+ *    (Shot.graded, v3/frozen.ts) keeps it; only its learning is redone.
  *
  * Grade (scale fixed for everyone — learning never makes it easier)
  *  - Shot: 70% accuracy to the target + 30% strike/flight (Golf Skill
@@ -50,10 +54,13 @@ import { missTilt, toOpenSide, type Hand } from '../physics/anatomy'
 import { fillIn } from '../v3/fillIn'
 import { guessClubs, GUESS_CLUBS, type OwnClub } from '../v3/clubGuess'
 import {
-  MASTER_DISTANCE_SHARE, MasterBuilder, asMasterFile, costZ, masterKey, masterMetrics, masterReady, masterTotals,
+  MASTER_DISTANCE_SHARE, MasterBuilder, costZ, implausible, masterMetrics, masterReady,
   type CostKey, type MasterShotMetrics, type MasterTotals
 } from '../v3/master'
-import { diagnoseShot, sessionPattern } from '../v3/diagnose'
+import { asBaseline, baselineTotals } from '../v3/baseline'
+import { frozenFor, frozenShotGrade } from '../v3/frozen'
+import { MODEL_VERSION } from '../../../../../shared/scoringModel'
+import { DIAG_TUNING, diagnoseShot, sessionPattern } from '../v3/diagnose'
 import {
   addValue, asMemory, combine, priorFor, recurring, targetTrack, type Agg, type PoolMemory, type SessionMemory
 } from '../v3/memory'
@@ -110,7 +117,55 @@ export const V3_TUNING = {
    * to check; the golfer's own shots replace them within a few shots.
    */
   startCarryRatio: 0.93,
-  startSmashShare: 0.97
+  startSmashShare: 0.97,
+  /**
+   * Accuracy scale (Dec 5 2026, after Brendan's BEEF session: "those grades are
+   * wayyyy too low"). Was v2's 100 / (1 + (r / 2.1)²), which lost ~3.4 points
+   * per 1% of the target: a normal 15% amateur miss scored ~50. Now a gentler
+   * curve over the same tilted miss zone (r = 1 is one zone width: 7% of the
+   * target for mid irons, 5–6% for wedges). Points: [r, accuracy], straight
+   * lines between. For a mid iron that reads 3% → 100, 6% → 92, 10% → 80,
+   * 15% → 65, 20% → 50, 30% → 25, floor 10.
+   */
+  accuracyCurve: [[0.43, 100], [0.86, 92], [1.43, 80], [2.14, 65], [2.86, 50], [4.29, 25], [5.7, 10]] as ReadonlyArray<readonly [number, number]>,
+  /** Within this many yards of the target is full accuracy, whatever the club (was 1) */
+  fullYards: 3,
+  /** A zone is never narrower than this many yards (short wedges: 6% of 60 yd is only 3.6 yd) */
+  minZoneYards: 5,
+  /**
+   * The target's ball speed (Dec 5 2026). The target is what the golfer's usual
+   * ball speed with the club carries, but a usual built from 1–2 shots made the
+   * target chase the first swing (LW: a soft first shot set a 60 yd target, the
+   * next solid 70 yd shot graded 36; nearly the same shot later graded 89).
+   * Now the speed used is a blend of this shot's own ball speed and the learned
+   * usual, the usual's share = n ÷ (n + targetSpeedK): 1 shot learned 50%,
+   * 3 shots 75%, 9 shots 90%. Early shots are judged partly on whether the
+   * ball went as far as its own speed should; the stock distance takes over
+   * as the golfer hits more. On Brendan's Dec 5 session (36 shots, GW → 6i)
+   * this + the curve + the rating change: session 70 → 87, all-time 57 → 83;
+   * the friend's session with tops: 53 → 70.
+   */
+  targetSpeedK: 1,
+  /**
+   * Long because of extra ball speed (a solid, hard swing) counts this share
+   * of that part of the miss (Dec 5 2026, Form vs Skill: the Skill index
+   * against scratch will count it fully). Short is always counted in full.
+   */
+  longFromSpeedShare: 0.5
+}
+
+/** Accuracy (0–100) from r, the miss in zone widths (V3_TUNING.accuracyCurve) */
+export function accuracyFromR(r: number): number {
+  const pts = V3_TUNING.accuracyCurve
+  if (r <= pts[0][0]) return pts[0][1]
+  for (let i = 1; i < pts.length; i++) {
+    const [r1x, a1] = pts[i]
+    if (r <= r1x) {
+      const [r0x, a0] = pts[i - 1]
+      return a0 + ((r - r0x) / (r1x - r0x)) * (a1 - a0)
+    }
+  }
+  return pts[pts.length - 1][1]
 }
 
 /** The strike target a club starts from (≈ 18 handicap), before the golfer's own smash takes over */
@@ -164,18 +219,17 @@ function lookAlike(m: ShotMetrics): TourRow {
   return best
 }
 
-/** Accuracy (0–100) on the v2 scale, with the tilted zone. */
+/** Accuracy (0–100) over v2's zone, with the tilted zone and v3's gentler curve (Dec 5 2026). */
 function accuracyPoints(spec: ClubSpec, row: TourRow, hand: Hand, target: number, depth: number, offline: number): number {
-  if (Math.hypot(depth, offline) <= V2.perfectYards) return 100
+  if (Math.hypot(depth, offline) <= V3_TUNING.fullYards) return 100
   // Same area as v2's zone, shaped like birdies' miss ellipse (wider than deep)
   const shape = Math.sqrt(row.width / row.depth)
-  const zL = spec.zL * shape
-  const zD = spec.zD / shape
+  const zL = Math.max(spec.zL * shape * target, V3_TUNING.minZoneYards)
+  const zD = Math.max((spec.zD / shape) * target, V3_TUNING.minZoneYards)
   const th = (missTilt(row, hand) * Math.PI) / 180 // + = long misses lean right
   const u = depth * Math.cos(th) + offline * Math.sin(th)
   const w = offline * Math.cos(th) - depth * Math.sin(th)
-  const r = Math.hypot(w / (zL * target), u / (zD * target))
-  return 100 / (1 + (r / V2.accuracyK) ** 2)
+  return accuracyFromR(Math.hypot(w / zL, u / zD))
 }
 
 interface Learn { ratio?: Agg; ballSpeed?: Agg; smash?: Agg; clubSpeed?: Agg; launchOff?: Agg; spinRatio?: Agg }
@@ -219,6 +273,65 @@ function smashTarget(spec: ClubSpec, learned: Agg | undefined): number {
   return learned?.n ? start + ownShare(learned.n) * (learned.mean - start) : start
 }
 
+/**
+ * A club's target before the next swing (Dec 5 2026, Brendan: "when I pick a new
+ * club, show that club's fresh data on the map, as well as what the target
+ * distance is"): the stock target (the golfer's usual ball speed with the club ×
+ * ideal launch/spin × learned carry ratio), from earlier sessions plus today's
+ * shots. A club never hit yet: the golfer's speed with their other clubs scaled
+ * to this club (tour ball speeds), marked as a starting guess. null = no clue yet
+ * (first swing of a brand-new golfer), or a club that isn't graded.
+ */
+export function clubTarget(club: string, context: SessionOptions['context'], today: Shot[] = []): { target: number; ballSpeed: number; from: 'yours' | 'guess'; shots: number } | null {
+  const key = toClubKey(club) || club
+  if (!key || isNoClub(key)) return null
+  const row = tourRow(key)
+  if (!row || !specFor(key)) return null
+  const memory = asMemory(context?.memory)
+  const date = context?.date
+  const master = baselineTotals(asBaseline(context?.baseline))
+  const prior = priorFor(memory, key, date)
+  let speed = prior.ballSpeed
+  let ratio = prior.ratio
+  for (const sh of today) {
+    if ((toClubKey(sh.club) || sh.club) !== key || sh.metrics.ballSpeed === undefined) continue
+    speed = addValue(speed, sh.metrics.ballSpeed)
+    if (sh.metrics.carry !== undefined) {
+      const sample = sh.metrics.carry / idealFlight(row, sh.metrics.ballSpeed).carry
+      if (sample >= V3_TUNING.learnWindow[0] && sample <= V3_TUNING.learnWindow[1]) ratio = addValue(ratio, sample)
+    }
+  }
+  const r = ratioHat(ratio, baseRatio(master, key))
+  if (speed?.n) return { target: idealFlight(row, speed.mean).carry * r, ballSpeed: speed.mean, from: 'yours', shots: speed.n }
+  // Never hit: the golfer's speed factor from their other clubs (vs tour), applied to this club
+  // (and their carry ratio with those clubs, so a long hitter's guess isn't an 18-handicap's)
+  const factors: number[] = []
+  const ratios: number[] = []
+  const seen = new Set<string>()
+  for (const c of CLUBS) {
+    const k = c.key
+    if (seen.has(k) || k === key) continue
+    seen.add(k)
+    const t = tourRow(k)
+    if (!t) continue
+    const mine = today.filter((sh) => (toClubKey(sh.club) || sh.club) === k && sh.metrics.ballSpeed !== undefined)
+    const pr = priorFor(memory, k, date)
+    const own = combine(pr.ballSpeed, mine.reduce<Agg | undefined>((a, sh) => addValue(a, sh.metrics.ballSpeed!), undefined))
+    if (!own?.n) continue
+    factors.push(own.mean / t.ballSpeed)
+    let ra = pr.ratio
+    for (const sh of mine) {
+      if (sh.metrics.carry === undefined) continue
+      const sample = sh.metrics.carry / idealFlight(t, sh.metrics.ballSpeed!).carry
+      if (sample >= V3_TUNING.learnWindow[0] && sample <= V3_TUNING.learnWindow[1]) ra = addValue(ra, sample)
+    }
+    if (ra?.n) ratios.push(ratioHat(ra, baseRatio(master, k)))
+  }
+  if (!factors.length) return null
+  const v = row.ballSpeed * mean(factors)
+  return { target: idealFlight(row, v).carry * (ratios.length ? mean(ratios) : r), ballSpeed: v, from: 'guess', shots: 0 }
+}
+
 interface GradedRow {
   shot: Shot
   grade: number
@@ -249,7 +362,8 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
   const memory = asMemory(opts.context?.memory)
   const date = opts.context?.date
   const player = opts.context?.player ?? null
-  const master = masterTotals(asMasterFile(opts.context?.master), opts.context?.masterKey ?? (date ? masterKey(player, date) : undefined))
+  // What everyone's shots taught the model, frozen for this version (never the live master)
+  const master = baselineTotals(asBaseline(opts.context?.baseline))
   const masterOut = new MasterBuilder()
   const out: Record<string, ShotGrade> = {}
   const pools = new Map<string, PoolState>()
@@ -291,8 +405,9 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
     const key = noClub ? NO_CLUB : toClubKey(shot.club) || shot.club
     const spec0 = noClub ? null : specFor(key)
     const row0 = noClub ? null : tourRow(key)
+    const frozen = frozenFor(shot)
     if (!noClub && (!spec0 || !row0)) {
-      out[shot.id] = { status: 'unscored', message: `${clubLabel(key)} isn't graded.` }
+      out[shot.id] = frozen ? frozenShotGrade(frozen) : { status: 'unscored', message: `${clubLabel(key)} isn't graded.` }
       continue
     }
     let raw = shot.metrics
@@ -312,7 +427,7 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
     const estimated = new Set(f.estimated)
     const base: ShotGrade = { status: 'invalid', filled: m, estimated: f.estimated, expectedRoll: f.expectedRoll }
     if (m.ballSpeed === undefined || m.carry === undefined) {
-      out[shot.id] = { ...base, message: 'Needs ball speed and carry (or launch + spin to work out carry) to grade.' }
+      out[shot.id] = frozen ? frozenShotGrade(frozen, base) : { ...base, message: 'Needs ball speed and carry (or launch + spin to work out carry) to grade.' }
       continue
     }
     const smash = m.smashFactor
@@ -362,17 +477,35 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
       physics = idealFlight(row, m.ballSpeed).carry
       sampleBase = physics
     } else {
-      usualV = learnSpeed?.n ? learnSpeed.mean : m.ballSpeed
+      // This shot's own ball speed blended with the learned usual (V3_TUNING.targetSpeedK):
+      // a usual from 1–2 shots doesn't set the target on its own
+      const n = learnSpeed?.n ?? 0
+      const own = n ? n / (n + V3_TUNING.targetSpeedK) : 0
+      usualV = n ? own * learnSpeed!.mean + (1 - own) * m.ballSpeed : m.ballSpeed
       physics = idealFlight(row, usualV).carry
       sampleBase = idealFlight(row, m.ballSpeed).carry
     }
     const target = physics * ratio
     p.lastTarget = target
     p.lastBallSpeed = usualV
+    // The stock target (learned usual alone) for the club's summary and the "target" shown before a shot
+    if (!noClub) {
+      const stockV = learnSpeed?.n ? learnSpeed.mean : m.ballSpeed
+      p.lastTarget = idealFlight(row, stockV).carry * ratio
+      p.lastBallSpeed = stockV
+    }
 
     // ── The grade ──
     const offline = m.offline ?? 0
-    const depth = m.carry - target
+    const rawDepth = m.carry - target
+    // Long because the ball came off faster than the target's speed (a solid, hard swing):
+    // that part of the miss counts V3_TUNING.longFromSpeedShare
+    let depth = rawDepth
+    let fromSpeed = 0
+    if (!noClub && rawDepth > 0 && m.ballSpeed > usualV) {
+      fromSpeed = Math.min(rawDepth, Math.max(0, (sampleBase - physics) * ratio))
+      depth = rawDepth - (1 - V3_TUNING.longFromSpeedShare) * fromSpeed
+    }
     const accuracy = accuracyPoints(spec, row, hand, target, depth, offline)
     // Strike vs the golfer's own usual smash with this club (18-handicap start; no club: the start)
     const smashAim = noClub ? startSmash(spec) : smashTarget(spec, learnSmash)
@@ -398,7 +531,7 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
     })
     const s = (k: keyof ShotMetrics): string => (estimated.has(k) ? '*' : '')
     const side = offline > 0.05 ? `${r1(offline)} R` : offline < -0.05 ? `${r1(-offline)} L` : 'on line'
-    const deep = depth >= 0 ? `${r1(depth)} long` : `${r1(-depth)} short`
+    const deep = rawDepth >= 0 ? `${r1(rawDepth)} long` : `${r1(-rawDepth)} short`
     const score: ShotScore = {
       total,
       target,
@@ -415,14 +548,21 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
         smashDropped !== undefined ? `Smash ${smashDropped.toFixed(2)} is beyond what a ${noClub ? 'club' : clubLabel(key)} can do, so club speed and smash were left out; graded on the ball.` : '',
         result === undefined ? 'No strike or flight to grade: graded on accuracy alone.' : '',
         flight && flight.weight < 1 ? 'Landing angle was worked out (*), so flight counts half.' : '',
+        fromSpeed >= 1 ? `${Math.round(fromSpeed)} yd of the long came from ${r1(m.ballSpeed - usualV)} mph more ball speed: that part counts half.` : '',
         estimated.has('carry') ? 'Carry was filled in (*) from launch + spin.' : ''
       ].filter(Boolean).join(' ') || undefined
     }
-    out[shot.id] = { ...base, status: 'graded', live: score, final: score, diagnosis, ...(guess ? { guess: { club: guess.club, conf: guess.conf, switched: guess.switched } } : {}) }
+    const fresh: ShotGrade = { ...base, status: 'graded', live: score, final: score, diagnosis, ...(guess ? { guess: { club: guess.club, conf: guess.conf, switched: guess.switched } } : {}) }
+    // Already graded (and saved) when it was hit: that grade stands (Dec 5 2026, "it is history")
+    out[shot.id] = frozen ? frozenShotGrade(frozen, fresh) : fresh
+    const gradeNow = frozen ? frozen.score.total : total
     const mRow = noClub ? (guess ? tourRow(guess.club) : null) : row
     const mm = mClub ? masterMetrics(raw, mRow, hand) : undefined
     const lsOwn = Math.max(lp.prior.launchOff?.n ?? 0, lp.prior.spinRatio?.n ?? 0) >= V3_TUNING.ownLaunchKnown
-    p.graded.push({ shot, grade: total, group: spec.group, diagnosis, guess: guess?.club, mClub, mm, lsOwn })
+    p.graded.push({
+      shot, grade: gradeNow, group: spec.group, diagnosis: frozen?.diagnosis ?? diagnosis,
+      guess: frozen ? frozen.guess?.club ?? guess?.club : guess?.club, mClub, mm, lsOwn
+    })
 
     // ── Learn from it (after grading: a shot never sets its own target) ──
     const sample = m.carry / sampleBase
@@ -431,14 +571,20 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
     // Master scorecard: EVERY shot, quietly (picked = full weight, guessed = soft). What to
     // expect (carry ratio, launch/spin vs ideal) only from solid strikes.
     if (mClub && mm) {
+      // Numbers that can't be real: logged for study, kept out of what's learned (Dec 5 2026)
+      const bad = implausible(raw, mRow, mClub)
       masterOut.shot({
-        id: shot.id, club: mClub, grade: Math.round(total * 10) / 10, m: mm,
+        id: shot.id, club: mClub, grade: Math.round(gradeNow * 10) / 10, m: mm,
+        v: frozen?.model ?? MODEL_VERSION, src: shot.source,
+        ...(bad.length ? { x: bad } : {}),
         ...(guess ? { guess: Math.round(guess.conf * 1000) / 1000, ...(guess.switched ? { switched: true } : {}) } : {})
       })
-      masterOut.add(mClub, noClub ? 'guessed' : 'picked', {
-        ballSpeed: raw.ballSpeed, launch: raw.launchAngle, spin: raw.spinRate, carry: raw.carry,
-        ...(fit ? { ratio: sample, launchOff: mm.lo, spinRatio: mm.sr } : {})
-      })
+      if (!bad.length) {
+        masterOut.add(mClub, noClub ? 'guessed' : 'picked', {
+          ballSpeed: raw.ballSpeed, launch: raw.launchAngle, spin: raw.spinRate, carry: raw.carry,
+          ...(fit ? { ratio: sample, launchOff: mm.lo, spinRatio: mm.sr } : {})
+        })
+      }
     }
     if (fit) {
       lp.today.ratio = addValue(lp.today.ratio, sample)
@@ -555,7 +701,7 @@ function gradeSession(shots: Shot[], opts: SessionOptions): SessionGrade {
     ? { date, updatedAt: new Date().toISOString(), hand, pools: memPools, pattern: sessionPat ? strip(sessionPat) : undefined, overall: overall?.grade }
     : undefined
 
-  const masterEntry = date ? masterOut.build(player, date, hand) : undefined
+  const masterEntry = date ? masterOut.build(player, date, hand, MODEL_VERSION) : undefined
   return { shots: out, clubs, overall, summary: all.length ? { text: summaryText, pattern: sessionPat } : undefined, memory: mem, master: masterEntry }
 }
 
@@ -636,7 +782,7 @@ function poolSummary(p: PoolState, n: number, grade: number, pattern: ClubSessio
   if (learn) parts.push(learn)
   const shape = shapeLine(p.graded)
   if (shape) parts.push(shape)
-  const low = p.graded.filter((g) => g.grade < 75).length
+  const low = p.graded.filter((g) => g.grade < DIAG_TUNING.lowGrade).length
   if (pattern) parts.push(pattern.text + recurringText(pattern.recurring))
   else if (low >= 2) parts.push(`${low} low-scoring shots with no single number behind them.`)
   else if (low === 0) parts.push('No low-scoring shots.')
@@ -742,7 +888,8 @@ function sessionSummary(n: number, grade: number | undefined, pattern: SessionPa
 export const targetGrade: ScoringEngine = {
   id: 'target-grade',
   name: 'Target Grade',
-  version: '3.0-beta',
+  // The scoring model (shared/scoringModel.ts): changes only in releases, saved on every grade
+  version: MODEL_VERSION,
   requires: ['ballSpeed', 'carry', 'offline'],
   clubs: sortClubs(CLUBS.filter((c) => c.scored).map((c) => c.key)),
   gradeSession

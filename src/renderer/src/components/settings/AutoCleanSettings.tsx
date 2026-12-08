@@ -83,7 +83,7 @@ export function AutoCleanSettings() {
             onClick={() => { void set({ days: d }); if (confirm) void askToTurnOn(d) }}
             className={cn(
               'px-2.5 py-1 rounded text-xs transition-colors',
-              s.days === d ? 'bg-accent-500/25 text-white/90' : 'bg-white/5 text-white/50 hover:bg-white/10 hover:text-white/80'
+              s.days === d ? 'bg-gold-500/25 text-white/90' : 'bg-white/5 text-white/50 hover:bg-white/10 hover:text-white/80'
             )}
           >
             {d} days

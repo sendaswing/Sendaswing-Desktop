@@ -214,7 +214,28 @@ interface PlayerStore {
   /** Change one player's bag from the latest saved copy (Profile tab's bag editor). */
   setBag: (id: string, bag: string[]) => Promise<boolean>
   remove: (id: string) => Promise<boolean>
+  /** Make this golfer the active one (null = Guest). A golfer made active is signed in on this PC from then on. */
   setActivePlayer: (name: string | null) => void
+  /** When each golfer was last made active on this PC (lower-case name → ms), for "most recent first" lists. Saved on this PC. */
+  lastActive: Record<string, number>
+  /**
+   * Golfers signed in on this PC (Dec 4 2026, Brendan): once a golfer has
+   * logged in they stay signed in, so switching back to them is one click
+   * (Home header, Capture), no sign-in again. Saved on this PC.
+   * (Business mode: the license admin decides in Settings whether golfers stay signed in.)
+   */
+  signedIn: string[]
+  /** Sign a golfer out on this PC: off the one-click list (and Guest if they were active). */
+  signOut: (name: string) => void
+  /**
+   * The one golfer the app opens as on this PC (null = the app opens as Guest).
+   * Replaces the old per-profile "stay signed in" switch at launch.
+   */
+  keepActive: string | null
+  setKeepActive: (name: string | null) => void
+  /** The old per-profile switch has been carried over to keepActive once */
+  signInMigrated: boolean
+  setSignInMigrated: () => void
   /** Which profile the Profile tab shows: a name, NEW_PROFILE, or null (= the active player). Not saved. */
   profileTarget: string | null
   /** Open the Profile tab's bag editor when it next shows (the "Edit bag" link by the club pickers). Not saved. */
@@ -274,6 +295,12 @@ export const usePlayerStore = create<PlayerStore>()(
           // session on their own; callers pick (first launch, Who's hitting, Profile tab).
           const prev = i >= 0 ? list[i] : null
           if (prev && sameName(get().activePlayer, prev.name)) set({ activePlayer: next.name })
+          if (prev && !sameName(prev.name, next.name)) {
+            set((s) => ({
+              signedIn: s.signedIn.map((n) => (sameName(n, prev.name) ? next.name : n)),
+              keepActive: sameName(s.keepActive, prev.name) ? next.name : s.keepActive
+            }))
+          }
           return writeAll(players)
         },
 
@@ -288,10 +315,32 @@ export const usePlayerStore = create<PlayerStore>()(
         remove: async (id) => {
           const gone = get().players.find((x) => x.id === id)
           if (gone && sameName(get().activePlayer, gone.name)) set({ activePlayer: null })
+          if (gone) get().signOut(gone.name)
           return writeAll(get().players.filter((x) => x.id !== id))
         },
 
-        setActivePlayer: (activePlayer) => set({ activePlayer }),
+        setActivePlayer: (activePlayer) => set((s) => ({
+          activePlayer,
+          signedIn: activePlayer && !s.signedIn.some((n) => sameName(n, activePlayer)) ? [...s.signedIn, activePlayer] : s.signedIn,
+          lastActive: activePlayer ? { ...s.lastActive, [activePlayer.trim().toLowerCase()]: Date.now() } : s.lastActive
+        })),
+        lastActive: {},
+
+        signedIn: [],
+        signOut: (name) => set((s) => ({
+          signedIn: s.signedIn.filter((n) => !sameName(n, name)),
+          keepActive: sameName(s.keepActive, name) ? null : s.keepActive,
+          activePlayer: sameName(s.activePlayer, name) ? null : s.activePlayer
+        })),
+
+        keepActive: null,
+        setKeepActive: (keepActive) => set((s) => ({
+          keepActive,
+          signedIn: keepActive && !s.signedIn.some((n) => sameName(n, keepActive)) ? [...s.signedIn, keepActive] : s.signedIn
+        })),
+
+        signInMigrated: false,
+        setSignInMigrated: () => set({ signInMigrated: true }),
 
         profileTarget: null,
         focusBag: false,
@@ -303,7 +352,7 @@ export const usePlayerStore = create<PlayerStore>()(
     },
     {
       name: 'snds-players-ui',
-      partialize: (s) => ({ activePlayer: s.activePlayer })
+      partialize: (s) => ({ activePlayer: s.activePlayer, signedIn: s.signedIn, keepActive: s.keepActive, signInMigrated: s.signInMigrated, lastActive: s.lastActive })
     }
   )
 )

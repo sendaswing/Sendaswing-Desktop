@@ -16,6 +16,14 @@
  *
  * Secret: APP_TOKEN (Settings → Variables and Secrets). Same value as
  * MAIN_VITE_RELAY_TOKEN in the desktop app's .env.
+ *
+ * Send a Swing lessons (Dec 4 2026): /l/… holds the swings a golfer sends with
+ * a lesson (l/<lesson>/in/) and the coach's analysis video (l/<lesson>/out/).
+ * Every call carries an X-Lesson-Ticket signed by sendaswing.com (Sendaswing
+ * Connect 0.4.0, lessons.php) with the secret LESSON_SECRET, so only the
+ * golfer who paid and the coach can touch a lesson's files; tickets last 6 h.
+ * Lesson files are kept until the coach deletes them (R2 lifecycle: keep the
+ * 1-day rule on the s/ prefix only and give l/ 30 days).
  */
 
 const MAX_TOTAL_BYTES = 5 * 1024 ** 3
@@ -25,6 +33,7 @@ const MAX_FILES_PER_SESSION = 40
 const SESSION_TTL_MS = 2 * 60 * 60 * 1000
 const VIDEO_EXT = /\.(mp4|mov|m4v|3gp|webm|mkv|avi)$/i
 const ID_RE = /^[a-f0-9]{32}$/
+const MAX_LESSON_TOTAL_BYTES = 9 * 1024 ** 3 // R2 free tier is 10 GB; leave room for phone uploads
 
 export default {
   async fetch(request, env) {
@@ -163,8 +172,111 @@ async function route(request, env) {
     return json({ ok: false, error: 'not found' }, 404)
   }
 
+  // ── Send a Swing lessons (ticket signed by sendaswing.com) ──
+  if (parts[0] === 'l') return lessonRoute(request, env, url, parts.slice(1), method)
+
   if (method === 'GET' && url.pathname === '/') return new Response('Sendaswing relay', { headers: { 'Content-Type': 'text/plain' } })
   return new Response('Not found', { status: 404 })
+}
+
+// ── Lessons ──
+
+async function lessonRoute(request, env, url, parts, method) {
+  const t = await readTicket(request, env)
+  if (!t) return json({ ok: false, error: 'This upload link has expired. Try again from the app.' }, 401)
+  const prefix = `l/${t.l}/${t.b}/`
+  const keyOk = (k) => typeof k === 'string' && k.startsWith(prefix) && k.length < 300 && !/[\x00-\x1f]/.test(k)
+  const need = (op) => t.o === op
+
+  if (method === 'GET' && parts[0] === 'list' && (need('get') || need('del'))) {
+    const objs = await listAll(env, prefix)
+    return json({ ok: true, files: objs.map((o) => ({ key: o.key, size: o.size })) })
+  }
+
+  if (method === 'POST' && parts[0] === 'start' && need('put')) {
+    const name = safeName(url.searchParams.get('name') || '')
+    const size = Number(url.searchParams.get('size') || 0)
+    if (!VIDEO_EXT.test(name)) return json({ ok: false, error: 'Only video files can be sent.' }, 415)
+    if (!(size > 0)) return json({ ok: false, error: 'Empty file.' }, 400)
+    const mine = (await listAll(env, prefix)).reduce((n, o) => n + o.size, 0)
+    if (mine + size > Number(t.m || 0)) return json({ ok: false, error: 'These videos are too big for one lesson. Trim them first.' }, 413)
+    const total = (await listAll(env, '')).reduce((n, o) => n + o.size, 0)
+    if (total + size > MAX_LESSON_TOTAL_BYTES) return json({ ok: false, error: 'The lesson inbox is full right now. Try again later.' }, 507)
+    const key = `${prefix}${Date.now()}-${name}`
+    const upload = await env.RELAY.createMultipartUpload(key)
+    return json({ ok: true, key, uploadId: upload.uploadId })
+  }
+
+  if (method === 'PUT' && parts[0] === 'part' && need('put')) {
+    const key = url.searchParams.get('key') || ''
+    const uploadId = url.searchParams.get('uploadId') || ''
+    const n = Number(url.searchParams.get('n') || 0)
+    if (!keyOk(key) || !uploadId || !(n >= 1 && n <= 10000)) return json({ ok: false, error: 'bad part' }, 400)
+    const len = Number(request.headers.get('content-length') || 0)
+    if (!(len > 0) || len > MAX_PART_BYTES) return json({ ok: false, error: 'bad part size' }, 400)
+    const part = await env.RELAY.resumeMultipartUpload(key, uploadId).uploadPart(n, request.body)
+    return json({ ok: true, partNumber: part.partNumber, etag: part.etag })
+  }
+
+  if (method === 'POST' && (parts[0] === 'complete' || parts[0] === 'abort') && need('put')) {
+    const body = await request.json().catch(() => ({}))
+    const key = String(body.key || '')
+    const uploadId = String(body.uploadId || '')
+    if (!keyOk(key) || !uploadId) return json({ ok: false, error: 'bad request' }, 400)
+    const upload = env.RELAY.resumeMultipartUpload(key, uploadId)
+    if (parts[0] === 'abort') {
+      await upload.abort().catch(() => {})
+      return json({ ok: true })
+    }
+    const done = await upload.complete((body.parts || []).map((p) => ({ partNumber: Number(p.partNumber), etag: String(p.etag) })))
+    return json({ ok: true, key, size: done.size })
+  }
+
+  if (parts[0] === 'file') {
+    const key = url.searchParams.get('key') || ''
+    if (!keyOk(key)) return json({ ok: false, error: 'bad key' }, 400)
+    if (method === 'GET' && need('get')) {
+      const obj = await env.RELAY.get(key)
+      if (!obj) return json({ ok: false, error: 'not found' }, 404)
+      return new Response(obj.body, {
+        headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(obj.size), 'Cache-Control': 'no-store' }
+      })
+    }
+    if (method === 'DELETE' && need('del')) {
+      await env.RELAY.delete(key)
+      return json({ ok: true })
+    }
+  }
+
+  return json({ ok: false, error: 'not allowed' }, 403)
+}
+
+/** X-Lesson-Ticket = base64url(JSON {l, b, o, x, m}) + '.' + base64url(HMAC-SHA256(that, LESSON_SECRET)) */
+async function readTicket(request, env) {
+  const secret = String(env.LESSON_SECRET || '')
+  const raw = request.headers.get('x-lesson-ticket') || ''
+  const dot = raw.indexOf('.')
+  if (!secret || dot < 1) return null
+  const payload = raw.slice(0, dot)
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload)))
+  const want = b64url(sig)
+  const got = raw.slice(dot + 1)
+  if (want.length !== got.length) return null
+  let diff = 0
+  for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ got.charCodeAt(i)
+  if (diff !== 0) return null
+  let t
+  try { t = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) } catch { return null }
+  if (!t || !/^\d+$/.test(String(t.l)) || (t.b !== 'in' && t.b !== 'out') || !['put', 'get', 'del'].includes(t.o)) return null
+  if (!(Number(t.x) * 1000 > Date.now())) return null
+  return t
+}
+
+function b64url(bytes) {
+  let s = ''
+  for (const b of bytes) s += String.fromCharCode(b)
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
 // ── Helpers ──

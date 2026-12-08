@@ -7,6 +7,7 @@ import { create } from 'zustand'
 import { useFavoritePaths, useSwingDbStore } from '../../store/swingDbStore'
 import { MoveGolferMenu } from './MoveGolferMenu'
 import { useLoginPicker } from '../layout/LoginPicker'
+import { SignedInSwitcher } from '../layout/SignedInSwitcher'
 import { FavoriteStar, AngleClubTags } from '../common/FavoriteStar'
 import { videoThumbnail } from '../../lib/utils/videoThumb'
 import { useUiStore } from '../../store/uiStore'
@@ -258,33 +259,13 @@ function SessionMoveButton({ player, date, count }: { player: string | null | un
   )
 }
 
-/** Gold banner across the top of Home while no golfer is logged in (Dec 2 2026). */
-function LoginBanner() {
-  const activePlayer = usePlayerStore((s) => s.activePlayer)
-  const showLogin = useLoginPicker((s) => s.show)
-  if (activePlayer) return null
-  return (
-    <button
-      onClick={showLogin}
-      className="flex items-center gap-3 w-full px-5 py-3 rounded-xl border border-gold-500/50 bg-gold-500/10 text-left hover:bg-gold-500/15 transition-colors"
-    >
-      <User size={18} className="text-gold-400 shrink-0" />
-      <span className="flex-1 min-w-0">
-        <span className="block text-sm font-semibold text-gold-300">No golfer logged in</span>
-        <span className="block text-xs text-gold-200/60">Swings and shots save as Guest until someone logs in.</span>
-      </span>
-      <span className="px-4 py-1.5 rounded-lg bg-gold-500 text-sm font-semibold text-forest-950">Log in</span>
-    </button>
-  )
-}
-
 /** Top of Home: who this session is for, made prominent so the right player is always picked. */
 function HomeHeader({ days }: { days: Day[] }) {
   const activePlayer = usePlayerStore((s) => s.activePlayer)
   const profile = usePlayerStore((s) => s.players.find((p) => sameName(p.name, s.activePlayer)))
   const openProfile = usePlayerStore((s) => s.openProfile)
   const setRoute = useUiStore((s) => s.setRoute)
-  const setActivePlayer = usePlayerStore((s) => s.setActivePlayer)
+  const signOut = usePlayerStore((s) => s.signOut)
   const showLogin = useLoginPicker((s) => s.show)
   const { rating } = useRating()
   const stats = useMemo(() => computeStats(days, activePlayer), [days, activePlayer])
@@ -295,45 +276,41 @@ function HomeHeader({ days }: { days: Day[] }) {
   const goProfile = () => { openProfile(activePlayer); setRoute('profile') }
 
   return (
+    // Dec 4 2026 (Brendan): the header keeps its look with no golfer logged in (Guest), with a quiet log-in prompt
     <header
-      className={cn('relative overflow-hidden rounded-2xl border', name ? 'border-gold-500/25 bg-forest-900' : 'border-amber-500/30 bg-amber-500/[0.06]')}
-      style={name ? { backgroundImage: `url(${banner})`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right -40px center', backgroundSize: 'auto 150%' } : undefined}
+      className="relative overflow-hidden rounded-2xl border border-gold-500/25 bg-forest-900"
+      style={{ backgroundImage: `url(${banner})`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right -40px center', backgroundSize: 'auto 150%' }}
     >
-      {name && <div className="absolute inset-0 bg-gradient-to-r from-forest-950 via-forest-950/90 to-forest-950/20" />}
+      <div className="absolute inset-0 bg-gradient-to-r from-forest-950 via-forest-950/90 to-forest-950/20" />
       <div className="relative flex flex-wrap items-center gap-x-6 gap-y-3 px-6 py-5">
         <div className="flex items-center gap-4 min-w-0 flex-[1_1_380px]">
           <button onClick={name ? goProfile : showLogin} title={name ? 'Open profile' : 'Log in'}>
             <Avatar name={name} size={64} active={!!name} />
           </button>
           <div className="min-w-0 flex flex-col gap-1.5">
-            <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">{name ? 'Hitting now' : 'No golfer'}</span>
+            <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">{name ? 'Hitting now' : 'No golfer logged in'}</span>
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="font-serif text-3xl font-semibold text-gold-300 leading-none truncate">{name ?? 'Guest session'}</h1>
+              <h1 className="font-serif text-3xl font-semibold text-gold-300 leading-none truncate">{name ?? 'Guest'}</h1>
               {profile?.handicap && (
                 <span className="px-2 py-0.5 rounded-full bg-gold-500/15 text-[11px] font-semibold text-gold-300 tabular-nums">HCP {profile.handicap}</span>
               )}
-              <button
-                onClick={showLogin}
-                className={cn(
-                  'flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors',
-                  name ? 'border-white/15 text-white/60 hover:text-white hover:border-gold-500/50' : 'border-amber-400/50 text-amber-300 hover:bg-amber-400/10'
-                )}
-              >
-                <ArrowLeftRight size={12} /> {name ? 'Switch' : 'Log in'}
-              </button>
               {name && (
                 <button onClick={goProfile} className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-white/50 hover:text-white hover:bg-white/5">
                   <User size={12} /> Profile
                 </button>
               )}
               {name && (
-                <button onClick={() => setActivePlayer(null)} title="End this golfer's session (swings then save as Guest)" className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-white/50 hover:text-white hover:bg-white/5">
-                  <LogOut size={12} /> Log out
+                <button onClick={() => signOut(name)} title="Sign this golfer out on this PC (off the one-click list; swings then save as Guest)" className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-white/50 hover:text-white hover:bg-white/5">
+                  <LogOut size={12} /> Sign out
                 </button>
               )}
             </div>
             {!name ? (
-              <p className="text-xs text-amber-300/80">Swings save to the Guest folder. Pick a player to keep their swings together.</p>
+              <p className="text-xs text-white/50">
+                Swings save as Guest.{' '}
+                <button onClick={showLogin} className="text-gold-400 hover:text-gold-300 hover:underline">Log in</button>
+                {' '}to keep them under your name.
+              </p>
             ) : profile?.focus ? (
               <p className="flex items-center gap-1.5 text-xs text-white/65 truncate">
                 <Crosshair size={12} className="text-gold-400 shrink-0" /> <span className="text-white/40">Working on:</span> <span className="truncate">{profile.focus}</span>
@@ -341,6 +318,8 @@ function HomeHeader({ days }: { days: Day[] }) {
             ) : (
               <p className="text-xs text-white/50 truncate">{sub || (profile ? 'Add what they’re working on in their profile' : 'No profile yet')}</p>
             )}
+            {/* One-click switch between golfers signed in on this PC (Dec 4 2026) */}
+            <SignedInSwitcher className="mt-1" />
           </div>
         </div>
 
@@ -537,7 +516,9 @@ export function HomeView() {
   const [refreshKey, setRefreshKey] = useState(0)
   const storedFilter = useHomeLayoutStore((s) => s.golferFilter)
   const lastGolfer = useHomeLayoutStore((s) => s.lastGolfer)
-  const setGolferFilter = useHomeLayoutStore((s) => s.setGolferFilter)
+  const filterFor = useHomeLayoutStore((s) => s.filterFor)
+  const storeSetGolferFilter = useHomeLayoutStore((s) => s.setGolferFilter)
+  const setGolferFilter = (v: string | null): void => storeSetGolferFilter(v, activePlayer)
   const [openDays, setOpenDays] = useState<Set<string>>(new Set())
   const [dragOver, setDragOver] = useState(false)
   const dragDepth = useRef(0)
@@ -554,17 +535,23 @@ export function HomeView() {
   const stats = useMemo(() => computeStats(days), [days])
   const playerStats = useMemo(() => computeStats(days, activePlayer), [days, activePlayer])
 
-  // Session history filter: all golfers, or one picked from the dropdown
+  // Session history filter. Default (Dec 4 2026, Brendan): only the logged-in
+  // golfer's sessions, or Guest's when nobody is logged in. "All golfers" or
+  // another golfer can be picked by hand; that pick lasts until someone logs
+  // in or out. (Business mode will limit who can see whom.)
   const golferOptions = useMemo(() => {
     const opts = playersInRecordings(days).map((n) => ({ key: n, label: n }))
-      .sort((a, b) => a.label.localeCompare(b.label))
-    if (days.some((d) => d.swings.some((s) => s.player === null))) opts.push({ key: NO_PLAYER, label: 'Guest' })
+    if (activePlayer && !opts.some((o) => sameName(o.key, activePlayer))) opts.push({ key: activePlayer, label: activePlayer })
+    opts.sort((a, b) => a.label.localeCompare(b.label))
+    if (!activePlayer || days.some((d) => d.swings.some((s) => s.player === null))) opts.push({ key: NO_PLAYER, label: 'Guest' })
     return opts
-  }, [days])
-  // A filter for a golfer who no longer has swings falls back to everyone
-  const golferFilter = storedFilter !== null && files !== null && !golferOptions.some((o) => o.key === NO_PLAYER ? storedFilter === NO_PLAYER : sameName(o.key, storedFilter))
-    ? null
-    : storedFilter
+  }, [days, activePlayer])
+  const pickedByHand = storedFilter !== undefined && filterFor === (activePlayer ?? '').toLowerCase()
+  const wanted: string | null = pickedByHand ? storedFilter ?? null : activePlayer ?? NO_PLAYER
+  // Use the option's own spelling (folder names can differ in case); a hand-picked
+  // golfer who no longer has swings falls back to the default
+  const match = wanted === null ? undefined : golferOptions.find((o) => o.key === NO_PLAYER ? wanted === NO_PLAYER : wanted !== NO_PLAYER && sameName(o.key, wanted))
+  const golferFilter: string | null = wanted === null ? null : match ? match.key : pickedByHand && files !== null ? activePlayer ?? NO_PLAYER : wanted
   const filterLabel = golferFilter === NO_PLAYER ? 'Guest' : golferFilter
   const filterDay = (d: Day): Day => {
     if (golferFilter === null) return d
@@ -670,7 +657,6 @@ export function HomeView() {
       onDrop={onDrop}
     >
       <div className="flex flex-col gap-4 p-6 max-w-[1700px] mx-auto">
-        <LoginBanner />
         <HomeHeader days={days} />
         <StartStrip dragOver={dragOver} onImport={pickFile} onTrimImport={pickFileToTrim} />
 

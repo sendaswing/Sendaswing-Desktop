@@ -45,7 +45,7 @@ function Field({ value, onCommit, width = 'w-20', mono = true, placeholder }: { 
       onChange={(e) => setText(e.target.value)}
       onBlur={() => { if (text !== String(value)) onCommit(text) }}
       onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-      className={cn(width, 'bg-black/30 border border-white/10 rounded px-2 py-1 text-xs text-white/80 outline-none focus:border-accent-500/50', mono && 'font-mono')}
+      className={cn(width, 'bg-black/30 border border-white/10 rounded px-2 py-1 text-xs text-white/80 outline-none focus:border-gold-500/50', mono && 'font-mono')}
     />
   )
 }
@@ -57,7 +57,7 @@ function Segmented<T extends string>({ value, options, onChange }: { value: T; o
         <button
           key={v}
           onClick={() => onChange(v)}
-          className={cn('px-2.5 py-1 rounded text-xs transition-colors', value === v ? 'bg-accent-500/25 text-white/90' : 'text-white/50 hover:bg-white/10 hover:text-white/80')}
+          className={cn('px-2.5 py-1 rounded text-xs transition-colors', value === v ? 'bg-gold-500/25 text-white/90' : 'text-white/50 hover:bg-white/10 hover:text-white/80')}
         >
           {label}
         </button>
@@ -96,7 +96,7 @@ function Card({ info, enabled, onToggle, children }: { info: ConnectorInfo; enab
   const [showWorks, setShowWorks] = useState(false)
   const soon = info.status === 'soon'
   return (
-    <div className={cn('rounded-lg border px-3 py-2.5 space-y-2', enabled ? 'border-accent-500/30 bg-accent-500/[0.04]' : 'border-white/10 bg-black/20')}>
+    <div className={cn('rounded-lg border px-3 py-2.5 space-y-2', enabled ? 'border-gold-500/30 bg-gold-500/[0.04]' : 'border-white/10 bg-black/20')}>
       <div className="flex items-center gap-2">
         <span className={cn('w-2 h-2 rounded-full shrink-0', soon ? 'bg-white/10' : DOT[status?.state ?? 'off'])} />
         <span className="text-xs font-medium text-white/85 flex-1">{info.name}</span>
@@ -210,7 +210,7 @@ function FileImport() {
           </div>
           <div className="text-white/35 text-[11px]">Read: {used.join(', ')}</div>
           <div className="flex gap-2">
-            <button disabled={busy} onClick={add} className="px-3 py-1 rounded bg-accent-500/30 hover:bg-accent-500/45 text-white/90 disabled:opacity-50">
+            <button disabled={busy} onClick={add} className="px-3 py-1 rounded bg-gold-500/30 hover:bg-gold-500/45 text-white/90 disabled:opacity-50">
               Add to {activePlayer ?? 'Guest'}'s Scorecard (today)
             </button>
             <button onClick={() => setRead(null)} className="px-3 py-1 rounded bg-white/5 hover:bg-white/10 text-white/60">Cancel</button>
@@ -246,8 +246,8 @@ function RecentShots() {
   )
 }
 
-interface ScanDisplay { id: string; label: string; primary: boolean; thumb?: string }
-interface ScanCheck { ok: boolean; display?: string; displayId?: string; issue: ScanIssue | null; tiles: Array<{ label: string; raw: string; value?: number; key: string }>; error?: string }
+interface ScanDisplay { id: string; label: string; primary: boolean; thumb?: string; kind?: 'screen' | 'window' }
+interface ScanCheck { ok: boolean; display?: string; displayId?: string; issue: ScanIssue | null; tiles: Array<{ label: string; raw: string; value?: number; key: string }>; club?: string; found?: string; error?: string }
 
 /** Read the sim screen: which sim, which screen, units, and a "check now". */
 function ScreenScanSettings() {
@@ -258,9 +258,25 @@ function ScreenScanSettings() {
   const [result, setResult] = useState<ScanCheck | null>(null)
   const [checking, setChecking] = useState(false)
 
-  useEffect(() => {
-    void api()?.scanDisplays?.().then((d: ScanDisplay[]) => setDisplays(d ?? []))
-  }, [])
+  const loadDisplays = () => { void api()?.scanDisplays?.().then((d: ScanDisplay[]) => setDisplays(d ?? [])) }
+  useEffect(loadDisplays, [])
+  const screens = displays.filter((d) => d.kind !== 'window')
+  const windows = displays.filter((d) => d.kind === 'window')
+  // A window picked earlier that isn't open right now still shows (so it can be un-picked)
+  const pickedWindow = sc.displayId.startsWith('win:') && !windows.some((w) => w.id === sc.displayId)
+    ? [{ id: sc.displayId, label: `Window · ${sc.displayId.slice(4)} (not open)`, primary: false, kind: 'window' as const }]
+    : []
+  const tile = (d: ScanDisplay) => (
+    <button
+      key={d.id}
+      onClick={() => void update((c) => ({ ...c, screen: { ...c.screen, displayId: d.id } }))}
+      className={cn('w-36 rounded-lg border overflow-hidden text-[11px]', sc.displayId === d.id ? 'border-gold-500/60 bg-gold-500/10 text-white/85' : 'border-white/10 text-white/50 hover:bg-white/5')}
+      title={d.label}
+    >
+      {d.thumb ? <img src={d.thumb} className="w-full h-[68px] object-cover" /> : <div className="h-[68px] flex items-center justify-center"><Monitor size={20} /></div>}
+      <div className="px-1.5 py-1 truncate">{d.label}</div>
+    </button>
+  )
 
   const check = async () => {
     setChecking(true)
@@ -283,25 +299,32 @@ function ScreenScanSettings() {
           onChange={(v) => void update((c) => ({ ...c, screen: { ...c.screen, sim: v } }))}
         />
       </Row>
+      <div className="text-[11px] text-white/40 -mt-1">
+        Sendaswing reads the whole screen first and works out which sim it is from the tiles it sees. If it clearly recognises a different sim than the one picked here, it reads it as the one it sees.
+      </div>
       <div className="space-y-1.5">
         <div className="text-xs text-white/50">Which screen is {sim.id === 'auto' ? 'the sim' : sim.name} on?</div>
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => void update((c) => ({ ...c, screen: { ...c.screen, displayId: '' } }))}
-            className={cn('w-36 h-[92px] rounded-lg border text-xs flex flex-col items-center justify-center gap-1', !sc.displayId ? 'border-accent-500/60 bg-accent-500/10 text-white/85' : 'border-white/10 text-white/50 hover:bg-white/5')}
+            className={cn('w-36 h-[92px] rounded-lg border text-xs flex flex-col items-center justify-center gap-1', !sc.displayId ? 'border-gold-500/60 bg-gold-500/10 text-white/85' : 'border-white/10 text-white/50 hover:bg-white/5')}
           >
             <ScanText size={18} /> Find it for me
           </button>
-          {displays.map((d) => (
-            <button
-              key={d.id}
-              onClick={() => void update((c) => ({ ...c, screen: { ...c.screen, displayId: d.id } }))}
-              className={cn('w-36 rounded-lg border overflow-hidden text-[11px]', sc.displayId === d.id ? 'border-accent-500/60 bg-accent-500/10 text-white/85' : 'border-white/10 text-white/50 hover:bg-white/5')}
-            >
-              {d.thumb ? <img src={d.thumb} className="w-full h-[68px] object-cover" /> : <div className="h-[68px] flex items-center justify-center"><Monitor size={20} /></div>}
-              <div className="px-1.5 py-1 truncate">{d.label}</div>
-            </button>
-          ))}
+          {screens.map(tile)}
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-2 text-xs text-white/50">
+          Or read one window
+          <button onClick={loadDisplays} className="text-[11px] text-gold-300/80 hover:text-gold-200 underline-offset-2 hover:underline">Refresh list</button>
+        </div>
+        <div className="text-[11px] text-white/40 -mt-0.5">
+          e.g. GSPro's launch-monitor connector (Shot Data tab): the monitor's exact numbers, read even when GSPro covers it. Don't minimize it.
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {[...windows, ...pickedWindow].map(tile)}
+          {!windows.length && !pickedWindow.length && <div className="text-[11px] text-white/35">No sim or connector windows open right now.</div>}
         </div>
       </div>
       <Row label="Numbers without units">
@@ -325,9 +348,17 @@ function ScreenScanSettings() {
         <div className="space-y-1.5 text-xs bg-black/20 rounded px-2.5 py-2">
           {result.error && <div className="text-red-300/90">{result.error}</div>}
           {result.display && <div className="text-white/50">Read {result.display}</div>}
+          {result.found && <div className="text-white/50">Looks like: <span className="text-white/85">{result.found}</span> — where its tiles are is saved for next time</div>}
           {result.issue
             ? <div className={result.issue.severity === 'stop' ? 'text-amber-300/90' : 'text-sky-300/90'}>{result.issue.title}{result.issue.needed.length ? ` — needs: ${result.issue.needed.join(', ')}` : ''}</div>
             : result.ok && <div className="text-emerald-300/90">All the numbers the Scorecard needs are showing.</div>}
+          {result.ok && (
+            <div className="text-white/50">
+              {result.club
+                ? <>Club on screen: <span className="text-white/85">{clubLabel(result.club)}</span> (offered when no club is picked in Sendaswing)</>
+                : 'No club seen on screen — that\'s fine, the club is optional.'}
+            </div>
+          )}
           {result.tiles.length > 0 && (
             <div className="grid grid-cols-3 gap-x-3 gap-y-0.5 font-mono text-[11px]">
               {result.tiles.map((t, i) => (

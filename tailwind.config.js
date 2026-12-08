@@ -4,13 +4,18 @@ module.exports = {
   theme: {
     extend: {
       colors: {
+        // App background panels. Dec 4 2026: moved from neutral greys to the
+        // forest greens of the SendASwing art, so every screen (Capture, Analyze,
+        // Library, Settings …) matches the Scorecard / Home / Profile look.
         surface: {
-          900: '#0a0a0a',
-          800: '#111111',
-          700: '#1a1a1a',
-          600: '#222222',
-          500: '#2a2a2a'
+          900: '#0c120f',
+          800: '#0f1512',
+          700: '#141c18',
+          600: '#1a2520',
+          500: '#22302a'
         },
+        // Green = primary actions (Save, Record, Make active …); gold = selected /
+        // highlighted (the Scorecard rule)
         accent: {
           500: '#22c55e',
           400: '#4ade80',

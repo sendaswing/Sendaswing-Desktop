@@ -42,9 +42,11 @@ import { ipcMain } from 'electron'
 import { existsSync, mkdirSync } from 'fs'
 import { readFile, writeFile, rename, readdir, unlink } from 'fs/promises'
 import { join } from 'path'
+import { hostname } from 'os'
 import log from 'electron-log/main'
 import { swingRoot, playerFolderName, todayFolderName } from './swingStore'
 import { toClubKey, NO_CLUB } from '../../shared/clubs'
+import { MODEL_VERSION, masterFileName } from '../../shared/scoringModel'
 
 const FILE = 'scorecard.json'
 /** Engine v3 memory, beside the personal scorecard */
@@ -124,9 +126,9 @@ async function readJson<T>(path: string): Promise<T | null> {
   }
 }
 
-async function writeJson(path: string, data: unknown): Promise<void> {
+async function writeJson(path: string, data: unknown, compact = false): Promise<void> {
   const tmp = `${path}.tmp`
-  await writeFile(tmp, JSON.stringify(data, null, 2), 'utf-8')
+  await writeFile(tmp, compact ? JSON.stringify(data) : JSON.stringify(data, null, 2), 'utf-8')
   await rename(tmp, path)
 }
 
@@ -174,26 +176,49 @@ async function readNoClub(): Promise<NoClubFile> {
 }
 
 /**
- * The master scorecard (Dec 1 2026): <DB>/scorecard-master.json, one entry per
- * golfer per day built by the engine (renderer lib/scorecard/v3/master.ts:
- * every shot's numbers per club, picked vs guessed, plus a log of every graded
- * shot with its measured numbers, grade and club guess — ~170 bytes a shot).
- * Main only stores it; the engine adds up the entries.
+ * The master scorecard (Dec 1 2026): one entry per golfer per day built by the
+ * engine (renderer lib/scorecard/v3/master.ts: every shot's numbers per club,
+ * picked vs guessed, plus a log of every graded shot with its measured
+ * numbers, grade, club guess, model and source — ~200 bytes a shot).
+ *
+ * Collect only (scoring model 3.1, Dec 5 2026): one file per model version,
+ * <DB>/scorecard-master-<version>.json (shared/scoringModel.ts), so a new
+ * version starts collecting fresh and the old file stays for study. Grading
+ * never reads it (it uses the baseline shipped with the model), so it's no
+ * longer sent to the renderer. Kept in memory here after the first read and
+ * written compact (Scorecard audit #1). The pre-3.1 scorecard-master.json is
+ * left as it was.
  */
-const MASTER_FILE = 'scorecard-master.json'
-interface MasterFile { version: 1; about: string; updatedAt: string; sessions: Record<string, unknown> }
+interface MasterFile { version: 1; model: string; about: string; updatedAt: string; sessions: Record<string, unknown> }
 
 function masterPath(): string {
-  return join(swingRoot(), MASTER_FILE)
+  return join(swingRoot(), masterFileName(MODEL_VERSION))
 }
 
+let masterMem: { path: string; file: MasterFile } | null = null
+
 async function readMaster(): Promise<MasterFile> {
-  const f = await readJson<MasterFile>(masterPath())
-  return {
+  const path = masterPath()
+  if (masterMem?.path === path) return masterMem.file
+  const f = await readJson<MasterFile>(path)
+  const file: MasterFile = {
     version: 1,
-    about: 'Every Scorecard shot on this PC, per club, all golfers (Guest included), for learning what each club really does. One entry per golfer per day. Written by SaS Desktop.',
+    model: MODEL_VERSION,
+    about: `Every Scorecard shot on this PC graded with scoring model ${MODEL_VERSION}, per club, all golfers (Guest included), collected to tune the next model. One entry per golfer per day. Grading doesn't read it. Written by SaS Desktop.`,
     updatedAt: f?.updatedAt ?? new Date().toISOString(),
     sessions: f?.sessions && typeof f.sessions === 'object' ? f.sessions : {}
+  }
+  masterMem = { path, file }
+  return file
+}
+
+async function writeMaster(file: MasterFile): Promise<void> {
+  file.updatedAt = new Date().toISOString()
+  try {
+    await writeJson(masterPath(), file, true)
+  } catch (err) {
+    masterMem = null // read it fresh next time
+    throw err
   }
 }
 
@@ -241,15 +266,19 @@ function saveRating(player: string | null, r: { overall?: number; provisional?: 
 
 let masterQueue: Promise<unknown> = Promise.resolve()
 
+/** This PC's name, so shots from several PCs can be told apart once masters are merged */
+function pcName(): string {
+  try { return hostname() } catch { return '' }
+}
+
 /** Replace one golfer-day entry (null = remove it). `keyOverride`: a guest session's own key (Guest|date|g<time>). */
 function saveMaster(player: string | null, date: string, entry: unknown, keyOverride?: string): Promise<MasterFile> {
   const run = async (): Promise<MasterFile> => {
     const file = await readMaster()
     const key = keyOverride ?? `${playerFolderName(player)}|${date}`
-    if (entry && typeof entry === 'object') file.sessions[key] = entry
+    if (entry && typeof entry === 'object') file.sessions[key] = { ...(entry as object), pc: pcName() }
     else delete file.sessions[key]
-    file.updatedAt = new Date().toISOString()
-    await writeJson(masterPath(), file)
+    await writeMaster(file)
     return file
   }
   const p = masterQueue.then(run, run)
@@ -389,7 +418,7 @@ export async function renameScorecardGolfer(oldName: string, newName: string): P
       changed = true
     }
   }
-  if (changed) { m.updatedAt = new Date().toISOString(); await writeJson(masterPath(), m) }
+  if (changed) await writeMaster(m)
   const rf = await readRatings()
   if (rf.players[oldF]) {
     rf.players[newF] = { ...rf.players[oldF], name: newName }
@@ -452,8 +481,7 @@ export function registerScorecardHandlers(): void {
     const dir = playerDir(player)
     const session = await readJson<unknown>(join(dir, date, FILE))
     const memory = await readMemory(dir, player ?? null)
-    const master = await readMaster()
-    return { date, session, memory, master }
+    return { date, session, memory }
   })
 
   /** The golfer's personal scorecard + today's session (if one was started). */
@@ -462,14 +490,13 @@ export function registerScorecardHandlers(): void {
     const date = todayFolderName()
     // Guest (v1.0.1, Brendan): every guest session starts fresh; only the master learning is kept
     if (!player) {
-      return { date, profile: emptyProfile(null), session: null, profilePath: '', noClub: emptyProfile(null), noClubPath: '', memory: { version: 1, player: null, updatedAt: new Date().toISOString(), sessions: {} }, master: await readMaster() }
+      return { date, profile: emptyProfile(null), session: null, profilePath: '', noClub: emptyProfile(null), noClubPath: '', memory: { version: 1, player: null, updatedAt: new Date().toISOString(), sessions: {} } }
     }
     const profile = (await readJson<ProfileFile>(join(dir, FILE))) ?? emptyProfile(player ?? null)
     const session = await readJson<unknown>(join(dir, date, FILE))
     const noClub = (await readNoClub()).players[playerFolderName(player)] ?? emptyProfile(player ?? null)
     const memory = await readMemory(dir, player ?? null)
-    const master = await readMaster()
-    return { date, profile, session, profilePath: join(dir, FILE), noClub, noClubPath: noClubPath(), memory, master }
+    return { date, profile, session, profilePath: join(dir, FILE), noClub, noClubPath: noClubPath(), memory }
   })
 
   /**
@@ -495,8 +522,8 @@ export function registerScorecardHandlers(): void {
       // to learn what each club does). No session file, no Guest profile, memory or rating.
       if (!req?.player) {
         const key = typeof req?.masterKey === 'string' && /^Guest\|\d{4}-\d{2}-\d{2}\|g\d{6,16}$/.test(req.masterKey) && req.masterKey.includes(`|${date}|`) ? req.masterKey : undefined
-        const master = 'master' in (req ?? {}) ? await saveMaster(null, date, req.master, key) : undefined
-        return { ok: true, profile: emptyProfile(null), noClub: emptyProfile(null), memory: undefined, master }
+        if ('master' in (req ?? {})) await saveMaster(null, date, req.master, key)
+        return { ok: true, profile: emptyProfile(null), noClub: emptyProfile(null), memory: undefined }
       }
       const dir = playerDir(req.player)
       const dayDir = join(dir, date)
@@ -530,9 +557,9 @@ export function registerScorecardHandlers(): void {
         memory.updatedAt = new Date().toISOString()
         await writeJson(join(dir, MEMORY_FILE), memory)
       }
-      let master: MasterFile | undefined
-      if ('master' in (req ?? {})) master = await saveMaster(req.player ?? null, date, req.master)
-      return { ok: true, profile, noClub, memory, master }
+      // Master: collected only (never sent back: grading uses the shipped baseline)
+      if ('master' in (req ?? {})) await saveMaster(req.player ?? null, date, req.master)
+      return { ok: true, profile, noClub, memory }
     } catch (err: any) {
       log.warn('[scorecard] save failed:', err?.message ?? err)
       return { ok: false, error: String(err?.message ?? err) }

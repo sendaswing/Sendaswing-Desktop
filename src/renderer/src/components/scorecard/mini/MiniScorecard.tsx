@@ -1,161 +1,188 @@
 /**
- * What the Scorecard mini window shows (see miniWindow.tsx). Four versions:
- * all-time rating · session grade · last shot · all three. Top bar = drag
- * handle + version buttons + close.
+ * The Scorecard overlay (see miniWindow.tsx). Dec 4 2026, second pass
+ * (Brendan): the widget is just the circle and its rings.
  *
- * Styles are inline: the mini window is its own document and doesn't get
- * the app's Tailwind stylesheet (same as the Stream window). Colours follow
- * the Scorecard look (forest green + gold).
+ *   centre disc   the score being shown, big, drawn like the INVERSE club
+ *                 badge (filled gold, dark-green serif number), with a small
+ *                 label above it ("LAST SHOT", "7I · RUNNING" …)
+ *   rings         one per score, each its own colour so cycling is easy to
+ *                 follow: Last shot (gold), This club (green), Session (blue),
+ *                 All-time (coral). The score in the middle gets the ring
+ *                 hugging the disc, drawn a little thicker in its colour; the
+ *                 other three keep their order outside it. Each ring fills
+ *                 clockwise from 12 o'clock to its grade.
+ *   ring labels   at about 11:30, one per ring, e.g. "SES 76", bigger and
+ *                 outlined so they read over any sim scene
+ *   club circle   a small circle attached outside the rings (bottom right)
+ *                 with the current club's badge
+ *   two buttons   floating outside the rings in the top corners: rotate (left)
+ *                 and close (right)
+ *
+ * Only the circle, the club circle and the buttons take the mouse; the rest
+ * of the window is see-through and click-through (miniWindow.tsx looks for
+ * data-hit). Drag by the centre disc. Inline styles: the overlay is its own
+ * document without the app's Tailwind (same as the Stream window).
  */
 import React from 'react'
-import { Trophy, Flag, Target, LayoutGrid, X, AlertTriangle } from 'lucide-react'
+import { RotateCw, X } from 'lucide-react'
 import { useScorecardStore } from '../../../store/scorecardStore'
-import { useLaunchMonitorStore } from '../../../store/launchMonitorStore'
 import { useScorecard } from '../../../lib/scorecard/useScorecard'
 import { useRating } from '../../../lib/scorecard/useRating'
 import { poolKey } from '../../../lib/scorecard/profile'
 import { clubLabel } from '../../../../../shared/clubs'
-import type { MiniVariant } from './miniWindow'
+import { ClubBadge, BADGE_GOLD, BADGE_GREEN } from '../../common/ClubBadge'
 
-const C = {
-  bg: '#0f1512',
-  bar: '#131b17',
-  line: 'rgba(201,161,90,0.25)',
-  gold: '#c9a15a',
-  goldSoft: '#ecd9a8',
-  dim: 'rgba(255,255,255,0.45)',
-  faint: 'rgba(255,255,255,0.25)',
-  amber: '#fcd34d'
-}
+export type OverlayFocus = 'shot' | 'club' | 'session' | 'master'
 
-/** Same bands as gradeColor() in useScorecard.ts, as plain colours */
-function gradeHex(v: number | undefined): string {
-  if (v === undefined) return 'rgba(255,255,255,0.2)'
-  if (v >= 90) return '#6ee7b7'
-  if (v >= 75) return '#ffffff'
-  if (v >= 50) return '#fcd34d'
-  return '#fca5a5'
+/** Window size (px, square) */
+export const OVERLAY_SIZE = 300
+
+const S = OVERLAY_SIZE
+const c = S / 2
+/** Centre disc radius */
+const DISC_R = 60
+const GAP = 3
+/** The ring hugging the disc (the score in the middle) */
+const FOCUS_W = 19
+/** The other rings */
+const RING_W = 13
+/** Outer edge of the outermost ring; miniWindow uses it for click-through */
+export const RINGS_OUTER = DISC_R + GAP + FOCUS_W + 3 * (GAP + RING_W)
+/** Club circle: radius and where its centre sits (bottom right, touching the rings) */
+const CLUB_R = 25
+const CLUB_AT = { x: c + (RINGS_OUTER + CLUB_R - 8) * Math.SQRT1_2, y: c + (RINGS_OUTER + CLUB_R - 8) * Math.SQRT1_2 }
+/** Buttons: top corners, outside the rings */
+const BTN = 26
+const BTN_INSET = 10
+
+/** One colour per score, so cycling through is easy to follow */
+const COLOR: Record<OverlayFocus, string> = {
+  shot: '#f2c14e',
+  club: '#4ade80',
+  session: '#38bdf8',
+  master: '#fb7185'
 }
+const ORDER: OverlayFocus[] = ['shot', 'club', 'session', 'master']
 
 const fmt = (v: number | undefined): string => (v === undefined ? '—' : String(Math.round(v)))
 
-const VARIANTS: Array<{ id: MiniVariant; icon: typeof Trophy; title: string }> = [
-  { id: 'master', icon: Trophy, title: 'All-time rating only' },
-  { id: 'session', icon: Flag, title: 'Session grade' },
-  { id: 'shot', icon: Target, title: 'Last shot' },
-  { id: 'full', icon: LayoutGrid, title: 'All three' }
-]
-
 const drag = { WebkitAppRegion: 'drag' } as React.CSSProperties
 const noDrag = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
+/** Readable over any sim scene: a dark outline under the text */
+const outline: React.CSSProperties = { paintOrder: 'stroke', stroke: 'rgba(0,0,0,0.75)', strokeWidth: 3, strokeLinejoin: 'round' }
 
-export function MiniScorecard({ variant, onVariant, onClose }: { variant: MiniVariant; onVariant: (v: MiniVariant) => void; onClose: () => void }) {
+const NEXT: Record<OverlayFocus, string> = { shot: 'this club', club: 'session', session: 'all-time', master: 'last shot' }
+
+export function MiniScorecard({ focus, onRotate, onClose }: { focus: OverlayFocus; onRotate: () => void; onClose: () => void }) {
   const currentClub = useScorecardStore((s) => s.currentClub)
-  const player = useScorecardStore((s) => s.player)
-  const scanDetail = useLaunchMonitorStore((s) => s.statuses['screen']?.detail ?? '')
-  const { shots, session, deviationsFor } = useScorecard()
+  const { shots, session } = useScorecard()
   const { rating } = useRating()
 
-  // The numbers
+  // The four scores
   const last = shots[shots.length - 1]
   const lastGrade = last ? session?.shots[last.id] : undefined
-  const shotTotal = (lastGrade?.final ?? lastGrade?.live)?.total
   const pool = poolKey(currentClub)
-  const clubGrade = session?.clubs.find((c) => c.club === pool)
-  const clubValue = clubGrade?.running ?? clubGrade?.grade
-  const overall = session?.overall?.grade
-  const allTime = rating?.overall
-  const cause = lastGrade?.diagnosis && !/^On target/.test(lastGrade.diagnosis.summary) ? lastGrade.diagnosis.causes[0]?.text : undefined
-  const why = cause ?? (lastGrade?.status === 'baseline' ? 'Setting baseline' : lastGrade?.diagnosis?.summary ?? lastGrade?.message ?? (last ? deviationsFor(last)[0]?.text : undefined))
-  const shotInfo = last
-    ? [clubLabel(last.club) || 'No club', last.metrics.carry !== undefined ? `${Math.round(last.metrics.carry)} yd` : ''].filter(Boolean).join(' · ')
-    : 'No shots yet'
+  const clubGrade = session?.clubs.find((g) => g.club === pool)
+  const clubTag = currentClub ? clubLabel(currentClub).toUpperCase() : 'NO CLUB'
+  const score: Record<OverlayFocus, number | undefined> = {
+    shot: (lastGrade?.final ?? lastGrade?.live)?.total,
+    club: clubGrade?.running ?? clubGrade?.grade,
+    session: session?.overall?.grade,
+    master: rating?.overall
+  }
+  const label: Record<OverlayFocus, string> = { shot: 'Last shot', club: `${clubTag} · running`, session: 'Session', master: 'All-time' }
+  const tag: Record<OverlayFocus, string> = { shot: 'SHOT', club: currentClub ? clubLabel(currentClub).toUpperCase() : 'CLUB', session: 'SES', master: 'ALL' }
 
-  // Screen reading paused because this box is over the sim's numbers
-  const covering = /mini window/i.test(scanDetail) && /^Paused/.test(scanDetail)
+  // The score in the middle hugs the disc; the others keep their order outside it
+  const others = ORDER.filter((f) => f !== focus)
+  const rings: Array<{ id: OverlayFocus; r: number; w: number }> = [
+    { id: focus, r: DISC_R + GAP + FOCUS_W / 2, w: FOCUS_W },
+    ...others.map((id, i) => ({ id, r: DISC_R + GAP + FOCUS_W + GAP + RING_W / 2 + i * (RING_W + GAP), w: RING_W }))
+  ]
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: C.bg, border: `1px solid ${covering ? C.amber : C.line}`, color: '#fff' }}>
-      {/* Top bar: drag anywhere here */}
-      <div style={{ ...drag, height: 22, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 2, padding: '0 3px 0 7px', background: C.bar, borderBottom: `1px solid ${C.line}` }}>
-        <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.2, color: C.gold, flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
-          {variant === 'full' && player ? `SCORECARD · ${player.toUpperCase()}` : 'SCORECARD'}
-        </span>
-        {VARIANTS.map(({ id, icon: Icon, title }) => (
-          <button
-            key={id}
-            title={title}
-            onClick={() => onVariant(id)}
-            style={{ ...noDrag, width: 18, height: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', borderRadius: 4, cursor: 'pointer', background: variant === id ? 'rgba(201,161,90,0.22)' : 'transparent', color: variant === id ? C.goldSoft : C.faint, padding: 0 }}
+    <div style={{ position: 'relative', width: S, height: S, filter: 'drop-shadow(0 0 2px rgba(0,0,0,0.8)) drop-shadow(0 2px 6px rgba(0,0,0,0.4))' }}>
+      <svg width={S} height={S} viewBox={`0 0 ${S} ${S}`} style={{ position: 'absolute', inset: 0, overflow: 'visible' }}>
+        {/* Score rings */}
+        {rings.map(({ id, r, w }) => {
+          const len = 2 * Math.PI * r
+          const v = score[id] === undefined ? 0 : Math.max(0, Math.min(100, score[id]!))
+          return (
+            <g key={id} transform={`rotate(-90 ${c} ${c})`}>
+              <circle cx={c} cy={c} r={r} fill="none" stroke="rgba(10,15,12,0.62)" strokeWidth={w} />
+              <circle cx={c} cy={c} r={r} fill="none" stroke={COLOR[id]} strokeOpacity={0.18} strokeWidth={w} />
+              {v > 0 && (
+                <circle
+                  cx={c} cy={c} r={r} fill="none" stroke={COLOR[id]} strokeWidth={w - 2}
+                  strokeLinecap="round" strokeDasharray={`${(len * v) / 100} ${len}`}
+                  style={{ transition: 'stroke-dasharray 600ms ease' }}
+                />
+              )}
+            </g>
+          )
+        })}
+
+        {/* Ring labels at about 11:30: "SES 76" */}
+        {rings.map(({ id, r, w }) => (
+          <text
+            key={`t-${id}`} x={c - 8} y={c - r + (w >= FOCUS_W ? 4.5 : 4)} textAnchor="end"
+            fontSize={w >= FOCUS_W ? 13 : 11.5} fontWeight={800} letterSpacing={0.3}
+            fill={COLOR[id]} style={outline}
           >
-            <Icon size={11} />
-          </button>
+            {tag[id]} {fmt(score[id])}
+          </text>
         ))}
-        <button
-          title="Close the mini window"
-          onClick={onClose}
-          style={{ ...noDrag, width: 18, height: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', borderRadius: 4, cursor: 'pointer', background: 'transparent', color: C.faint, padding: 0, marginLeft: 2 }}
+
+        {/* Centre disc: the inverse club badge look */}
+        <circle cx={c} cy={c} r={DISC_R} fill={BADGE_GOLD} />
+        <circle cx={c} cy={c} r={DISC_R - 5} fill="none" stroke={BADGE_GREEN} strokeOpacity={0.35} strokeWidth={1.2} />
+        <text x={c} y={c - 22} textAnchor="middle" fontSize={10} fontWeight={800} letterSpacing={1.2} fill={BADGE_GREEN}>
+          {label[focus].toUpperCase()}
+        </text>
+        <text
+          x={c} y={c + 24} textAnchor="middle" fontSize={56} fontWeight={700}
+          fontFamily='Georgia, "Times New Roman", serif' fill={BADGE_GREEN} style={{ fontVariantNumeric: 'tabular-nums' }}
         >
-          <X size={11} />
-        </button>
+          {fmt(score[focus])}
+        </text>
+
+        {/* Club circle, attached outside the rings */}
+        <circle data-hit cx={CLUB_AT.x} cy={CLUB_AT.y} r={CLUB_R} fill="rgba(15,21,18,0.92)" stroke={BADGE_GOLD} strokeOpacity={0.6} strokeWidth={1.5} />
+      </svg>
+
+      {/* The club's badge inside the club circle */}
+      <div data-hit title={currentClub ? `Club: ${clubLabel(currentClub)}` : 'No club picked'} style={{ position: 'absolute', left: CLUB_AT.x - CLUB_R + 3, top: CLUB_AT.y - CLUB_R + 3, width: (CLUB_R - 3) * 2, height: (CLUB_R - 3) * 2, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <ClubBadge club={currentClub} size={(CLUB_R - 3) * 2} />
       </div>
 
-      {/* Body: also a drag area, so the box moves from anywhere */}
-      <div style={{ ...drag, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '4px 10px 6px' }}>
-        {variant === 'master' && (
-          <Big label="All-time" sub={rating?.provisional ? 'provisional' : player || undefined} value={allTime} />
-        )}
-        {variant === 'session' && (
-          <Big
-            label={`Session · ${shots.length} shot${shots.length === 1 ? '' : 's'}`}
-            sub={clubGrade ? `${clubLabel(pool)} ${fmt(clubValue)}` : undefined}
-            value={overall}
-          />
-        )}
-        {variant === 'shot' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <Big label="Last shot" value={shotTotal} />
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: C.goldSoft, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{shotInfo}</div>
-              {why && <div style={{ fontSize: 10.5, color: 'rgba(253,230,138,0.85)', lineHeight: 1.3, marginTop: 2, display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{why}</div>}
-            </div>
-          </div>
-        )}
-        {variant === 'full' && (
-          <>
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', gap: 6 }}>
-              <Big label="All-time" value={allTime} size={38} sub={rating?.provisional ? 'provisional' : undefined} />
-              <Divider />
-              <Big label={`Session · ${shots.length}`} value={overall} size={38} sub={clubGrade ? `${clubLabel(pool)} ${fmt(clubValue)}` : undefined} />
-              <Divider />
-              <Big label="Last shot" value={shotTotal} size={38} sub={last ? shotInfo : undefined} />
-            </div>
-            {why && (
-              <div style={{ fontSize: 10.5, color: 'rgba(253,230,138,0.85)', textAlign: 'center', marginTop: 5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={why}>{why}</div>
-            )}
-          </>
-        )}
-      </div>
+      {/* Drag by the centre disc (a square inside it) */}
+      <div style={{ ...drag, position: 'absolute', left: c - 40, top: c - 40, width: 80, height: 80 }} />
 
-      {covering && (
-        <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 4, padding: '2px 6px', background: 'rgba(252,211,77,0.15)', color: C.amber, fontSize: 9.5 }}>
-          <AlertTriangle size={10} /> Over the sim's numbers — drag me aside
-        </div>
-      )}
+      {/* Buttons floating outside the rings, top corners */}
+      <CornerButton side="left" title={`Show ${NEXT[focus]} in the middle`} onClick={onRotate}><RotateCw size={13} /></CornerButton>
+      <CornerButton side="right" title="Close the overlay" onClick={onClose}><X size={14} /></CornerButton>
     </div>
   )
 }
 
-function Big({ label, value, sub, size = 44 }: { label: string; value: number | undefined; sub?: string; size?: number }) {
+function CornerButton({ side, title, onClick, children }: { side: 'left' | 'right'; title: string; onClick: () => void; children: React.ReactNode }) {
+  const [hover, setHover] = React.useState(false)
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 0 }}>
-      <div style={{ fontSize: 9.5, fontWeight: 600, letterSpacing: 0.6, textTransform: 'uppercase', color: C.dim, whiteSpace: 'nowrap' }}>{label}</div>
-      <div style={{ fontSize: size, fontWeight: 800, lineHeight: 1.05, fontVariantNumeric: 'tabular-nums', color: gradeHex(value) }}>{fmt(value)}</div>
-      {sub && <div style={{ fontSize: 10, color: C.faint, whiteSpace: 'nowrap', maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub}</div>}
-    </div>
+    <button
+      data-hit
+      title={title}
+      onClick={onClick}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      style={{
+        ...noDrag, position: 'absolute', top: BTN_INSET, [side]: BTN_INSET, width: BTN, height: BTN, padding: 0, borderRadius: BTN / 2, cursor: 'pointer',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        border: `1.5px solid ${hover ? BADGE_GOLD : 'rgba(201,161,90,0.55)'}`,
+        background: hover ? BADGE_GOLD : 'rgba(15,21,18,0.85)',
+        color: hover ? BADGE_GREEN : '#ecd9a8'
+      }}
+    >
+      {children}
+    </button>
   )
-}
-
-function Divider() {
-  return <div style={{ width: 1, alignSelf: 'stretch', margin: '6px 0', background: C.line }} />
 }

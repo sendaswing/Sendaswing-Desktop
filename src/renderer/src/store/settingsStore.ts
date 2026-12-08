@@ -31,6 +31,12 @@ interface SettingsStore {
   triggerThresholdDb: number
   /** After a buffered capture, jump to Analyze and play the swing. */
   autoReplay: boolean
+  /**
+   * After that replay, go back to Capture after this many seconds (Dec 5 2026, Brendan:
+   * "show the swing in Analyze, then go back to Capture"). 0 = stay in Analyze. Touching
+   * Analyze (drawing, scrubbing, a key) keeps it there.
+   */
+  replayReturnSec: number
   /** Speed clips auto-play at when they open in Analyze. */
   replaySpeed: number
 
@@ -55,6 +61,7 @@ interface SettingsStore {
   setTriggerMicId: (id: string) => void
   setTriggerThresholdDb: (db: number) => void
   setAutoReplay: (v: boolean) => void
+  setReplayReturnSec: (n: number) => void
   setReplaySpeed: (n: number) => void
   setStreamOverlays: (v: boolean) => void
   setStartScreen: (s: StartScreen) => void
@@ -77,6 +84,7 @@ export const useSettingsStore = create<SettingsStore>()(
       triggerMicId: '',
       triggerThresholdDb: -15,
       autoReplay: true,
+      replayReturnSec: 10,
       replaySpeed: 0.25,
       streamOverlays: true,
       startScreen: 'home',
@@ -95,6 +103,7 @@ export const useSettingsStore = create<SettingsStore>()(
       setTriggerMicId: (id) => { set((s) => { s.triggerMicId = id }) },
       setTriggerThresholdDb: (db) => { set((s) => { s.triggerThresholdDb = db }) },
       setAutoReplay: (v) => { set((s) => { s.autoReplay = v }) },
+      setReplayReturnSec: (n) => { set((s) => { s.replayReturnSec = n }) },
       setReplaySpeed: (n) => { set((s) => { s.replaySpeed = n }) },
       setStreamOverlays: (v) => { set((s) => { s.streamOverlays = v }) },
       setStartScreen: (v) => { set((s) => { s.startScreen = v }) },
@@ -114,6 +123,7 @@ export const useSettingsStore = create<SettingsStore>()(
         triggerMicId: s.triggerMicId,
         triggerThresholdDb: s.triggerThresholdDb,
         autoReplay: s.autoReplay,
+        replayReturnSec: s.replayReturnSec,
         replaySpeed: s.replaySpeed,
         streamOverlays: s.streamOverlays,
         startScreen: s.startScreen,

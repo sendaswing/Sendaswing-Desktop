@@ -56,7 +56,10 @@ function pushStatuses(): void {
 
 const host: ConnectorHost = {
   shot: (shot: LmShot) => {
-    log.info(`[lm] shot from ${shot.device}: ${shot.club || shot.clubRaw || 'no club'} ${shot.metrics.ballSpeed ?? '?'} mph`)
+    // The club the shot is filed under: the monitor's, else the one picked in Sendaswing (Dec 5 2026: the
+    // log said "no club" for every screen-read shot even with a club picked)
+    const club = shot.club || shot.clubRaw || (player.club ? `${player.club} (picked)` : shot.simClub ? `sim shows ${shot.simClub.raw}` : 'no club')
+    log.info(`[lm] ${shot.updates ? 'same shot re-read' : 'shot'} from ${shot.device}: ${club} ${shot.metrics.ballSpeed ?? '?'} mph${shot.metrics.carry !== undefined ? ` ${shot.metrics.carry} yd` : ''}`)
     send('lm:shot', shot)
   },
   status: (id, patch) => {

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
-import { BookOpen, Search, Settings, Cloud, HardDrive, RefreshCw, CheckCircle2, X, WifiOff, Folder, Star, Check, Columns } from 'lucide-react'
+import { BookOpen, Search, Settings, Cloud, RefreshCw, CheckCircle2, X, WifiOff, Folder, Star, Check, Columns } from 'lucide-react'
 import { FavoritesPane } from './FavoritesPane'
 import { videoThumbnail } from '../../lib/utils/videoThumb'
 import { FavoriteStar, AngleClubTags } from '../common/FavoriteStar'
@@ -8,6 +8,9 @@ import { useSettingsStore, type LibrarySource } from '../../store/settingsStore'
 import { useAnalysisStore } from '../../store/analysisStore'
 import { useClipStore } from '../../store/clipStore'
 import { cn } from '../../lib/utils/cn'
+import { PageHeader } from '../common/PageHeader'
+import { ArtIcon } from '../common/ArtIcon'
+import { importFolder } from '../common/artIcons'
 import { openClips } from '../../lib/home/openSwing'
 import type { Clip, CameraAngle, ClubType } from '../../types/clip'
 import { clubFromText, clubInFileName, clubLabel, sortClubs, toClubKey } from '../../../../shared/clubs'
@@ -133,7 +136,7 @@ function VideoThumbnail({
     <div
       className={cn(
         'group relative flex flex-col rounded-lg overflow-hidden bg-black/40 border transition-colors',
-        selected ? 'border-accent-500 ring-1 ring-accent-500/50' : 'border-white/5 hover:border-accent-500/40'
+        selected ? 'border-gold-500 ring-1 ring-gold-500/50' : 'border-white/5 hover:border-gold-500/40'
       )}
     >
       <button onClick={onClick} title={`Open in Analyze: ${file.name}`} className="text-left">
@@ -152,7 +155,7 @@ function VideoThumbnail({
         aria-pressed={selected}
         className={cn(
           'absolute top-1.5 right-1.5 w-6 h-6 rounded-full border flex items-center justify-center transition-opacity',
-          selected ? 'bg-accent-500 border-accent-500 text-black opacity-100' : 'bg-black/60 border-white/30 text-transparent opacity-0 group-hover:opacity-100'
+          selected ? 'bg-gold-500 border-gold-500 text-black opacity-100' : 'bg-black/60 border-white/30 text-transparent opacity-0 group-hover:opacity-100'
         )}
       >
         <Check size={13} strokeWidth={3} />
@@ -354,7 +357,7 @@ function FolderPane({ onOpen, onNavigate }: { onOpen: (clip: Clip) => void; onNa
       </div>
 
       {selected.length > 0 && (
-        <div className="flex items-center gap-3 px-4 py-2 border-b border-accent-500/20 bg-accent-500/[0.06] text-xs shrink-0">
+        <div className="flex items-center gap-3 px-4 py-2 border-b border-gold-500/20 bg-gold-500/[0.06] text-xs shrink-0">
           <span className="text-white/70">{selected.length === 1 ? '1 video selected. Pick one more to compare.' : '2 videos selected'}</span>
           <div className="flex-1" />
           <button onClick={() => setSelected([])} className="px-2.5 py-1 rounded text-white/50 hover:text-white hover:bg-white/5">Clear</button>
@@ -372,8 +375,8 @@ function FolderPane({ onOpen, onNavigate }: { onOpen: (clip: Clip) => void; onNa
         <div className="flex-1 flex flex-col items-center justify-center gap-2 text-white/30 text-sm">
           {files.length ? 'No videos match these filters.' : 'No videos in this folder.'}
           {files.length
-            ? <button onClick={clearFilters} className="text-xs text-accent-400 hover:underline">Clear filters</button>
-            : <button onClick={chooseFolder} className="text-xs text-accent-400 hover:underline">Choose a different folder</button>}
+            ? <button onClick={clearFilters} className="text-xs text-gold-400 hover:underline">Clear filters</button>
+            : <button onClick={chooseFolder} className="text-xs text-gold-400 hover:underline">Choose a different folder</button>}
         </div>
       )}
 
@@ -421,7 +424,7 @@ function ProCard({
       <button
         onClick={onClick}
         disabled={!!progress}
-        className="group w-full flex flex-col rounded-lg overflow-hidden bg-black/40 border border-white/5 hover:border-accent-500/40 disabled:hover:border-white/5 transition-colors text-left"
+        className="group w-full flex flex-col rounded-lg overflow-hidden bg-black/40 border border-white/5 hover:border-gold-500/40 disabled:hover:border-white/5 transition-colors text-left"
         title={item.name}
       >
         <div ref={ref} className="relative aspect-[4/5] bg-black">
@@ -720,18 +723,19 @@ export function LibraryView({ onNavigate }: LibraryViewProps) {
   const tabs: Array<{ id: LibrarySource; label: string; icon: React.ReactNode }> = [
     { id: 'pro', label: 'Pro Library', icon: <Cloud size={13} /> },
     { id: 'mine', label: 'Favorites', icon: <Star size={13} /> },
-    { id: 'folder', label: 'My Folder', icon: <HardDrive size={13} /> }
+    { id: 'folder', label: 'My Folder', icon: <ArtIcon src={importFolder} size={15} /> }
   ]
 
   return (
     <div className="h-full flex flex-col">
+      <PageHeader kicker="Swings" title="Library" sub="Tour swings, your favorites and any folder of videos" className="mx-4 mt-4" />
       <div className="flex items-center gap-1 px-4 pt-3 pb-2 shrink-0">
         {tabs.map((t) => (
           <button
             key={t.id}
             onClick={() => setLibrarySource(t.id)}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs transition-colors ${
-              librarySource === t.id ? 'bg-white/10 text-white/90' : 'text-white/40 hover:text-white/70 hover:bg-white/5'
+              librarySource === t.id ? 'bg-gold-500/15 text-gold-200 ring-1 ring-gold-500/30' : 'text-white/40 hover:text-white/70 hover:bg-white/5'
             }`}
           >
             {t.icon} {t.label}

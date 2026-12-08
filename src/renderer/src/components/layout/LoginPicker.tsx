@@ -53,7 +53,8 @@ export function LoginPicker({ onDone, launch = false }: { onDone: () => void; la
   const players = usePlayerStore((s) => s.players)
   const activePlayer = usePlayerStore((s) => s.activePlayer)
   const setActivePlayer = usePlayerStore((s) => s.setActivePlayer)
-  const upsert = usePlayerStore((s) => s.upsert)
+  const setKeepActive = usePlayerStore((s) => s.setKeepActive)
+  const keepActive = usePlayerStore((s) => s.keepActive)
   const ratings = useRatings(true)
   const [keep, setKeep] = useState(false)
   const [query, setQuery] = useState('')
@@ -68,14 +69,17 @@ export function LoginPicker({ onDone, launch = false }: { onDone: () => void; la
     return () => window.removeEventListener('keydown', onKey)
   }, [launch, onDone])
 
-  // Who's logged in first, then A–Z; the search box filters by name
+  // Who's logged in first, then most recent players (Dec 5 2026), then A–Z; the search box filters by name
+  const lastActive = usePlayerStore((s) => s.lastActive)
   const list = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const out = [...players].filter((p) => !q || p.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name))
+    const when = (n: string): number => lastActive[n.trim().toLowerCase()] ?? 0
+    const out = [...players].filter((p) => !q || p.name.toLowerCase().includes(q))
+      .sort((a, b) => when(b.name) - when(a.name) || a.name.localeCompare(b.name))
     const i = out.findIndex((p) => sameName(p.name, activePlayer))
     if (i > 0) out.unshift(out.splice(i, 1)[0])
     return out
-  }, [players, activePlayer, query])
+  }, [players, activePlayer, query, lastActive])
 
   // New golfer or log in: the sendaswing.com pop-up; their profile on this PC is found (or made)
   // from the account and they're signed in. No internet → offer Guest.
@@ -93,8 +97,10 @@ export function LoginPicker({ onDone, launch = false }: { onDone: () => void; la
     }
   }
 
+  // Picking a golfer signs them in on this PC (one-click switch from then on).
+  // "Open the app as me" makes them the one golfer the app opens as (Dec 4 2026).
   const pick = async (p: PlayerProfile | null) => {
-    if (p && keep && !p.staySignedIn) await upsert({ ...p, staySignedIn: true })
+    if (p && keep) setKeepActive(p.name)
     setActivePlayer(p ? p.name : null)
     onDone()
   }
@@ -119,7 +125,7 @@ export function LoginPicker({ onDone, launch = false }: { onDone: () => void; la
   const row = 'w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors'
   return shell(
     <>
-      <h2 className="text-xl font-semibold text-white/90">Who's hitting?</h2>
+      <h2 className="font-serif text-2xl font-semibold text-gold-300">Who's hitting?</h2>
       <p className="text-sm text-white/50 mt-1 mb-4">Swings and Scorecard shots are saved under the golfer you pick. As Guest, Scorecard shots aren’t kept.</p>
 
       {players.length > 6 && (
@@ -179,10 +185,12 @@ export function LoginPicker({ onDone, launch = false }: { onDone: () => void; la
       {siteError && <p className="mt-2 px-1 text-xs text-red-300">{siteError}</p>}
 
       <label className="flex items-center gap-3 mt-4 pt-3 border-t border-white/5 cursor-pointer">
-        <Toggle checked={keep} onChange={setKeep} label="Keep me signed in on this PC" />
+        <Toggle checked={keep} onChange={setKeep} label="Open the app as me on this PC" />
         <span className="flex-1">
-          <span className="block text-sm text-white/80">Keep me signed in on this PC</span>
-          <span className="block text-[11px] text-white/40">For your own PC. Leave off on shared bays: golfers are logged out after 30 minutes idle.</span>
+          <span className="block text-sm text-white/80">Open the app as me on this PC</span>
+          <span className="block text-[11px] text-white/40">
+            One golfer per PC{keepActive ? ` (now: ${keepActive})` : ''}; otherwise the app opens as Guest. Everyone who logs in stays signed in here for one-click switching.
+          </span>
         </span>
       </label>
     </>

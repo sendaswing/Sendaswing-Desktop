@@ -192,7 +192,7 @@ export function RecordingControls() {
           </div>
         ) : isCounting ? (
           <div className="flex items-center gap-2">
-            <span className="text-2xl font-bold tabular-nums text-accent-400 w-6 text-center leading-none">{countdown}</span>
+            <span className="text-2xl font-bold tabular-nums text-gold-400 w-6 text-center leading-none">{countdown}</span>
             <button
               onClick={cancelCountdown}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded font-semibold text-sm bg-white/10 hover:bg-white/15 text-white/70 transition-colors"

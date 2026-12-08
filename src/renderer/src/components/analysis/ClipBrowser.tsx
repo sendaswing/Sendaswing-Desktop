@@ -449,7 +449,7 @@ function ClipItem({ clip, isActive, onClick }: { clip: Clip; isActive: boolean; 
       className={cn(
         'w-full min-w-0 text-left rounded-md border transition-colors overflow-hidden select-none',
         onClick ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing',
-        isActive ? 'bg-accent-500/15 border-accent-500' : 'border-white/5 hover:bg-white/5'
+        isActive ? 'bg-gold-500/15 border-gold-500' : 'border-white/5 hover:bg-white/5'
       )}
     >
       <div className="relative w-full aspect-[4/5] bg-black/60">

@@ -46,6 +46,25 @@ export interface Shot {
   extra?: Record<string, string | number>
   /** A swing video captured with this shot, if any */
   clipPath?: string
+  /**
+   * The grade it got when it was hit (Dec 5 2026: "once scored, it is history").
+   * Kept as long as the shot's club and numbers are the same; never redone by a
+   * newer scoring model. See lib/scorecard/v3/frozen.ts.
+   */
+  graded?: FrozenGrade
+}
+
+/** A shot's grade as it was given (saved with the shot in the day file) */
+export interface FrozenGrade {
+  /** Scoring model that graded it (shared/scoringModel.ts) */
+  model: string
+  /** When it was graded */
+  at: string
+  /** The club + numbers it was graded on; if they change (club fixed, re-read) it's graded again */
+  sig: string
+  score: ShotScore
+  diagnosis?: ShotDiagnosis
+  guess?: { club: string; conf: number; switched: boolean }
 }
 
 export interface ShotScore {
@@ -83,10 +102,12 @@ export interface SessionOptions {
     date?: string
     /** The golfer (player folder, null = Guest): the master scorecard entry is per golfer per day */
     player?: string | null
-    /** The master scorecard (<DB>/scorecard-master.json, every golfer on this PC) */
-    master?: unknown
-    /** This session's own master entry key when it isn't player|date (guest sessions, v1.0.1) */
-    masterKey?: string
+    /**
+     * What everyone's shots taught the model, frozen for this model version
+     * (v3/baseline.ts; Dec 5 2026). Left out = the baseline that ships with the app.
+     * The live master file is never read for grading: it only collects.
+     */
+    baseline?: unknown
   }
 }
 
@@ -163,6 +184,8 @@ export interface ShotGrade {
   expectedRoll?: number
   /** No club picked: the club the shot looks like (v3/clubGuess.ts) */
   guess?: { club: string; conf: number; switched: boolean }
+  /** Set when this is the grade saved with the shot (Shot.graded), not a fresh one */
+  frozen?: { model: string; at: string }
 }
 
 export interface ClubSessionGrade {

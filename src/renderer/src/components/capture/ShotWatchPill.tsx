@@ -10,7 +10,8 @@
  *  grey             no launch monitor switched on → opens Settings
  */
 import React, { useEffect, useState } from 'react'
-import { Radar } from 'lucide-react'
+import { ArtIcon } from '../common/ArtIcon'
+import { importScan } from '../common/artIcons'
 import { cn } from '../../lib/utils/cn'
 import { useLaunchMonitorStore } from '../../store/launchMonitorStore'
 import { useUiStore } from '../../store/uiStore'
@@ -94,7 +95,7 @@ export function ShotWatchPill() {
       className="flex items-center gap-2 h-8 px-3 rounded-full border border-white/10 bg-white/[0.03] hover:bg-white/[0.07] min-w-0 max-w-full"
     >
       {tone === 'grey' ? (
-        <Radar size={13} className="text-white/30 shrink-0" />
+        <ArtIcon src={importScan} size={15} className="text-white/30" />
       ) : (
         <span className="relative flex w-2.5 h-2.5 shrink-0">
           {pulse && <span className={cn('absolute inline-flex w-full h-full rounded-full opacity-60 animate-ping', dot)} />}

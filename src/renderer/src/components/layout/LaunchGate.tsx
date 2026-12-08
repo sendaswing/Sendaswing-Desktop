@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react'
 import { cn } from '../../lib/utils/cn'
 import { usePlayerStore, sameName } from '../../store/playerStore'
 import { signUpOrLogIn, OFFLINE_NOTE } from '../../lib/online/account'
-import { LoginPicker } from './LoginPicker'
 
 const api = (): any => (window as any).electronAPI
 
@@ -77,9 +76,11 @@ function FirstProfile({ onDone }: { onDone: () => void }) {
 /**
  * Who is this session for? Runs once per app launch, after the Swing Database
  * folder is chosen (SwingRootSetup):
- *  - no profiles yet       → "Create your account" (sendaswing.com pop-up) or Guest
- *  - last player chose "Stay signed in" → straight in
- *  - otherwise              → the login list (LoginPicker: golfers + ratings, New, Guest)
+ *  - no profiles yet → "Create your account" (sendaswing.com pop-up) or Guest
+ *  - otherwise nothing is asked (Dec 4 2026, Brendan): the app opens as the one
+ *    golfer set to "Open the app as me" on this PC (playerStore.keepActive), or
+ *    as Guest. Golfers already signed in on this PC are one click away on Home
+ *    and Capture; others log in from there.
  */
 export function LaunchGate() {
   const loaded = usePlayerStore((s) => s.loaded)
@@ -95,18 +96,26 @@ export function LaunchGate() {
     status.then((s: any) => setRootChosen(!!s?.chosen)).catch(() => setRootChosen(true))
   }, [])
 
-  const profile = players.find((p) => sameName(p.name, activePlayer))
-  const signedIn = !!profile?.staySignedIn
   const ready = !done && rootChosen === true && loaded
 
   const finish = () => { writeFlag(CHECKED_KEY); setDone(true) }
 
-  // Stayed signed in: nothing to ask this launch
+  // Profiles exist: open as the "open as me" golfer, or Guest
   useEffect(() => {
-    if (ready && players.length > 0 && signedIn) finish()
-  }, [ready, players.length, signedIn])
+    if (!ready || players.length === 0) return
+    const st = usePlayerStore.getState()
+    // Once: the old per-profile "Stay signed in" (the golfer it was on last) becomes "open as me"
+    if (!st.signInMigrated) {
+      const old = players.find((p) => sameName(p.name, activePlayer))
+      if (old?.staySignedIn) st.setKeepActive(old.name)
+      st.setSignInMigrated()
+    }
+    const keep = usePlayerStore.getState().keepActive
+    const keepProfile = keep ? players.find((p) => sameName(p.name, keep)) : undefined
+    st.setActivePlayer(keepProfile ? keepProfile.name : null)
+    finish()
+  }, [ready, players.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!ready || (players.length > 0 && signedIn)) return null
-  if (players.length === 0) return <FirstProfile onDone={finish} />
-  return <LoginPicker onDone={finish} launch />
+  if (!ready || players.length > 0) return null
+  return <FirstProfile onDone={finish} />
 }

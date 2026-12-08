@@ -31,13 +31,13 @@ export function FirstTimeTip({ id, children, align = 'left', className }: {
     <div
       role="note"
       className={cn(
-        'absolute bottom-full mb-2.5 z-40 w-[260px] rounded-lg border border-accent-500/40 bg-surface-900/95 shadow-xl p-3',
+        'absolute bottom-full mb-2.5 z-40 w-[260px] rounded-lg border border-gold-500/40 bg-surface-900/95 shadow-xl p-3',
         align === 'left' ? 'left-0' : 'right-0',
         className
       )}
     >
       <div className="flex gap-2">
-        <Lightbulb size={14} className="text-accent-400 shrink-0 mt-0.5" />
+        <Lightbulb size={14} className="text-gold-400 shrink-0 mt-0.5" />
         <div className="text-[12px] leading-snug text-white/80">{children}</div>
       </div>
       <div className="flex justify-end mt-2">
@@ -52,7 +52,7 @@ export function FirstTimeTip({ id, children, align = 'left', className }: {
       {/* Arrow pointing down at what the tip is about */}
       <span
         className={cn(
-          'absolute -bottom-[7px] w-3 h-3 rotate-45 bg-surface-900 border-r border-b border-accent-500/40',
+          'absolute -bottom-[7px] w-3 h-3 rotate-45 bg-surface-900 border-r border-b border-gold-500/40',
           align === 'left' ? 'left-5' : 'right-5'
         )}
       />

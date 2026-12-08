@@ -13,7 +13,8 @@
  * near the target, how left/right and long/short go together) and the grade
  * per session with its trend line. The maths is in lib/scorecard/analysis.ts.
  */
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { Flag } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
 import {
   compareSpread, correlationText, gradeBySession, hitRate, linearFit, spread, type MissPoint, type Spread
@@ -143,7 +144,7 @@ function EllipseShape({ s, k, toX, toY, scale, stroke, dash, opacity }: {
   )
 }
 
-export function ShotPlot({ today, history, historyLoading, selectedId, focusClub, date }: {
+export function ShotPlot({ today, history, historyLoading, selectedId, focusClub, date, targetLine }: {
   /** Today's graded shots as miss points */
   today: MissPoint[]
   /** Earlier sessions' shots as miss points */
@@ -154,11 +155,19 @@ export function ShotPlot({ today, history, historyLoading, selectedId, focusClub
   focusClub: string
   /** Today, YYYY-MM-DD */
   date: string
+  /** "8i · target 134 yd" for the club being hit, shown before (and after) its first swing (Dec 5 2026) */
+  targetLine?: string
 }) {
   const [scope, setScope] = useState<Scope>('club')
-  const [range, setRange] = useState<Range>('30')
+  // History starts off: a club's map starts fresh (Dec 5 2026, Brendan); 7/30 days/All still a click away
+  const [range, setRange] = useState<Range>('off')
   const [showSpread, setShowSpread] = useState(true)
   const pool = poolKey(focusClub)
+  // A new club: its own shots only, fresh (no history), so the previous club's dots don't stay up
+  useEffect(() => {
+    setScope('club')
+    setRange('off')
+  }, [pool])
 
   const inScope = (p: MissPoint): boolean => scope === 'all' || poolKey(p.club) === pool
   const T = useMemo(() => today.filter(inScope), [today, scope, pool]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -216,6 +225,11 @@ export function ShotPlot({ today, history, historyLoading, selectedId, focusClub
         </div>
         <Chip on={showSpread} onClick={() => setShowSpread(!showSpread)} title="Dispersion ellipses (1 and 2 SD) and the average miss">Spread</Chip>
         <span className="flex-1" />
+        {targetLine && scope === 'club' && (
+          <span className="flex items-center gap-1 text-[11px] font-semibold text-gold-300 tabular-nums" title="The distance a 100 shot with this club carries for you">
+            <Flag size={12} /> {targetLine}
+          </span>
+        )}
         <span className="text-[10px] text-white/35">
           {historyLoading ? 'Loading history…' : `${T.length} today${range !== 'off' ? ` · ${Hs.length} earlier` : ''}`}
         </span>

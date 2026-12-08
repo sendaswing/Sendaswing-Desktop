@@ -52,7 +52,7 @@ export function ScorecardWidget({ onOpen, popupOpen = false }: { onOpen?: () => 
         title="Show the Scorecard"
         className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs text-white/45 hover:text-white hover:bg-white/5"
       >
-        <Target size={13} className="text-accent-400" /> Scorecard
+        <Target size={13} className="text-gold-400" /> Scorecard
       </button>
     )
   }
@@ -69,10 +69,10 @@ export function ScorecardWidget({ onOpen, popupOpen = false }: { onOpen?: () => 
   const lastText = lastGrade?.status === 'baseline' ? 'Setting baseline' : lastGrade?.message
 
   return (
-    <div data-scorecard-strip className={cn('flex items-center gap-3 min-w-0 max-w-full h-9 pl-2.5 pr-1 rounded-full border', popupOpen ? 'bg-white/[0.08] border-accent-400/50' : 'bg-white/[0.04] border-white/10')}>
+    <div data-scorecard-strip className={cn('flex items-center gap-3 min-w-0 max-w-full h-9 pl-2.5 pr-1 rounded-full border', popupOpen ? 'bg-white/[0.08] border-gold-400/50' : 'bg-white/[0.04] border-white/10')}>
       <button onClick={openDetails} title="Scorecard details" className="flex items-center gap-3 min-w-0 text-left">
       <span className="flex items-center gap-1.5 shrink-0 text-xs font-semibold text-white/70 hover:text-white">
-        <Target size={14} className="text-accent-400" /> Scorecard
+        <Target size={14} className="text-gold-400" /> Scorecard
       </span>
       <span className="w-px h-5 bg-white/10 shrink-0" />
       {last ? (

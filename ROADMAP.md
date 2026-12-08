@@ -1,61 +1,33 @@
 # Sendaswing Desktop — Roadmap
 
-**Goal: Beta 1 installer on Mon Dec 14, 2026.** Everything planned for Beta 1 is built (fixes 1–9
-finished Dec 2). What's left: one clean check, build the installer, install it, test it with staff.
-
-*Updated Dec 3 2026 (signed installer built by GitHub). This is Brendan's list, in plain language. Claude's notes, decisions
-and change log are in [`AI-NOTES.md`](AI-NOTES.md); code rules are in [`CLAUDE.md`](CLAUDE.md).
-Done items come off this list (history is in AI-NOTES).*
-
-**Never cut:** the test pass · the installer test on a second PC · the log folder / Copy diagnostics button.
+*Brendan's list, in plain language. Only open items: anything done comes off (any chat in this project
+ticks it off by removing it). History lives in [`AI-NOTES.md`](AI-NOTES.md) (change log) and the patch notes;
+code rules are in [`CLAUDE.md`](CLAUDE.md).*
 
 ---
 
-## 1. Before packing the installer · Dec 3–12
+## Reminders (every version)
 
-Do these in order. Each one is quick; tick it off as you go.
+**Checks** — VS Code terminal, in `C:\SaS-Desktop\Sendaswing-Desktop`
+1. Pull in GitHub Desktop
+2. `npm install --legacy-peer-deps`
+3. `npm run typecheck:node` and `npm run typecheck:web`
+4. `npm test`
+5. `npm run dev`
 
-**On the laptop (bbgolf), in VS Code's terminal**
-- [ ] 1. Pull in GitHub Desktop (if you worked on BEEF), then `npm install --legacy-peer-deps` — needed once: it adds `tsx` (for the checks) and picks up the packages that moved to "build only" (smaller installer)
-- [ ] 2. `npm run typecheck:node` and `npm run typecheck:web` → both finish with no errors
-- [ ] 3. `npm test` → every group passes, no "FAILED" at the end
-- [ ] 4. `npm run dev` → quick look: log in from the list · log out (gold banner) · record one Standard swing (saves as .mp4, scrubs smoothly) · Settings → About & help shows **1.0.0-beta.1** and **Open log folder** works
-- [ ] 5. Copy the two keys from `.env` (`MAIN_VITE_RELAY_TOKEN` for phone upload, `MAIN_VITE_GDRIVE_API_KEY` for the Pro Library) into **GitHub secrets** (step 11). GitHub builds the installer, so it needs them there — without them those features are off in the installer
-- [ ] 6. **Commit + push** in GitHub Desktop — GitHub builds from what's pushed, and the installer stamps that commit (shows in About & help), so every bug report says exactly which code it was
+**Fresh first launch (wipe), if needed:** close the app, rename `%APPDATA%\sendaswing-desktop` to
+`sendaswing-desktop.backup-<date>` (nothing is deleted), open the app, test, then rename it back.
 
-**Fresh-install rehearsal (so first launch looks right for staff)**
-- [ ] 7. Close the app. Rename `%APPDATA%\sendaswing-desktop` to `sendaswing-desktop.backup-2026-12-xx` (like you did Dec 1) — this keeps your profiles/settings safe, nothing is deleted
-- [ ] 8. `npm run dev` → walk through first launch: pick a **new empty** Swing Database folder (not your real one) · create a profile with **no email** (name + right/left-handed only) · bag optional · the Scorecard intro and Capture tips show once
-- [ ] 9. Close, then rename the backup folder back to `sendaswing-desktop` to get your own data back
+**Before each version push:** Claude writes the **tester note** and the **patch notes**.
 
-**Bay PCs at Granite Links (look, don't install yet)** — write the answers in AI-NOTES or tell Claude
-- [ ] 10. For each bay: Windows version · can you install programs (admin password?) · which cameras are plugged in (USB 3?) · internet works · which sim is on screen (**Trackman TPS or Trackman Range**) and on which monitor · is the PC left on / shared with other software · **Smart App Control** on or off (Windows Security → App & browser control) — the installer is now **signed**, so it should install either way; note it anyway
-
-**Build it — GitHub does it, nothing to switch off on your PCs** (how it works: AI-NOTES §3b)
-- [ ] 11. **One-time:** on github.com/sendaswing/Sendaswing-Desktop → **Settings → Secrets and variables → Actions → New repository secret**, add these 5 (names exactly as written):
-  - `AZURE_TENANT_ID` = `ea34949f-f5fd-4f4f-bb41-f8c8cfa5924c`
-  - `AZURE_CLIENT_ID` = `31ab2750-c6e9-402f-940e-d2d018c0c88b`
-  - `AZURE_CLIENT_SECRET` = the secret from Azure (sendaswing-build-signer → Certificates & secrets; shown once — if lost, make a new one)
-  - `MAIN_VITE_RELAY_TOKEN` and `MAIN_VITE_GDRIVE_API_KEY` = copied from `.env` on the laptop
-- [ ] 12. **Build:** GitHub → **Actions** → **Build Windows installer** → **Run workflow**. About 10–15 min. Green tick → open the run → **Artifacts** → download `Sendaswing-Desktop-installer` (a zip with `Sendaswing-Desktop-1.0.0-beta.1-win-x64.exe`). Red ✗ → copy the red step's text to Claude
-- [ ] 13. Install it on **BEEF** and the laptop. Windows should show publisher **Brendan Barry** (no "unknown publisher"). A brand-new signature can still get one SmartScreen "Windows protected your PC" for the first few weeks — **More info → Run anyway**; it fades as installs build reputation. Right-click the .exe → Properties → **Digital Signatures** shows Brendan Barry. Then spot-check: first launch · Home · Capture (both cameras, Standard + Buffered) · Import · scrubbing · Library · Scorecard · About & help shows the build
-- [ ] 14. Claude writes the **one-page tester note**: how to install, how to log in/out, what to try, how to report a problem (Copy diagnostics + the log)
+**Build:** commit + push, then GitHub → **Actions** → **Build Windows installer** → **Run workflow**
+(or push the tag `v<version>`). ~10–15 min → **Artifacts** → `Sendaswing-Desktop-installer`. Red ✗ → copy the red step's text to Claude.
 
 ---
 
-## 2. Ship Beta 1 · Mon Dec 14
+## Beta testing list (staff + you)
 
-- [ ] Put the installer on GitHub as release `v1.0.0-beta.1` (Claude can draft the release notes + known limits). Pushing the tag `v1.0.0-beta.1` also starts the GitHub build by itself
-- [ ] Install on your **home sim** first, then the **2 bays at Granite Links**
-- [ ] On each bay: Settings → Launch Monitors → **Read the sim screen** → pick **Trackman TPS** or **Trackman Range** (it starts on GSPro) → **Check tiles now**
-- [ ] Hand it to **staff first**: they make their own profiles, use it for real, tell you directly what's wrong, and pile up swings (a good stress test)
-- [ ] Semi-private location after the first round of fixes (needs the phone-relay change in section 5 first)
-
----
-
-## 3. Beta testing list (staff + you)
-
-Tick what works. Anything broken → **Bugs found** below, written like:
+Remove a line once it works. Anything broken → **Bugs found** below, written like:
 *PC · who was logged in · what you did · what you expected · what happened · how often* — plus **Copy diagnostics** (Settings → About & help) and the `main.log` from **Open log folder**.
 
 ### Install + first launch
@@ -64,11 +36,9 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 - [ ] Title bar says **Beta 1**; About & help shows the version, build, log file
 
 ### Log in, log out, profiles
-- [ ] Launch with nobody "staying signed in" → the **Who's hitting?** list shows every golfer with their rating medallion (or "No score yet")
-- [ ] Log in from: the list at launch · Home's gold **Log in** banner · **Switch** · Capture's gold player box
-- [ ] **Log out** on Home → gold banner, Capture box turns gold, swings save as Guest
-- [ ] Leave a bay alone 30 min → the golfer is logged out (toast says so). Hitting balls / saving swings keeps them logged in
-- [ ] "Keep me signed in on this PC" (for your own PC) skips the list next launch
+- [ ] **Stay signed in + one-click switch (Dec 4):** launch → opens as **Guest** (no list in the way) unless a golfer is set to **Open the app as me on this PC** (Log in list, or their Profile) — only one golfer per PC · log 2–3 golfers in → each shows as a button in Home's header and Capture's footer → one click switches, no sign-in again · **Guest** button → Guest; hover a golfer's button → × signs them out on this PC · Home with no one logged in keeps the header ("Guest", small **Log in** link) · **Sign out** on Home takes the golfer off the list
+- [ ] Log in from: Home's **Log in** link or **+** · Capture's **+** · the **Who's hitting?** list shows every golfer with their rating medallion
+- [ ] Leave a bay alone 30 min → back to Guest (toast says so), the golfer stays one click away. Hitting balls / saving swings keeps them active. The "open as me" golfer is never switched
 - [ ] New player from the list: no email needed, handed required
 - [ ] Same email on two profiles is refused
 - [ ] Rename a golfer on the Profile tab → their swing folder is renamed, swings + Scorecard still show
@@ -121,7 +91,9 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 ### Library, Home, Settings
 - [ ] Library opens on Pro Library; downloads work; Favorites filters; My Folder
 - [ ] Home: today's swings, earlier days, golfer filter, right panel widgets collapse
+- [ ] **Home shows the logged-in golfer's sessions (Dec 4):** log in → Today and Earlier show only your swings · logged out → only Guest swings · **All golfers** or another golfer can still be picked, and that lasts until someone logs in or out (also after a restart it starts on the logged-in golfer)
 - [ ] Settings groups open/close and are remembered
+- [ ] **One look everywhere (Dec 4):** every screen is forest green + gold like the Scorecard (Capture, Analyze, Library, Settings, Import, Compare, first launch) · Library and Settings have the gold banner header · the left tab panel is a bit bigger · art icons: My Folder + Folders (video folder), Launch Monitors + the Capture light (screen scan), Analyze's Angle tool (gold angle)
 - [ ] **Window fits the screen (Dec 3):** 4K projector looks like a 1080p screen (everything 2× bigger) · drag to another screen → resizes to suit · Settings → General → **Interface size** · opens where you left it
 
 ### Stress (let the beta run)
@@ -131,6 +103,16 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 
 ### Bugs found
 *(what you did → what happened; Claude moves fixed ones to AI-NOTES)*
+
+- **BEEF Dec 5 — fix built, check it:** grades were way too low → gentler accuracy (a 10% miss ≈ 80, 15% ≈ 65; within 3 yd = 100), the target no longer jumps after one soft swing, a solid hard swing that flies long counts half, all-time rating takes off ¼ of the spread (not ½) and climbs easier under 80. Your Dec 5 session re-graded: 70 → 87, all-time 57 → 83; the friend's (with tops) 53 → 70.
+- **BEEF Dec 5 — fix built, check it:** a new golfer's shots went to the golfer already logged in → signing up/logging in makes them the golfer hitting now. Profile list: **one click = that golfer is hitting**, newest players at the top (Who's hitting list too).
+- **BEEF Dec 5 — fix built, check it:** **New golfer** only offered to link the last account → the sign-up window opens signed out every time.
+- **BEEF Dec 5 — fix built, check it:** screen reading counted one swing twice (carry misread) → the same ball speed + launch + spin within 30 s updates that shot instead; reads under 20 mph (putts, ghosts) are skipped; a carry that can't be real for the ball speed is dropped and worked out (*).
+- **BEEF Dec 5 — built, check it:** pick a club → the Scorecard map shows only that club, fresh (history off), with **"8i · target 134 yd"** before the first swing (a club you haven't hit = a starting guess from your speed). The This club box shows the target too.
+- **BEEF Dec 5 — built, check it:** Buffered capture: replay in Analyze, then **back to Capture after 10 s** (Settings → Capture → Then back to Capture: 5–30 s or Stay in Analyze). Touching Analyze keeps it there.
+- **BEEF Dec 5 — built, check it: scoring model 3.1 (D31).** Hit a few shots: the grades should stay put when you hit more, switch golfers and come back, or restart the app. Fixing a shot's club regrades only that shot. A new file `scorecard-master-3.1.json` appears in the Swing Database folder (the old `scorecard-master.json` is left alone). "Costing you the most" won't show this version (the 3.1 baseline is empty until the next release condenses real data).
+- **BEEF Dec 5 — built, test against screen reading:** **Read a window** — Settings → Launch Monitors → Read the sim screen → **Or read one window** → pick **GSPro x Foresight Sports & Bushnell Golf** (Shot Data tab showing) → Check tiles now → hit shots with GSPro full-screen on top of it. Don't minimize the connector. Compare with picking the screen GSPro is on. Carry comes from the Visual Data window instead (pick that window to try it); club numbers fill in if you Enable Club Data in the connector.
+- **BEEF Dec 5 — built, check it:** "What happened" says **ball speed** (not swing speed) when the sim shows no club speed · Scorecard header shows **Reading the sim screen** instead of "Scan screen · soon" · `main.log` names the club picked for each screen-read shot.
 
 - **GLGC Dec 3 — fix built, check it at the bay:** 9-iron shots with a high smash (1.37–1.43) got no grade → now graded; only a truly impossible smash is ignored, and the shot is still graded.
 - **GLGC Dec 3 — fix built, check it at the bay:** Trackman numbers lost their decimal point (972 for 97.2) or minus sign → screen is now read in black and white, decimals put back, a wrong side number no longer throws the whole shot away.
@@ -150,34 +132,33 @@ Tick what works. Anything broken → **Bugs found** below, written like:
 
 ---
 
-## v1.0.1 — started Dec 3 (separate branch, doesn't touch Beta 1)
+## Send a Swing lessons in the app (built Dec 4, set up + test)
 
-Work happens on the GitHub branch **claude/v1.0.1**, so the Beta 1 installer is never affected.
-Merge it into main only after Beta 1 has shipped.
-- [x] Sim tab placeholder ("Coming soon") + the handoff note for the GPT simulator build: `docs/SIM-INTEGRATION.md`
-- [x] Online profile placeholder card on the Profile tab
-- [x] **Clean up old swings** setting (Settings → Folders, off by default): unstarred videos older than 30 days go to the Recycle Bin
-- [x] Online profiles live on **sendaswing.com** (WordPress), login = your site account — plan in `docs/ONLINE-PROFILES.md`
-- [x] **Terms & Conditions:** new profiles tick "I agree to the Terms & Conditions" (the terms say 18+ use; no separate age box). Older profiles are asked, not blocked. **Read the draft wording** (tap the link on the profile form) and tell Claude what to change
-- [x] Plan: **one account** — sign up on the site or in the app (same email, name, terms); the other side picks it up
-- [x] Website: Terms updated (18+, one account, usernames, leaderboards/tournaments) + sign-up form has the Terms checkbox
+The SaS tab is now: **Get a lesson · My lessons · Learn · Coach inbox · Website**. Three one-time set-up steps, then a test order:
+- [ ] **Website plugin:** upload **Sendaswing Connect 0.4.0** (`Claude outputs\sas-connect-0.4.0.zip`) on sendaswing.com → Plugins → Add New → Upload → *Replace current*
+- [ ] **Stripe key:** Stripe → Developers → API keys → **Create restricted key**, give it *Checkout Sessions: Write*, paste it in sendaswing.com → **Settings → Sendaswing Lessons**. Also check *Email new lessons to* and add `sendaswing` under *Coach usernames* if that account isn't a site admin
+- [ ] **Relay:** copy the **Relay lesson secret** from that same page → Cloudflare → the Worker → Settings → Variables and Secrets → add secret **LESSON_SECRET**; paste the new `relay/worker.js` in the editor and Deploy. In R2 → the bucket → Lifecycle: make the 1-day rule apply to prefix `s/` only and add a **30-day** rule for prefix `l/`
+- [ ] **Test:** `npm run typecheck:node` + `npm run typecheck:web`, `npm run dev` → SaS → Get a lesson as a test golfer → pay $10 → swings upload → your **Coach inbox** (as sendaswing) → Download swings → Send to golfer with any video → the golfer's My lessons → Watch. Refund the $10 in Stripe
+- [ ] Coach inbox: choose your Google Drive **Swing Submissions** folder (Drive for desktop) so lessons also land in the golfer's private folder on the member page
+- [ ] Ideas next: Learn tab with your numbered lesson library · lesson add-ons · send-the-lesson export from Analyze (drawings + voice) instead of V1 + Streamlabs
+
+## Online accounts + website (in v1.0.1)
+
+Merged into main Dec 3; the **Sendaswing Connect** plugin (0.3.0) is **live** on sendaswing.com (sign-up pop-up, usernames, leaderboards, member hub).
+- [ ] **Try it against the live site:** take `MAIN_VITE_SAS_SITE` out of `.env` (if it's there), `npm run dev` → **New golfer · sign up or log in** → create a test account → the profile is named by the username · your **member home** on sendaswing.com shows the Scorecard summary after a few shots
+- [ ] Website homepage section ("Have a golf simulator? Download Sendaswing Desktop", `sas-desktop-section.html`): goes live once an installer is posted for download
 - [ ] Website: look over the 3 **draft** pages (Sendaswing Desktop, Leaderboards, Tournaments) → publish + add to the menu when ready
-- [x] **Email + username required** on profiles; the username shows on leaderboards (older beta profiles are asked when next edited)
-- [x] Website can run the **Sendaswing Connect** plugin (it's on the staging copy and works)
-- [ ] **Try Log in with sendaswing.com** (on the branch): in `.env` add `MAIN_VITE_SAS_SITE=https://staging-0dfc-sendaswing.wpcomstaging.com`, run `npm run dev`, Who's hitting? → **Log in with sendaswing.com**
-- [ ] When happy: Claude installs the plugin on the live site and puts the leaderboard codes on the Leaderboards page
 - [ ] Guest: should guest **swing videos** also be cleared (Scorecard shots already aren't kept)?
-- [ ] **Screen-reading reports to sendaswing.com** (Brendan, Dec 4: **on in the beta, off switch in Settings**): each PC quietly sends what screen reading saw — sim, screen size, where the tiles were, misreads (no pictures, no golfer names) — so the reader can be improved for every setup. Needs a sas-connect plugin update + the app side. Mention it in the tester note
+- [ ] **Screen-reading reports to sendaswing.com** (Brendan, Dec 4: **on in the beta, off switch in Settings**): each PC sends what screen reading saw — sim, screen size, where the tiles were, misreads (no pictures, no golfer names). Claude builds it next (plugin update + app side)
 - [ ] Scorecard engine updates as beta testing finds them
 - [ ] Clean-up items (tell Claude which ones)
 
 ---
 
-## 4. After the beta → v1.0 · January
+## After the beta → v1.0 · January
 
 - [ ] Fix what testers report
 - [ ] **Home: filters + search** by tags and by student, like Library → Favorites
-- [ ] **Home theme:** forest green + gold, like the Scorecard — then the rest of the app (one look everywhere)
 - [ ] **Profile + scoring:** session summaries and the golfer's whole profile from the Scorecard · **records**: fastest ball speed, longest carry, highest score, number of 100s (per club and overall)
 - [ ] Scorecard: tune the grades on real sessions · hit a baseline session (every club) for your scratch numbers · check the grading on real misses (closed-face pulls etc.)
 - [ ] **Compare: impact marker** — mark impact on each clip so two swings line up at the same moment (today it matches clip progress)
@@ -186,14 +167,28 @@ Merge it into main only after Beta 1 has shipped.
 - [ ] Security tightening before strangers get the installer (Claude's list: Electron settings, what the app's windows may open)
 - [ ] Release notes + what was actually tested, published with **v1.0**
 
-## 5. Before the semi-private round
+## Before the semi-private round
 
 - [ ] **Phone upload keys per PC** — today every installer shares one relay password. Fine for your own PCs and Granite; before handing installers to people you don't know, each PC gets its own key (or phone upload is switched off in those builds)
 
-## 6. Later (v1.1 and on)
+## Business mode (after the beta) — how the app makes money
+
+**Free:** the full app, up to **3 golfer profiles per PC** — one golfer (plus family) at home, who may also buy online lessons.
+**Business mode:** a paid license on sendaswing.com for **4+ profiles per PC** (unlimited) — coaches, courses, places with lots of golfers.
+
+- [ ] **License on sendaswing.com:** bought and checked through the website (the same account system as golfer log-in); the limit is enforced there, not only in the app (the app's code is public)
+- [ ] **Offline grace:** a licensed PC keeps working without internet for a while (e.g. checked every 7 days), so a lesson never stops
+- [ ] **License admin = the buyer's sendaswing.com account:** the business owner (coach/course) must be **signed in to their sendaswing.com account when buying** the license; that account becomes the license's **admin**. Activating the license on a PC means the admin signs in there. The admin sees **every** golfer and swing linked to the license
+- [ ] **Students:** every other golfer profile on a licensed PC is a **student** of that business, linked to its license on sendaswing.com
+- [ ] **Each golfer sees only their own swings** (and Guest swings) — Home, Library, Analyze, Scorecard
+- [ ] **Home: the business/coach can switch to any golfer linked to their license**; students can't pick other golfers (the logged-in-golfer default is already built)
+- [ ] **Settings (admin only): golfers stay signed in on this PC** — on = one-click switching for everyone signed in (as now); off = golfers sign in each time
+- [ ] Beta sites (Granite Links, beta testers) over 3 profiles when this lands get a free license
+
+## Later (v1.1 and on)
 
 - **v1.1 — send the lesson:** export a swing with drawings + voice-over · a one-takeaway card (observation, drill, what to check next time) · hand it to sendaswing.com · first / best / latest swing for the session
-- **v1.1:** "I'm a coach / I'm a student" choice at first launch · Send a Swing upload tab (swings + lesson notes, with the website rebuild; payments later)
+- **v1.1:** "I'm a coach / I'm a student" choice at first launch
 - **v1.2:** Students tab (built on today's profiles) · first-vs-latest comparison · coaches pay to see students looking for a coach
 
 ---
@@ -210,6 +205,11 @@ Merge it into main only after Beta 1 has shipped.
 - Import: pick an FO + DL pair and open them side by side
 
 **Scorecard**
+- Read two windows at once (connector Shot Data for launch / start line / spin axis + Visual Data for carry) — after the window-vs-screen test
+- Scoring model 3.2 (D31): once real (non-test) shots build up in `scorecard-master-3.1.json` on BEEF / bbgolf / the Granite bays, study them (flagged `x` shots, how targets settle, the plausibility limits), tune, `npm run baseline -- <masters> 3.2`, bump MODEL_VERSION. Later: merge masters across PCs from the online records
+- Trackman at GLGC: numbers screen on its own display, then Check tiles now (send a screenshot of it first)
+- Impact graphics like the GSPro Visual Data window: from above (start line, curve), spin axis, from the side (launch, spin loft), with your usual as a ghost line (Dec 5)
+- Keep buffered capture armed behind Analyze during the replay, so a swing hit then isn't missed
 - Combine test (button already says Coming soon) · pop-out Scorecard window
 - Estimate clubs a golfer hasn't hit yet · group no-club shots by their numbers
 - Scorecard that teaches itself: shots from every bay go to sendaswing.com, scoring re-tunes, every app updates · live stats page
@@ -238,12 +238,13 @@ Merge it into main only after Beta 1 has shipped.
 
 ---
 
-## Known limits in Beta 1 (tell testers)
+## Known limits (tell testers)
 
 - The installer is signed (Brendan Barry). Windows SmartScreen may still say "Windows protected your PC" for the first few weeks while the signature builds reputation → **More info → Run anyway**
 - Drawings are cleared when the app restarts (on purpose)
 - Compare lines clips up by progress, not by impact
 - Screen reading starts set to GSPro — pick Trackman on the bays
+- Screen-reading reports go to sendaswing.com (no pictures, no golfer names); Settings can turn them off
 - Phone upload uses one shared relay key (fine for staff PCs)
 - Mac / Linux not tested
 
@@ -255,12 +256,11 @@ Merge it into main only after Beta 1 has shipped.
 
 ## Still to decide (after v1)
 
-- Lesson notes fields for the Send a Swing tab
-- Folder name for student submissions in Drive
 - Launch offer: how many, deadline, when
 - Coach pricing: pay to see the student list, or a trial
 - Rating tier names and cut-offs
+- Business mode: how profiles are counted (active golfers in the last 30 days, or profiles that exist) · license per PC, per coach, or both · price · how long the offline grace lasts · Guest use on free PCs (a coach could run every lesson as Guest)
 
 ## Already decided (don't revisit)
 
-Dates in folders use dashes (`2026-12-01`) · Clubs are the badge set: each player has a bag, files are named by the exact club (`7i-FO-01`), every club is graded and learns on its own · MIT open-source license · Swing Database: one folder, Golfer → Date · Pro Library reads your public Drive folder · Phone upload goes through the Cloudflare relay only · Library keeps Favorites + Pro Library + one folder · SaS tab shows the live website until after v1 · Beta order: home sim → Granite Links (staff first) → semi-private · Drawings last for the app run only · Imports and phone videos stay with the golfer they were started for · Email optional on profiles in Beta 1 (**required from v1.0.1, with a username**), right/left-handed required · Golfers log out after 30 min idle unless they stay signed in · **No coach PIN** (Dec 2) · Read the sim screen is **on by default** (Dec 2) · Every Standard recording is converted to the studio format at its real frame rate · **Installers are built by GitHub and signed with Azure** in your name (Dec 3) — no building on bbgolf or BEEF, no Smart App Control changes · Screen-reading popups: none until new numbers are read, each warning once per run (Dec 3) · Analyze shows only shots tied to the swing(s) open (Dec 3) · Scorecard mini window (always on top, 4 versions) instead of pinning the whole app on top (Dec 3) · Screen-reading reports to sendaswing.com: **on in the beta, can be turned off in Settings** (Dec 4)
+Dates in folders use dashes (`2026-12-01`) · Clubs are the badge set: each player has a bag, files are named by the exact club (`7i-FO-01`), every club is graded and learns on its own · MIT open-source license · Swing Database: one folder, Golfer → Date · Pro Library reads your public Drive folder · Phone upload goes through the Cloudflare relay only · Library keeps Favorites + Pro Library + one folder · SaS tab = Send a Swing lessons in the app (Dec 4): swings → Quick/Pro/Elite → goals + notes (no miss checkboxes, the Scorecard goes along) → public/private → Stripe; your Coach inbox downloads them and copies to the golfer's Drive folder · Beta order: home sim → Granite Links (staff first) → semi-private · Drawings last for the app run only · Imports and phone videos stay with the golfer they were started for · Email optional on profiles in Beta 1 (**required from v1.0.1, with a username**), right/left-handed required · Golfers log out after 30 min idle unless they stay signed in · **No coach PIN** (Dec 2) · Read the sim screen is **on by default** (Dec 2) · Every Standard recording is converted to the studio format at its real frame rate · **Installers are built by GitHub and signed with Azure** in your name (Dec 3) — no building on bbgolf or BEEF, no Smart App Control changes · Screen-reading popups: none until new numbers are read, each warning once per run (Dec 3) · Analyze shows only shots tied to the swing(s) open (Dec 3) · Scorecard mini window (always on top, 4 versions) instead of pinning the whole app on top (Dec 3) · Screen-reading reports to sendaswing.com: **on in the beta, can be turned off in Settings** (Dec 4) · **Business mode** (Dec 4): free = 3 profiles per PC, paid license on sendaswing.com = 4+; offline grace; the sendaswing.com account signed in when buying the license is its admin and sees everyone linked to it; the other golfers on licensed PCs are its students; each golfer sees only their own (and Guest) swings; Home shows the logged-in golfer's sessions by default

@@ -294,7 +294,7 @@ export function ImportView({ initialPath, onClose }: ImportViewProps) {
       <div
         className={cn(
           'h-full flex flex-col items-center justify-center gap-4 m-6 rounded-xl border-2 border-dashed transition-colors',
-          isDragOver ? 'border-accent-400 bg-accent-500/10' : 'border-white/10'
+          isDragOver ? 'border-gold-400 bg-gold-500/10' : 'border-white/10'
         )}
         onDragOver={(e) => { e.preventDefault(); setIsDragOver(true) }}
         onDragLeave={() => setIsDragOver(false)}
@@ -352,7 +352,7 @@ export function ImportView({ initialPath, onClose }: ImportViewProps) {
 
           {phase === 'converting' && (
             <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center gap-3">
-              <Loader2 size={22} className="animate-spin text-accent-400" />
+              <Loader2 size={22} className="animate-spin text-gold-400" />
               <div className="text-white/80 text-sm">Converting… {Math.round(progress * 100)}%</div>
               <div className="w-64 h-1.5 rounded bg-white/10 overflow-hidden">
                 <div className="h-full bg-accent-500 transition-[width] duration-150" style={{ width: `${progress * 100}%` }} />
@@ -419,9 +419,9 @@ export function ImportView({ initialPath, onClose }: ImportViewProps) {
 
             <div className="flex-1" />
             <div className="font-mono text-[11px] text-white/50 tabular-nums">
-              <span className="text-accent-400">{fmtTime(inPoint, fps)}</span>
+              <span className="text-gold-400">{fmtTime(inPoint, fps)}</span>
               <span className="mx-1 text-white/25">→</span>
-              <span className="text-accent-400">{fmtTime(outPoint, fps)}</span>
+              <span className="text-gold-400">{fmtTime(outPoint, fps)}</span>
               <span className="mx-2 text-white/25">|</span>
               {fmtTime(currentTime, fps)} / {fmtTime(info?.duration ?? 0, fps)}
             </div>

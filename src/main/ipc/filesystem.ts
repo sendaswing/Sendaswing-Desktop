@@ -4,7 +4,7 @@ import type { Dirent } from 'fs'
 import { readFile, readdir, stat, statfs } from 'fs/promises'
 import { join, extname } from 'path'
 import { getRecordingsDir } from './settings'
-import { TOUR_FOLDER } from './swingStore'
+import { TOUR_FOLDER, LESSONS_FOLDER } from './swingStore'
 
 const VIDEO_EXTS = new Set(['.mp4', '.mov', '.webm', '.m4v', '.avi'])
 
@@ -39,6 +39,7 @@ async function listRecordings(): Promise<RecordingFile[]> {
       const full = join(dir, e.name)
       if (e.isDirectory()) {
         if (relDir.length === 0 && e.name.toLowerCase() === TOUR_FOLDER.toLowerCase()) continue
+        if (relDir.length === 0 && e.name.toLowerCase() === LESSONS_FOLDER.toLowerCase()) continue
         if (relDir.length < 2 && !e.name.startsWith('.')) await walk(full, [...relDir, e.name])
       } else if (e.isFile() && VIDEO_EXTS.has(extname(e.name).toLowerCase())) {
         try {

@@ -22,6 +22,7 @@ import { pairedStart } from '../replay/pairedStart'
 import { usePlayerStore } from '../../store/playerStore'
 import type { Clip } from '../../types/clip'
 import { noteSwing } from '../scorecard/swingLink'
+import { cancelReplayReturn, scheduleReplayReturn } from './replayReturn'
 
 export interface ArmSlot {
   index: number
@@ -150,6 +151,7 @@ class Controller {
     this.updateStatus()
 
     if (autoReplay) {
+      cancelReplayReturn() // a new swing: the previous replay's timer would cut this one short
       // Jump to Analyze now; it shows "Saving swing…" until the clip is ready
       useAnalysisStore.getState().setPendingImportPath(null)
       ui.setRoute('analyze')
@@ -200,7 +202,11 @@ class Controller {
     // Tie it to the launch-monitor shot hit with it (Scorecard → Analyze footer)
     if (clips.length) noteSwing(clips.map((c) => c.filePath), strikeAt, player ?? null, `swing ${swingNumber}`)
 
-    if (autoReplay && clips[0]) this.openInAnalyze(clips)
+    if (autoReplay && clips[0]) {
+      this.openInAnalyze(clips)
+      // …then back to Capture for the next swing unless Analyze gets used (Settings, Dec 5 2026)
+      scheduleReplayReturn()
+    }
 
     this.processingCount--
     this.updateStatus()

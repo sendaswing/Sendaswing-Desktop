@@ -153,7 +153,7 @@ export function RightVideoPanel() {
     <div className="flex flex-col h-full">
       <div
         ref={containerRef}
-        className={`relative flex-1 min-h-0 bg-black overflow-hidden transition-shadow ${isDragOver ? 'ring-2 ring-inset ring-accent-400/60' : ''}`}
+        className={`relative flex-1 min-h-0 bg-black overflow-hidden transition-shadow ${isDragOver ? 'ring-2 ring-inset ring-gold-400/60' : ''}`}
         style={{ cursor: isPanning ? 'grabbing' : undefined }}
         onDragOver={(e) => { e.preventDefault(); setIsDragOver(true) }}
         onDragLeave={() => setIsDragOver(false)}
@@ -238,7 +238,7 @@ export function RightVideoPanel() {
         {rightClip && effectivelyLoaded && (
           <div className="absolute top-2 right-2 flex items-center gap-1">
             {rightClip.cameraAngle && (
-              <span className="bg-accent-500/80 text-black text-xs font-bold px-1.5 py-0.5 rounded">{rightClip.cameraAngle}</span>
+              <span className="bg-gold-500/90 text-black text-xs font-bold px-1.5 py-0.5 rounded">{rightClip.cameraAngle}</span>
             )}
             {rightClip.club && (
               <span className="bg-white/20 text-white text-xs px-1.5 py-0.5 rounded">{clubLabel(rightClip.club)}</span>
@@ -362,7 +362,7 @@ function RightClipPicker() {
               className="text-left px-2 py-1.5 rounded bg-white/5 hover:bg-white/10 text-xs text-white/60 hover:text-white/90 transition-colors flex items-center gap-2"
             >
               <span className="truncate flex-1">{c.name}</span>
-              {c.cameraAngle && <span className="text-accent-400 font-mono shrink-0">{c.cameraAngle}</span>}
+              {c.cameraAngle && <span className="text-gold-400 font-mono shrink-0">{c.cameraAngle}</span>}
             </button>
           ))}
         </div>

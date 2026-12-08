@@ -47,11 +47,23 @@ export interface LmShot {
   club: string
   /** The club as the monitor named it ("I7", "7Iron", "7 Iron") */
   clubRaw?: string
+  /**
+   * Club read off the sim's screen (screen reading only, Dec 4 2026). A
+   * SUGGESTION, never used to file the shot: the renderer asks "Switch to 7i?"
+   * when no club is picked in Sendaswing.
+   */
+  simClub?: { club: string; raw: string }
   metrics: LmMetrics
   /** Anything else worth keeping (backspin, sidespin, apex in other units …) */
   extra?: Record<string, string | number>
   /** ISO time it arrived (or the time in the file, for imports) */
   at: string
+  /**
+   * Screen reading only (Dec 5 2026): the previous shot read again with settled
+   * numbers (same ball speed, launch, spin). The renderer updates that shot
+   * instead of adding a new one.
+   */
+  updates?: boolean
 }
 
 export type ConnectorId = 'openConnect' | 'garmin' | 'http' | 'folder' | 'file' | 'screen'
@@ -123,8 +135,9 @@ export const DEFAULT_LM_CONFIG: LaunchMonitorConfig = {
   http: { enabled: false, port: 2485, allowLan: false },
   folder: { enabled: false, dir: '' },
   // Read the sim screen is ON by default (Brendan, Dec 2 2026): the Scorecard fills in on any
+  // (Dec 4 2026: sim 'auto' = work out which sim it is from the screen, never assume GSPro)
   // sim PC with no setup. Turn it off or pick another way in, Settings → Launch Monitors.
-  screen: { enabled: true, sim: 'gspro', displayId: '', metric: false },
+  screen: { enabled: true, sim: 'auto', displayId: '', metric: false },
   clubFrom: 'monitor',
   triggerCapture: false,
   triggerLatencyMs: 1500
@@ -166,7 +179,7 @@ export function cleanLmConfig(raw: unknown): LaunchMonitorConfig {
     screen: {
       // On unless it was switched off (a fresh install has no setting yet → on)
       enabled: r.screen?.enabled !== false,
-      sim: ['gspro', 'trackman-tps', 'trackman-range', 'auto'].includes(String(r.screen?.sim)) ? String(r.screen!.sim) : 'gspro',
+      sim: ['gspro', 'trackman-tps', 'trackman-range', 'gspro-connect', 'auto'].includes(String(r.screen?.sim)) ? String(r.screen!.sim) : 'auto',
       displayId: typeof r.screen?.displayId === 'string' ? r.screen.displayId : '',
       metric: r.screen?.metric === true
     },

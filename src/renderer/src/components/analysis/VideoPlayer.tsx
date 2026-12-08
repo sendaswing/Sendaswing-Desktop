@@ -136,7 +136,7 @@ export function VideoPlayer({ clipPath, clipDuration }: VideoPlayerProps) {
     <div className="flex flex-col h-full">
       <div
         ref={containerRef}
-        className={`relative flex-1 min-h-0 bg-black overflow-hidden transition-shadow ${isDragOver ? 'ring-2 ring-inset ring-accent-400/60' : ''}`}
+        className={`relative flex-1 min-h-0 bg-black overflow-hidden transition-shadow ${isDragOver ? 'ring-2 ring-inset ring-gold-400/60' : ''}`}
         style={{ cursor: isPanning ? 'grabbing' : undefined }}
         onDragOver={(e) => { e.preventDefault(); setIsDragOver(true) }}
         onDragLeave={() => setIsDragOver(false)}

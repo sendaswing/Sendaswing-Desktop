@@ -71,13 +71,13 @@ function ShotStrip({ item, count, onOpen, open }: { item: ClipShot; count: numbe
     <button
       data-scorecard-strip
       onClick={onOpen}
-      className={cn('flex items-center gap-3 min-w-0 max-w-full h-9 pl-1.5 pr-2.5 rounded-full border text-left', open ? 'bg-white/[0.08] border-accent-400/50' : 'bg-white/[0.04] border-white/10 hover:bg-white/[0.07]')}
+      className={cn('flex items-center gap-3 min-w-0 max-w-full h-9 pl-1.5 pr-2.5 rounded-full border text-left', open ? 'bg-white/[0.08] border-gold-400/50' : 'bg-white/[0.04] border-white/10 hover:bg-white/[0.07]')}
       title="Scorecard details for this swing"
     >
       <span className={cn('w-7 h-7 rounded-full border flex items-center justify-center text-xs font-bold tabular-nums shrink-0', total === undefined ? 'border-white/15 text-white/30' : cn('border-current', gradeColor(total)))}>
         {total === undefined ? '—' : Math.round(total)}
       </span>
-      <Target size={13} className="text-accent-400 shrink-0" />
+      <Target size={13} className="text-gold-400 shrink-0" />
       <ClubBadge club={club} size={20} />
       <span className="text-xs font-semibold text-white/80 shrink-0">
         {isNoClub(item.shot.club) ? (g?.guess ? `${clubLabel(g.guess.club)}?` : 'No club') : clubLabel(item.shot.club)}

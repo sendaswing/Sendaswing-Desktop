@@ -1,6 +1,6 @@
 /**
  * The golfer's all-time rating (lib/scorecard/rating.ts), from every earlier
- * day (regraded, useScorecardHistory) plus today's live session.
+ * day (each shot's saved grade, useScorecardHistory) plus today's live session.
  */
 import { useEffect, useMemo } from 'react'
 import { useScorecardStore } from '../../store/scorecardStore'
@@ -49,7 +49,9 @@ function schedulePush(player: string, days: GradedDay[], rating: Rating): void {
   const api = (window as any).electronAPI?.online
   if (!api?.push) return
   const key = player.toLowerCase()
-  const summary = buildSummary(days, rating, profile.handedness, getScoringEngine()?.id ?? '')
+  // Engine + scoring model, e.g. "target-grade 3.1" (Dec 5 2026; grades from older models keep theirs)
+  const engine = getScoringEngine()
+  const summary = buildSummary(days, rating, profile.handedness, engine ? `${engine.id} ${engine.version}` : '')
   const sig = JSON.stringify(summary)
   const prev = lastPush.get(key)
   if (prev?.sig === sig) return

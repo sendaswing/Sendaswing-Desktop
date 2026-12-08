@@ -34,7 +34,7 @@ export function ScanIssuePopup() {
 
   return (
     <div className="fixed top-12 left-1/2 -translate-x-1/2 z-[60] w-[520px] max-w-[92vw]" data-no-global-hotkeys>
-      <div className={cn('rounded-xl border shadow-2xl backdrop-blur bg-[#0d1a14]/95 p-4 space-y-3', stop ? 'border-amber-400/60' : 'border-sky-400/40')}>
+      <div className={cn('rounded-xl border shadow-2xl backdrop-blur bg-forest-900/95 p-4 space-y-3', stop ? 'border-amber-400/60' : 'border-gold-500/40')}>
         <div className="flex items-start gap-3">
           {stop ? <AlertTriangle size={20} className="text-amber-300 shrink-0 mt-0.5" /> : <Info size={20} className="text-sky-300 shrink-0 mt-0.5" />}
           <div className="flex-1 min-w-0">

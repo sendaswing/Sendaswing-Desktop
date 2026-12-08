@@ -93,12 +93,25 @@ Core workflows the app supports:
   later launches, if the active player's `staySignedIn` is off (or it was a
   Guest session) ask "Who's hitting today?" (players, New player, Guest, plus a
   "Keep me signed in" switch).
-- **SaS tab** — sendaswing.com inside the app (`components/sas/SasView.tsx`), an
-  Electron `<webview>` (needs `webviewTag: true`) with its own saved session
-  `persist:sendaswing`. Main locks it down in `setupSasWebview` (no preload/Node,
-  https only, minimal permissions); popups to sendaswing.com load in the tab,
-  anything else opens in the default browser. AppShell keeps the view mounted
-  (hidden with `visibility`, never `display:none`, which reloads a webview).
+- **SaS tab** (rebuilt Dec 4 2026, Brendan; D30) — Send a Swing online lessons, native
+  (`components/sas/SasView.tsx`): **Get a lesson** (`GetLesson.tsx`: swings from the golfer's
+  Swing Database via `SwingPicker` (FO + DL of one swing = one swing) → Quick $10 / Pro $30 / Elite
+  $50 → handicap, goals, notes (no "type of miss" boxes: a Scorecard snapshot, `buildSummary`, goes
+  with the order) → public/private, pay), **My lessons** (`MyLessons.tsx`: status per order; Ready →
+  video saved to `<DB>/Lessons/<golfer>/<date> #<id> <Tier>/` and opened in Analyze), **Learn**
+  (`LearnPane.tsx`), **Coach inbox** (`CoachInbox.tsx`, only when the site says the account is the
+  coach: download swings, open in Analyze, send the analysis back), **Website** (`SiteView.tsx`:
+  the old webview, `persist:sendaswing`, locked down by `setupSasWebview`; AppShell keeps the tab
+  mounted, hidden with `visibility`, never `display:none`). Needs a linked sendaswing.com account
+  (`NeedAccount.tsx`). Store: `store/lessonStore.ts`. Main: `main/ipc/lessons.ts` (Stripe Checkout
+  in a small window `persist:sas-checkout`; uploads/downloads through the relay `/l/` in 50 MB parts
+  with tickets signed by the site; waiting uploads remembered in `<userData>/lessons-local.json`;
+  coach copies swings to the golfer's Google Drive private folder through Google Drive for desktop:
+  `<Drive folder>/<display name>/<date> - <Tier> #<id>/`). Site: `wordpress/sas-connect/lessons.php`
+  (plugin 0.4.0; Settings → Sendaswing Lessons holds the Stripe key, relay lesson secret, coach
+  email/usernames). Relay: `relay/worker.js` `/l/…` needs the secret `LESSON_SECRET`. The
+  `Lessons` folder in the Swing Database is skipped by every swing walker (`LESSONS_FOLDER`).
+  Videos never pass through sendaswing.com.
 - **Capture** — live webcam preview (multi-camera grid), record swings to disk,
   tagged by camera angle (FO = face-on, DL = down-the-line) and club. Two modes:
   **Standard** (countdown + Record/Stop) and **Buffered** (cameras keep a rolling
@@ -395,20 +408,41 @@ Core workflows the app supports:
   3–4 = 2×2); on Analyze it replays the swing — every angle of the latest
   buffered swing, all starting together at the replay speed, looping, kept in
   sync. Optional LIVE / REPLAY / FO·DL labels. Double-click = fullscreen.
-- **Scorecard mini window** (Dec 3 2026, `components/scorecard/mini/`) — a
-  small frameless box that stays on top of the sim (`setAlwaysOnTop(true,
-  'screen-saver')` for window name `sas-scorecard-mini` in `src/main/index.ts`;
-  no taskbar button). Opened with the sidebar **Mini** button or the strip's
-  picture-in-picture button. Built like the Stream window (window.open, same
-  JS realm, inline styles, reads the Scorecard store only). Four versions on
-  its top bar: all-time · session · last shot · all three; version + position
-  in localStorage `sas-mini-scorecard`; changing version reopens it at the new
-  size in the same spot. Title `SaS Scorecard` is how screen reading knows it.
-  **Screen reading pauses while any Sendaswing window that is focused or on
-  top covers the sim's tile areas** (`coveredByUs` in `screenScan.ts`; the mini
-  window shows "Over the sim's numbers — drag me aside"), and a problem found
-  on a shot read must repeat on the next read before the popup opens
+- **Scorecard overlay** (Dec 4 2026, replaces the Dec 3 mini box and its four
+  versions; files still `components/scorecard/mini/`, window name
+  `sas-scorecard-mini`, title `SaS Scorecard`) — ONE round, see-through widget
+  over the sim, made for one-screen bays (sim in **borderless windowed**;
+  Sendaswing stays open behind it on Capture so Buffered capture + trigger mic
+  keep saving swings — don't minimize it). Just the circle (Dec 4, 2nd pass):
+  centre disc drawn like the INVERSE club badge (gold fill, dark-green serif
+  score, small label above); four rings, one colour per score (Last shot gold,
+  This club green, Session blue, All-time coral); the score in the middle gets
+  the thicker ring hugging the disc, the rest keep their order outside;
+  outlined "SES 76" labels at ~11:30; a small club circle (ClubBadge) attached
+  outside the rings bottom-right; rotate (top-left) and close (top-right)
+  buttons float outside the rings. Only the rings and `data-hit` parts take
+  the mouse. Drag by the centre. Main (`src/main/index.ts`): `transparent`, `focusable:
+  false` (never steals focus from the sim), `setAlwaysOnTop(true,
+  'screen-saver')`, `setContentProtection(true)` (left out of screen captures,
+  so screen reading reads the sim through it — `coveredByUs` ignores it; OBS
+  won't show it either), click-through outside the circle
+  (`setIgnoreMouseEvents(true, {forward:true})`, renderer flips it with
+  `overlay:click-through` on mousemove). Sidebar **Mini** button / the strip's
+  picture-in-picture button open it. Position + centre score in localStorage
+  `sas-mini-scorecard`. Screen reading still pauses while the MAIN Sendaswing
+  window is focused over the sim's tile areas (`coveredByUs`), and a problem
+  found on a shot read must repeat on the next read before the popup opens
   (`raiseSteady`).
+- **Screen reading: which sim + the club** (Dec 4 2026) — never assumes GSPro
+  (default sim `auto`). Each run the whole screen is read once and matched
+  against SIM_LAYOUTS (`identifySim` in `src/shared/screenTiles.ts`: tile
+  positions, tile names, number above/below label); what was found and where
+  the tiles were is saved in `<userData>/screen-scan.json` (`detected` per
+  display@size, `history`) and logged (`[scan]` in main.log). A confident match
+  beats the sim picked in Settings. The club shown on the sim (`findClubText`)
+  rides along as `LmShot.simClub` — a SUGGESTION only: with no club picked in
+  Sendaswing, `ClubSuggestPopup` asks "Switch to 7i?"; No = not again this run.
+  No popups ever for a missing club.
 - **Hotkeys** (rebindable in Settings): **Tab** toggles Live (Capture) ⇄
   Replay (Analyze); **S** on the Capture screen saves a buffered swing (or
   starts/stops a Standard recording). Handled in `hooks/useGlobalHotkeys.ts`.

@@ -16,6 +16,7 @@ import { registerGolferMoveHandlers } from './golferMove'
 import { registerAppInfoHandlers } from './appInfo'
 import { registerAutoCleanHandlers } from './autoClean'
 import { registerOnlineHandlers } from './online'
+import { registerLessonHandlers } from './lessons'
 
 export function registerIpcHandlers(win: BrowserWindow): void {
   registerRecordingHandlers()
@@ -35,4 +36,5 @@ export function registerIpcHandlers(win: BrowserWindow): void {
   registerAppInfoHandlers()
   registerAutoCleanHandlers(win)
   registerOnlineHandlers(win)
+  registerLessonHandlers(win)
 }

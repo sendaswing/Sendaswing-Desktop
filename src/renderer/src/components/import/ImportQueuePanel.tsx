@@ -38,7 +38,7 @@ export function ImportQueuePanel() {
     <div className="absolute bottom-4 right-4 z-50 w-80 rounded-lg border border-white/10 bg-surface-800/95 shadow-xl backdrop-blur">
       <div className="flex items-center gap-2 px-3 pt-2.5 pb-1.5">
         {running
-          ? <Loader2 size={14} className="animate-spin text-accent-400 shrink-0" />
+          ? <Loader2 size={14} className="animate-spin text-gold-400 shrink-0" />
           : failed.length > 0
             ? <AlertCircle size={14} className="text-red-400 shrink-0" />
             : <Check size={14} className="text-accent-400 shrink-0" />}

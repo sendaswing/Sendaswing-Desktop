@@ -63,7 +63,7 @@ export function PlaybackControls({
             onClick={() => { setSpeed(s); if (isPlaying) onPlay(s) }}
             className={cn(
               'px-1.5 py-0.5 rounded text-xs font-mono transition-colors',
-              playbackSpeed === s ? 'bg-accent-500/30 text-accent-400' : 'text-white/30 hover:text-white/60 hover:bg-white/5'
+              playbackSpeed === s ? 'bg-gold-500/30 text-gold-400' : 'text-white/30 hover:text-white/60 hover:bg-white/5'
             )}
           >
             {s}x

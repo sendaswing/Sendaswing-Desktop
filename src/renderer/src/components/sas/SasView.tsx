@@ -1,169 +1,118 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, RotateCw, X, Home, ExternalLink, Lock, WifiOff } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { Globe, GraduationCap, Inbox, Send, Video } from 'lucide-react'
+import { PageHeader } from '../common/PageHeader'
 import { cn } from '../../lib/utils/cn'
+import { usePlayerStore } from '../../store/playerStore'
+import { useLessonStore } from '../../store/lessonStore'
+import { useUiStore } from '../../store/uiStore'
+import { SiteView, SENDASWING_HOME } from './SiteView'
+import { GetLesson } from './GetLesson'
+import { MyLessons } from './MyLessons'
+import { CoachInbox } from './CoachInbox'
+import { LearnPane } from './LearnPane'
+import { NeedAccount } from './NeedAccount'
 
 /**
- * SaS tab: sendaswing.com inside the app.
+ * SaS tab (rebuilt Dec 4 2026, Brendan): Send a Swing online lessons, native in the app.
  *
- * Uses Electron's <webview> (not an iframe) so the site works even if it sends
- * "don't frame me" headers. The webview has its own saved session
- * (persist:sendaswing), so a student stays signed in between launches. The main
- * process locks it down (no Node, https only) and opens non-sendaswing.com
- * popups in the default browser — see setupSasWebview in src/main/index.ts.
+ *  Get a lesson  pick swings from the Swing Database → Quick / Pro / Elite → your game (handicap,
+ *                goals, notes; the Scorecard snapshot replaces the old "type of miss" boxes) →
+ *                public or private, pay (Stripe in a small window) → swings go up in the background
+ *  My lessons    every order with its status; Ready = the analysis video plays in Analyze
+ *  Learn         How to record, the tour swing library, your returned lessons
+ *  Coach inbox   only for the coach's account: download swings (Swing Database + the golfer's Drive
+ *                folder), open them in Analyze, send the analysis back
+ *  Website       sendaswing.com in a locked-down webview (the old SaS tab, SiteView.tsx)
  *
- * AppShell keeps this view mounted after the first visit (just hidden), so
- * switching tabs doesn't reload the page or lose a half-filled form.
- *
- * Later (ROADMAP): a native "Send swings" panel for uploading up to 2 swings +
- * lesson notes lives alongside the site in this tab.
+ * Main side: main/ipc/lessons.ts; site side: wordpress/sas-connect/lessons.php; videos go through
+ * the relay (relay/worker.js /l/). AppShell keeps this view mounted, so the website keeps its page.
  */
-export const SENDASWING_HOME = 'https://sendaswing.com/'
-/** Must match SAS_PARTITION in src/main/index.ts. */
-const SAS_PARTITION = 'persist:sendaswing'
 
-function displayUrl(url: string): string {
-  try {
-    const u = new URL(url)
-    const path = u.pathname === '/' ? '' : u.pathname
-    return u.hostname.replace(/^www\./, '') + path + (u.search || '')
-  } catch {
-    return url
-  }
-}
+export type SasPane = 'order' | 'lessons' | 'learn' | 'coach' | 'site'
 
-function ToolButton({
-  onClick, disabled, title, children
-}: { onClick: () => void; disabled?: boolean; title: string; children: React.ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      aria-label={title}
-      className="w-8 h-8 flex items-center justify-center rounded-md text-white/60 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-30 disabled:hover:bg-transparent"
-    >
-      {children}
-    </button>
-  )
-}
+const REFRESH_MS = 60_000
 
 export function SasView() {
-  const ref = useRef<any>(null) // Electron.WebviewTag
-  const readyRef = useRef(false)
-  const [url, setUrl] = useState(SENDASWING_HOME)
-  const [title, setTitle] = useState('Send a Swing')
-  const [loading, setLoading] = useState(true)
-  const [canBack, setCanBack] = useState(false)
-  const [canForward, setCanForward] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [pane, setPane] = useState<SasPane>('order')
+  const [site, setSite] = useState<{ url: string; n: number } | null>(null)
+  const activePlayer = usePlayerStore((s) => s.activePlayer)
+  const profile = usePlayerStore((s) => s.byName(activePlayer ?? null))
+  const accountId = profile?.onlineAccountId || null
+  const route = useUiStore((s) => s.route)
+  const visible = route === 'sas'
+  const { coach, lessons, init, loadTiers, load } = useLessonStore()
 
-  const syncNav = useCallback(() => {
-    const wv = ref.current
-    if (!wv || !readyRef.current) return
-    try {
-      setCanBack(wv.canGoBack())
-      setCanForward(wv.canGoForward())
-      setUrl(wv.getURL() || SENDASWING_HOME)
-    } catch { /* not attached yet */ }
-  }, [])
-
+  useEffect(() => init(), [init])
+  useEffect(() => { void loadTiers() }, [loadTiers])
+  useEffect(() => { if (visible) void load(accountId) }, [accountId, visible, load])
+  // While something is moving (payment, waiting for the coach), look again every minute
+  const moving = lessons.some((l) => l.status === 'checkout' || l.status === 'sent' || l.status === 'in_review')
   useEffect(() => {
-    const wv = ref.current
-    if (!wv) return
-    const onReady = () => { readyRef.current = true; syncNav() }
-    const onStart = () => { setLoading(true); setError(null) }
-    const onStop = () => { setLoading(false); syncNav() }
-    const onNav = () => syncNav()
-    const onTitle = (e: any) => setTitle(e.title || 'Send a Swing')
-    const onFail = (e: any) => {
-      // -3 = aborted (a new navigation replaced this one) — not a real error
-      if (!e.isMainFrame || e.errorCode === -3) return
-      setLoading(false)
-      setError(e.errorDescription || 'The page could not be loaded')
-    }
-    wv.addEventListener('dom-ready', onReady)
-    wv.addEventListener('did-start-loading', onStart)
-    wv.addEventListener('did-stop-loading', onStop)
-    wv.addEventListener('did-navigate', onNav)
-    wv.addEventListener('did-navigate-in-page', onNav)
-    wv.addEventListener('page-title-updated', onTitle)
-    wv.addEventListener('did-fail-load', onFail)
-    return () => {
-      wv.removeEventListener('dom-ready', onReady)
-      wv.removeEventListener('did-start-loading', onStart)
-      wv.removeEventListener('did-stop-loading', onStop)
-      wv.removeEventListener('did-navigate', onNav)
-      wv.removeEventListener('did-navigate-in-page', onNav)
-      wv.removeEventListener('page-title-updated', onTitle)
-      wv.removeEventListener('did-fail-load', onFail)
-    }
-  }, [syncNav])
+    if (!visible || !accountId || !moving) return
+    const t = setInterval(() => { void load(accountId) }, REFRESH_MS)
+    return () => clearInterval(t)
+  }, [visible, accountId, moving, load])
+  useEffect(() => { if (pane === 'coach' && !coach) setPane('order') }, [coach, pane])
 
-  const call = (fn: (wv: any) => void) => {
-    const wv = ref.current
-    if (!wv || !readyRef.current) return
-    try { fn(wv) } catch { /* webview not ready */ }
+  const openSite = (url: string = SENDASWING_HOME): void => {
+    setSite((s) => ({ url, n: (s?.n ?? 0) + 1 }))
+    setPane('site')
   }
 
-  const goHome = () => { setError(null); call((wv) => wv.loadURL(SENDASWING_HOME)) }
-  const retry = () => { setError(null); call((wv) => wv.reload()) }
-  // window.open from the app goes through main's window-open handler → default browser
-  const openInBrowser = () => window.open(url || SENDASWING_HOME)
+  const ready = lessons.filter((l) => l.status === 'ready').length
+  const tabs: Array<{ id: SasPane; label: string; icon: React.ReactNode; badge?: number }> = [
+    { id: 'order', label: 'Get a lesson', icon: <Send size={14} /> },
+    { id: 'lessons', label: 'My lessons', icon: <Video size={14} />, badge: ready || undefined },
+    { id: 'learn', label: 'Learn', icon: <GraduationCap size={14} /> },
+    ...(coach ? [{ id: 'coach' as SasPane, label: 'Coach inbox', icon: <Inbox size={14} /> }] : []),
+    { id: 'site', label: 'Website', icon: <Globe size={14} /> }
+  ]
+
+  const needsAccount = (pane === 'order' || pane === 'lessons' || pane === 'coach') && !accountId
 
   return (
-    <div className="h-full flex flex-col bg-surface-900">
-      {/* Toolbar */}
-      <div className="relative h-11 shrink-0 flex items-center gap-1 px-2 bg-surface-800 border-b border-white/5">
-        <ToolButton title="Back" disabled={!canBack} onClick={() => call((wv) => wv.goBack())}><ArrowLeft size={16} /></ToolButton>
-        <ToolButton title="Forward" disabled={!canForward} onClick={() => call((wv) => wv.goForward())}><ArrowRight size={16} /></ToolButton>
-        {loading
-          ? <ToolButton title="Stop loading" onClick={() => call((wv) => wv.stop())}><X size={16} /></ToolButton>
-          : <ToolButton title="Reload" onClick={() => call((wv) => wv.reload())}><RotateCw size={15} /></ToolButton>}
-        <ToolButton title="sendaswing.com home" onClick={goHome}><Home size={15} /></ToolButton>
+    <div className="h-full flex flex-col gap-3 p-4 bg-surface-900 min-h-0">
+      <PageHeader
+        kicker="Send a Swing"
+        title="Online lessons"
+        sub="Send your swings, get a video lesson back from your coach"
+        right={
+          <nav className="flex items-center gap-1 p-1 rounded-xl bg-forest-950/80 border border-white/[0.06]">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => (t.id === 'site' && !site ? openSite() : setPane(t.id))}
+                className={cn(
+                  'relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors',
+                  pane === t.id ? 'bg-gold-500 text-forest-950' : 'text-white/60 hover:text-white hover:bg-white/5'
+                )}
+              >
+                {t.icon}
+                {t.label}
+                {t.badge ? <span className="ml-0.5 min-w-[16px] h-4 px-1 rounded-full bg-accent-500 text-black text-[10px] leading-4 text-center">{t.badge}</span> : null}
+              </button>
+            ))}
+          </nav>
+        }
+      />
 
-        <div
-          className="flex-1 min-w-0 mx-2 h-8 flex items-center gap-2 px-3 rounded-md bg-surface-900 border border-white/5"
-          title={url}
-        >
-          <Lock size={12} className="text-accent-400/80 shrink-0" />
-          <span className="text-xs text-white/70 truncate">{displayUrl(url)}</span>
-          <span className="flex-1" />
-          <span className="text-[11px] text-white/30 truncate max-w-[40%] hidden lg:block">{title}</span>
-        </div>
-
-        <ToolButton title="Open in your web browser" onClick={openInBrowser}><ExternalLink size={15} /></ToolButton>
-
-        {loading && (
-          <div className="absolute left-0 right-0 bottom-0 h-0.5 overflow-hidden">
-            <div className="h-full w-1/3 bg-amber-400/80 animate-[sasload_1.1s_ease-in-out_infinite]" />
-          </div>
-        )}
-      </div>
-
-      {/* Site */}
       <div className="relative flex-1 min-h-0">
-        <webview
-          ref={ref}
-          src={SENDASWING_HOME}
-          partition={SAS_PARTITION}
-          // React needs a string here; any value turns popups on (main decides where they go)
-          allowpopups={'true' as any}
-          className={cn('absolute inset-0 w-full h-full', error && 'invisible')}
-        />
-        {error && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center px-6">
-            <WifiOff size={30} className="text-white/25" />
-            <p className="text-sm font-semibold text-white/80">Couldn't open sendaswing.com</p>
-            <p className="text-xs text-white/45 max-w-sm">Check this PC's internet connection, then try again. ({error})</p>
-            <div className="flex gap-2 mt-1">
-              <button onClick={retry} className="px-4 py-2 rounded-lg bg-accent-500 text-black text-sm font-semibold hover:bg-accent-400 transition-colors">Try again</button>
-              <button onClick={openInBrowser} className="px-4 py-2 rounded-lg border border-white/15 text-sm text-white/75 hover:text-white hover:border-white/30 transition-colors">Open in browser</button>
-            </div>
+        {needsAccount ? (
+          <NeedAccount />
+        ) : (
+          <>
+            {pane === 'order' && <GetLesson onDone={() => setPane('lessons')} onOpenSite={openSite} />}
+            {pane === 'lessons' && <MyLessons onOrder={() => setPane('order')} />}
+            {pane === 'coach' && coach && <CoachInbox />}
+          </>
+        )}
+        {pane === 'learn' && <LearnPane onOpenSite={openSite} onShowLessons={() => setPane('lessons')} />}
+        {site && (
+          <div className={cn('absolute inset-0 rounded-2xl overflow-hidden border border-white/[0.06]', pane === 'site' ? 'visible' : 'invisible pointer-events-none')}>
+            <SiteView open={site} />
           </div>
         )}
       </div>
-
-      <style>{`@keyframes sasload { 0% { transform: translateX(-100%) } 100% { transform: translateX(300%) } }`}</style>
     </div>
   )
 }

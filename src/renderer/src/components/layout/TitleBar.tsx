@@ -15,10 +15,10 @@ export function TitleBar() {
   }, [])
 
   return (
-    <div className="drag-region h-9 flex items-center justify-between bg-surface-900 border-b border-white/5 px-4 select-none shrink-0">
+    <div className="drag-region h-9 flex items-center justify-between bg-forest-950 border-b border-gold-500/10 px-4 select-none shrink-0">
       <div className="flex items-center gap-2">
-        <div className="w-3 h-3 rounded-full bg-accent-500 opacity-80" />
-        <span className="text-xs font-semibold text-white/60 tracking-widest uppercase">Sendaswing</span>
+        <div className="w-3 h-3 rounded-full bg-gold-500 opacity-90" />
+        <span className="text-xs font-semibold text-gold-300/80 tracking-widest uppercase">Sendaswing</span>
         {ver && <span title={ver.title} className="px-1.5 py-px rounded bg-gold-500/15 text-[10px] font-semibold text-gold-400 tracking-wide">{ver.label}</span>}
       </div>
       <div className="no-drag flex items-center">

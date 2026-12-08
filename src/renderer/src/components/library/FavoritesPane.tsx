@@ -120,7 +120,7 @@ function SwingCard({
     <div
       className={cn(
         'group relative flex flex-col rounded-lg overflow-hidden bg-black/40 border transition-colors',
-        selected ? 'border-accent-500 ring-1 ring-accent-500/50' : 'border-white/5 hover:border-accent-500/40'
+        selected ? 'border-gold-500 ring-1 ring-gold-500/50' : 'border-white/5 hover:border-gold-500/40'
       )}
     >
       <button onClick={onOpen} title={`Open in Analyze: ${r.name}`} className="relative aspect-[4/5] bg-black text-left">
@@ -135,7 +135,7 @@ function SwingCard({
         aria-pressed={selected}
         className={cn(
           'absolute top-1.5 right-1.5 w-6 h-6 rounded-full border flex items-center justify-center transition-opacity',
-          selected ? 'bg-accent-500 border-accent-500 text-black opacity-100' : 'bg-black/60 border-white/30 text-transparent opacity-0 group-hover:opacity-100'
+          selected ? 'bg-gold-500 border-gold-500 text-black opacity-100' : 'bg-black/60 border-white/30 text-transparent opacity-0 group-hover:opacity-100'
         )}
       >
         <Check size={13} strokeWidth={3} />
@@ -268,7 +268,7 @@ function Editor({ r, players, onClose }: { r: SwingRecord; players: string[]; on
             value={player}
             onChange={(e) => setPlayer(e.target.value)}
             disabled={!renamable}
-            className="h-8 px-2 rounded bg-white/5 border border-white/10 text-sm text-white/85 outline-none focus:border-accent-500/60 disabled:opacity-40"
+            className="h-8 px-2 rounded bg-white/5 border border-white/10 text-sm text-white/85 outline-none focus:border-gold-500/60 disabled:opacity-40"
           >
             <option value={GUEST}>Guest</option>
             {players.map((p) => <option key={p} value={p}>{p}</option>)}
@@ -326,7 +326,7 @@ function Editor({ r, players, onClose }: { r: SwingRecord; players: string[]; on
             }}
             onBlur={addTag}
             placeholder="Add a tag and press Enter (e.g. over the top, lesson 3)"
-            className="h-8 px-2 rounded bg-white/5 border border-white/10 text-sm text-white/85 placeholder:text-white/25 outline-none focus:border-accent-500/60"
+            className="h-8 px-2 rounded bg-white/5 border border-white/10 text-sm text-white/85 placeholder:text-white/25 outline-none focus:border-gold-500/60"
           />
         </section>
 
@@ -337,7 +337,7 @@ function Editor({ r, players, onClose }: { r: SwingRecord; players: string[]; on
             onChange={(e) => setNotes(e.target.value)}
             rows={5}
             placeholder="What you saw, what to work on…"
-            className="px-2 py-1.5 rounded bg-white/5 border border-white/10 text-sm text-white/85 placeholder:text-white/25 outline-none focus:border-accent-500/60 resize-y"
+            className="px-2 py-1.5 rounded bg-white/5 border border-white/10 text-sm text-white/85 placeholder:text-white/25 outline-none focus:border-gold-500/60 resize-y"
           />
         </section>
 
@@ -495,7 +495,7 @@ export function FavoritesPane() {
     }
   }
 
-  const sel = 'h-8 px-2 rounded bg-white/5 border border-white/10 text-xs text-white/75 outline-none focus:border-accent-500/60'
+  const sel = 'h-8 px-2 rounded bg-white/5 border border-white/10 text-xs text-white/75 outline-none focus:border-gold-500/60'
 
   return (
     <div className="flex-1 flex min-h-0">
@@ -585,7 +585,7 @@ export function FavoritesPane() {
 
         {/* Compare bar */}
         {selected.length > 0 && (
-          <div className="flex items-center gap-3 px-4 py-2 border-b border-accent-500/20 bg-accent-500/[0.06] text-xs shrink-0">
+          <div className="flex items-center gap-3 px-4 py-2 border-b border-gold-500/20 bg-gold-500/[0.06] text-xs shrink-0">
             <span className="text-white/70">
               {selected.length === 1 ? '1 swing selected. Pick one more to compare.' : '2 swings selected'}
             </span>
@@ -617,7 +617,7 @@ export function FavoritesPane() {
           ) : shown.length === 0 ? (
             <div className="h-32 flex flex-col items-center justify-center gap-2 text-white/30 text-sm">
               No swings match these filters.
-              <button onClick={clearFilters} className="text-xs text-accent-400 hover:underline">Clear filters</button>
+              <button onClick={clearFilters} className="text-xs text-gold-400 hover:underline">Clear filters</button>
             </div>
           ) : (
             <div className="flex flex-col gap-5">

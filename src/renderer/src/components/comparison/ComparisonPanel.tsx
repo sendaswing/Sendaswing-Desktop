@@ -48,7 +48,7 @@ export function ComparisonPanel({ side }: ComparisonPanelProps) {
         {isLoaded && clip && (
           <div className="absolute top-2 right-2 flex gap-1">
             {clip.cameraAngle && (
-              <span className="bg-accent-500/80 text-black text-xs font-bold px-1.5 py-0.5 rounded">{clip.cameraAngle}</span>
+              <span className="bg-gold-500/90 text-black text-xs font-bold px-1.5 py-0.5 rounded">{clip.cameraAngle}</span>
             )}
             {clip.club && (
               <span className="bg-white/20 text-white text-xs px-1.5 py-0.5 rounded">{clip.club}</span>
@@ -121,7 +121,7 @@ function ClipPicker({ side }: { side: 'left' | 'right' }) {
             >
               <span className="truncate flex-1">{c.name}</span>
               {c.cameraAngle && (
-                <span className="text-accent-400 font-mono shrink-0">{c.cameraAngle}</span>
+                <span className="text-gold-400 font-mono shrink-0">{c.cameraAngle}</span>
               )}
             </button>
           ))}

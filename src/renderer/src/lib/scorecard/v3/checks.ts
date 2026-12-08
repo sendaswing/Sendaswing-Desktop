@@ -8,9 +8,13 @@
  * face; the same faults for a left-hander (mirror); a second session reading
  * the first from memory; a no-club shot with no carry (filled in *).
  */
-import { targetGrade, V3_TUNING } from '../engines/targetGrade'
+import { accuracyFromR, clubTarget, targetGrade, V3_TUNING } from '../engines/targetGrade'
 import { buildRating } from '../rating'
-import { masterFor, masterTotals, type MasterFile } from './master'
+import { implausible, masterFor, masterTotals, type MasterFile } from './master'
+import { baselineTotals, condenseMaster, shippedBaseline } from './baseline'
+import { frozenFor, shotSig, stampGrades, unfreeze } from './frozen'
+import { tourRow } from '../physics/tourTable'
+import { MODEL_VERSION } from '../../../../../shared/scoringModel'
 import { asMemory, priorFor } from './memory'
 import type { SessionGrade, Shot, ShotMetrics } from '../types'
 
@@ -138,6 +142,7 @@ export function runV3Checks(): { passed: number; failed: string[]; lines: string
   }
 
   // Dec 1 2026: master scorecard — every shot counts the same, used from 20 shots, distance only nudged
+  // (3.1, Dec 5 2026: the engine reads a baseline condensed from a master, never the live master)
   {
     const agg = (n: number, mean: number) => ({ n, mean, m2: 0 })
     const entry = (player: string, n: number, ratio: number, extra: Record<string, unknown> = {}) => ({
@@ -150,7 +155,7 @@ export function runV3Checks(): { passed: number; failed: string[]; lines: string
 
     const first = S('7i', { ballSpeed: 120, launchAngle: 16.5, spinRate: 7000, carry: 160, offline: 0 })
     const gm = (master: MasterFile | null): SessionGrade =>
-      targetGrade.gradeSession!([first], { mode: 'live', context: { hand: 'R', memory: null, date: '2026-12-07', player: 'New', master } })
+      targetGrade.gradeSession!([first], { mode: 'live', context: { hand: 'R', memory: null, date: '2026-12-07', player: 'New', ...(master ? { baseline: condenseMaster(master, '3.1') } : {}) } })
     const t0 = gm(null).shots[first.id]?.live?.target ?? 0
     const t19 = gm(file({ a: entry('Me', 19, 1.2) })).shots[first.id]?.live?.target ?? 0
     const t25 = gm(file({ a: entry('Me', 25, 1.2) })).shots[first.id]?.live?.target ?? 0
@@ -161,7 +166,7 @@ export function runV3Checks(): { passed: number; failed: string[]; lines: string
     // Launch/spin judged against the usual here once the master knows the club
     const highLaunch = S('7i', { ballSpeed: 120, launchAngle: 22, spinRate: 8200, carry: 150, offline: 0, launchDirection: 0 })
     const gl = targetGrade.gradeSession!([highLaunch], {
-      mode: 'live', context: { hand: 'R', memory: null, date: '2026-12-07', player: 'New', master: file({ a: entry('Me', 30, 1, { launchOff: agg(30, 3), spinRatio: agg(30, 1.1) }) }) }
+      mode: 'live', context: { hand: 'R', memory: null, date: '2026-12-07', player: 'New', baseline: condenseMaster(file({ a: entry('Me', 30, 1, { launchOff: agg(30, 3), spinRatio: agg(30, 1.1) }) }), '3.1') }
     }).shots[highLaunch.id]
     ok(/the usual here/.test(JSON.stringify(gl?.diagnosis ?? {})), 'a new golfer\'s launch/spin is judged against the usual on this PC once the master has 20 shots')
   }
@@ -183,7 +188,7 @@ export function runV3Checks(): { passed: number; failed: string[]; lines: string
     const newbie = (face: number) => Array.from({ length: 4 }, () =>
       S('7i', { ballSpeed: 118, clubSpeed: 92.2, smashFactor: 1.28, launchAngle: 17, spinRate: 7000, carry: 150, offline: 4, faceAngle: face }))
     const costs = (hand: 'R' | 'L', face: number) =>
-      targetGrade.gradeSession!(newbie(face), { mode: 'live', context: { hand, memory: null, date: '2026-12-07', player: 'New', master } }).clubs.find((c) => c.club === '7i')?.costs ?? []
+      targetGrade.gradeSession!(newbie(face), { mode: 'live', context: { hand, memory: null, date: '2026-12-07', player: 'New', baseline: condenseMaster(master, '3.1') } }).clubs.find((c) => c.club === '7i')?.costs ?? []
     const rh = costs('R', 4)
     const lh = costs('L', -4)
     ok(rh.length >= 2 && rh.some((c) => c.key === 'sm' && /smash 1\.28 vs/.test(c.text)) && rh.some((c) => c.key === 'fa' && /4° open/.test(c.text)),
@@ -214,6 +219,87 @@ export function runV3Checks(): { passed: number; failed: string[]; lines: string
     const steady = buildRating([{ date: 'x', shots: Array.from({ length: 40 }, () => ({ club: '7i', grade: 80 })) }]).overall ?? 0
     const wild = buildRating([{ date: 'x', shots: Array.from({ length: 40 }, (_, i) => ({ club: '7i', grade: i % 2 ? 95 : 65 })) }]).overall ?? 0
     ok(steady > wild + 3, `steady 80s beat an up-and-down 80 average (${steady.toFixed(1)} vs ${wild.toFixed(1)})`)
+  }
+
+  // Dec 5 2026 (BEEF session, "grades wayyyy too low"): gentler accuracy curve, a target
+  // that doesn't chase the first swing, long-from-speed counts half, rating group fix
+  {
+    ok(accuracyFromR(0.3) === 100 && Math.round(accuracyFromR(1.43)) === 80 && Math.round(accuracyFromR(2.14)) === 65 && accuracyFromR(9) === 10,
+      `accuracy curve: 3% → 100, 10% → 80, 15% → 65, floor 10 (mid iron)`)
+    // LW: a soft first swing (61 mph) must not make the next, solid swing a big miss
+    const lw = (v: number, c: number, o: number): ShotMetrics => ({ ballSpeed: v, carry: c, offline: o })
+    const lws = [S('LW', lw(61.1, 64.4, -3)), S('LW', lw(64.9, 70.6, -2)), S('LW', lw(67.7, 75, -3)), S('LW', lw(64, 69, -3))]
+    const gl = grade(lws, 'R', null, '2026-12-05')
+    const a = gl.shots[lws[1].id].live!.total
+    const b = gl.shots[lws[3].id].live!.total
+    ok(Math.abs(a - b) < 15 && a > 70, `LW: near-identical shots grade alike whatever came first (${a.toFixed(0)} vs ${b.toFixed(0)}; was 36 vs 89)`)
+    // A solid, faster swing that flies long loses less than the same miss short
+    const iron = (v: number, c: number): ShotMetrics => ({ ballSpeed: v, carry: c, offline: 0 })
+    const base6 = Array.from({ length: 6 }, () => S('6i', iron(110, 151)))
+    const longShot = S('6i', iron(120, 172))
+    const shortShot = S('6i', iron(110, 130))
+    const gs = grade([...base6, longShot], 'R', null, '2026-12-05')
+    const gsh = grade([...base6.map((x) => S('6i', x.metrics)), shortShot], 'R', null, '2026-12-05')
+    const lg = gs.shots[longShot.id].live!
+    ok(lg.total > gsh.shots[shortShot.id].live!.total && /counts half/.test(lg.notes ?? ''), `long from +10 mph ball speed grades above the same miss short (${lg.total.toFixed(0)} vs ${gsh.shots[shortShot.id].live!.total.toFixed(0)})`)
+    // Rating overall: a group with many clubs doesn't outweigh the driver
+    const clubs = (g: number, list: string[]) => list.flatMap((c) => Array.from({ length: 25 }, () => ({ club: c, grade: g })))
+    const r = buildRating([{ date: 'x', shots: [...clubs(60, ['DR']), ...clubs(90, ['PW', 'GW', 'SW', 'LW', '9i'])] }])
+    const r1 = buildRating([{ date: 'x', shots: [...clubs(60, ['DR']), ...clubs(90, ['PW'])] }])
+    // Picking a club shows its target before the swing (Dec 5 2026)
+    const sevens = Array.from({ length: 5 }, () => S('7i', { ballSpeed: 111, carry: 154, offline: 0 }))
+    const ctx = { hand: 'R' as const, memory: null, date: '2026-12-05' }
+    const t7 = clubTarget('7i', ctx, sevens)
+    const t6 = clubTarget('6i', ctx, sevens)
+    ok(!!t7 && t7.from === 'yours' && Math.abs(t7.target - 154) < 8 && !!t6 && t6.from === 'guess' && t6.target > t7.target,
+      `club target before a swing: 7i ${t7?.target.toFixed(0)} yd (yours), 6i ${t6?.target.toFixed(0)} yd (guess from your speed)`)
+    ok(clubTarget('6i', ctx, []) === null, 'no shots at all: no target guess yet')
+    ok(Math.abs((r.overall ?? 0) - (r1.overall ?? 0)) < 0.5, `rating: 5 wedges weigh the same as 1 (${r.overall?.toFixed(1)} vs ${r1.overall?.toFixed(1)})`)
+  }
+
+  // Dec 5 2026, scoring model 3.1: grades are history, a version baseline, the master only collects
+  {
+    const sh = (c: number, o = 0): Shot => S('7i', { ballSpeed: 110, launchAngle: 17, spinRate: 6800, carry: c, offline: o })
+    const day = [sh(150), sh(148, 3), sh(155, -6), sh(149)]
+    const g1 = grade(day, 'R', null, '2026-12-06')
+    const stamped = stampGrades(day, g1, MODEL_VERSION, '2026-12-06T12:00:00Z')
+    ok(stamped.every((x) => x.graded?.model === MODEL_VERSION && !!frozenFor(x)) && stamped.every((x, i) => x.graded!.score.total === g1.shots[day[i].id].live!.total),
+      'every graded shot gets its grade saved on it, with the model version')
+    // A newer model / other learning would grade the same shots differently: saved grades stand
+    const learned = grade(stamped, 'R', { version: 1, player: 'T', updatedAt: '', sessions: { '2026-12-01': g.memory } }, '2026-12-06')
+    const fresh = grade(day, 'R', { version: 1, player: 'T', updatedAt: '', sessions: { '2026-12-01': g.memory } }, '2026-12-06')
+    const moved = day.some((x) => Math.abs(fresh.shots[x.id].live!.total - g1.shots[x.id].live!.total) > 0.5)
+    ok(moved && stamped.every((x) => learned.shots[x.id].live!.total === x.graded!.score.total && learned.shots[x.id].frozen?.model === MODEL_VERSION),
+      'saved grades stand even when the engine would now grade them differently')
+    const clubAvg = learned.clubs.find((c) => c.club === '7i')!.grade!
+    const want = stamped.reduce((a, x) => a + x.graded!.score.total, 0) / stamped.length
+    ok(Math.abs(clubAvg - want) < 1e-9, 'club and session grades are built from the saved grades')
+    // The shot changes (club fixed / re-read): graded again
+    const fixed = { ...stamped[1], metrics: { ...stamped[1].metrics, carry: 120 } }
+    ok(!frozenFor(fixed) && shotSig(fixed) !== stamped[1].graded!.sig, 'a re-read or club fix changes the signature: graded again')
+    const reg = grade([stamped[0], fixed], 'R', null, '2026-12-06')
+    ok(!reg.shots[fixed.id].frozen && reg.shots[fixed.id].live!.total < stamped[1].graded!.score.total, 'the changed shot gets a fresh grade')
+    ok(unfreeze(stamped).every((x) => !x.graded), 'shots moved to another golfer lose their saved grades (graded again for them)')
+    // Master entry: model + source on every shot
+    const me = g1.master as { model?: string; shots?: Array<{ v?: string; src?: string }> }
+    ok(me.model === MODEL_VERSION && (me.shots ?? []).every((x) => x.v === MODEL_VERSION && x.src === 'manual'), 'master entry tagged with the model and where the numbers came from')
+    // Numbers that can't be real (Brendan's notes): flagged, kept out of what's learned
+    const r7 = tourRow('7i')
+    ok(implausible({ ballSpeed: 106.3, carry: 3 }, r7, '6i').includes('carry') && !implausible({ ballSpeed: 89.5, carry: 14.2, launchAngle: 4 }, r7, '6i').length,
+      'a 3 yd carry at 106 mph is flagged; a real top (14 yd at 89 mph) is not')
+    ok(!implausible({ ballSpeed: 150, spinRate: 9000 }, tourRow('DR'), 'DR').length && implausible({ ballSpeed: 150, spinRate: 11000 }, tourRow('DR'), 'DR').includes('spin') &&
+      !implausible({ ballSpeed: 70, spinRate: 11000 }, tourRow('LW'), 'LW').length && !implausible({ ballSpeed: 150, spinRate: 300 }, tourRow('DR'), 'DR').length,
+      'spin: driver up to 10k ok (knuckler too), over 10k flagged; an 11k wedge at 70 mph is fine')
+    const bad = S('6i', { ballSpeed: 106.3, launchAngle: 16, spinRate: 6000, carry: 3, offline: 3 })
+    const gb = grade([sh(150), bad], 'R', null, '2026-12-06')
+    const mb = gb.master as { shots: Array<{ id: string; x?: string[] }>; clubs: Record<string, { picked?: { ballSpeed?: { n: number } } }> }
+    ok(!!mb.shots.find((x) => x.id === bad.id)?.x?.includes('carry') && !mb.clubs['6i']?.picked?.ballSpeed, 'flagged shot logged with its flag, left out of the club numbers')
+    // Baseline: same numbers as the master it came from, frozen; the shipped one matches this model
+    const mf: MasterFile = { version: 1, updatedAt: '', sessions: { 'A|d': g1.master as MasterFile['sessions'][string] } }
+    const cb = condenseMaster(mf, '9.9')
+    ok(cb.model === '9.9' && masterFor(baselineTotals(cb), '7i').n === masterFor(masterTotals(mf), '7i').n && cb.from.models.includes(MODEL_VERSION),
+      'a baseline condensed from a master carries the same club numbers and which models graded them')
+    ok(shippedBaseline().model === MODEL_VERSION, `the shipped baseline is for model ${MODEL_VERSION}`)
   }
 
   return { passed, failed, lines }

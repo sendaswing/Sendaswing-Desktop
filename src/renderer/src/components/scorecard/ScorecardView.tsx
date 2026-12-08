@@ -24,7 +24,10 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Plus, ScanLine, PlugZap, Trash2, X, Flag, Trophy, ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
-import { useScorecardStore } from '../../store/scorecardStore'
+import { scoringContext, useScorecardStore } from '../../store/scorecardStore'
+import { useLaunchMonitorStore } from '../../store/launchMonitorStore'
+import { useUiStore } from '../../store/uiStore'
+import { clubTarget } from '../../lib/scorecard/engines/targetGrade'
 import { useScorecard, gradeColor } from '../../lib/scorecard/useScorecard'
 import { useScorecardHistory } from '../../lib/scorecard/useScorecardHistory'
 import { missPoint, type MissPoint } from '../../lib/scorecard/analysis'
@@ -505,7 +508,16 @@ export function ScorecardView() {
   const [entering, setEntering] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const selected = useMemo(() => shots.find((s) => s.id === selectedId) ?? shots[shots.length - 1] ?? null, [shots, selectedId])
+  // Picking a new club (Dec 5 2026): the map and grade panel follow that club, fresh, until its
+  // first shot; the last shot only shows when it's with the club being hit (or no club is picked)
+  useEffect(() => { setSelectedId(null) }, [currentClub])
+  const selected = useMemo(() => {
+    const picked = shots.find((s) => s.id === selectedId)
+    if (picked) return picked
+    const last = shots[shots.length - 1] ?? null
+    if (!last || !currentClub) return last
+    return poolKey(last.club) === poolKey(currentClub) ? last : null
+  }, [shots, selectedId, currentClub])
   const selectedNo = selected ? shots.indexOf(selected) + 1 : 0
 
   useEffect(() => {
@@ -559,6 +571,18 @@ export function ScorecardView() {
   const noClubRow = session?.clubs.find((c) => c.club === NO_CLUB)
   const rowValue = (c: ClubSessionGrade | undefined): number | undefined => (c ? c.running ?? c.grade : undefined)
   const plotClub = selected ? selected.club : currentClub
+  // The picked club's target before its first swing (and as it learns), Dec 5 2026
+  const memory = useScorecardStore((s) => s.memory)
+  const pickedTarget = useMemo(
+    () => (clubPicked ? clubTarget(currentClub, scoringContext(player, memory, date), shots) : null),
+    [clubPicked, currentClub, player, memory, date, shots]
+  )
+  const targetLine = pickedTarget
+    ? `${clubLabel(clubPool)} · target ${Math.round(pickedTarget.target)} yd${pickedTarget.from === 'guess' ? ' (starting guess)' : ''}`
+    : undefined
+  // Screen reading on? Then the header says so instead of the old "soon" button (Dec 5 2026)
+  const screenStatus = useLaunchMonitorStore((s) => s.statuses.screen)
+  const screenOn = !!screenStatus && screenStatus.state !== 'off'
 
   return (
     <div className="h-full flex flex-col bg-forest-950 text-white/90">
@@ -585,8 +609,13 @@ export function ScorecardView() {
           <button disabled title="Coming soon: a standard test like the Trackman Combine — set targets per club, one score you can repeat and compare" className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs text-white/30 border border-white/10 cursor-not-allowed">
             <Trophy size={13} /> Combine test · Coming soon
           </button>
-          <button disabled title="Coming later: read the sim / launch monitor screen after each shot" className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs text-gold-300/50 border border-gold-500/30 cursor-not-allowed">
-            <ScanLine size={13} /> Scan screen · soon
+          <button
+            onClick={() => useUiStore.getState().setRoute('settings')}
+            title={screenOn ? `${screenStatus!.detail || 'Reading the sim screen'} (Settings → Launch Monitors)` : 'Read the sim screen after each shot: Settings → Launch Monitors'}
+            className={cn('flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs border transition-colors',
+              screenOn ? (screenStatus!.state === 'error' ? 'text-amber-300 border-amber-400/40 hover:bg-amber-500/10' : 'text-emerald-300 border-emerald-400/30 hover:bg-emerald-500/10') : 'text-gold-300/70 border-gold-500/30 hover:bg-gold-500/10')}
+          >
+            <ScanLine size={13} /> {screenOn ? (screenStatus!.state === 'error' ? 'Screen reading: check it' : 'Reading the sim screen') : 'Read the sim screen'}
           </button>
           <button
             onClick={() => setEntering(!entering)}
@@ -653,7 +682,8 @@ export function ScorecardView() {
               lines={[
                 clubPicked
                   ? clubRow ? `${clubRow.shots} shot${clubRow.shots === 1 ? '' : 's'} today · ${clubShotCount(learned, clubPool) >= CALIBRATED_SHOTS ? 'numbers known' : 'learning'}` : 'No shots with this club yet today'
-                  : 'Pick a club to score and learn it on its own'
+                  : 'Pick a club to score and learn it on its own',
+                pickedTarget ? `Target ${Math.round(pickedTarget.target)} yd${pickedTarget.from === 'guess' ? ' · starting guess from your speed' : ` · your usual ${Math.round(pickedTarget.ballSpeed)} mph`}` : ''
               ]}
             />
             <ScoreMedallion
@@ -730,6 +760,7 @@ export function ScorecardView() {
                     selectedId={selected?.id ?? null}
                     focusClub={plotClub}
                     date={date}
+                    targetLine={poolKey(plotClub) === clubPool ? targetLine : undefined}
                   />
                 </Card>
               )}

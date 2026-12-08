@@ -11,9 +11,11 @@ import log from 'electron-log/main'
  *
  * Log in with sendaswing.com:
  *  1. Make a random verifier; send only its SHA-256 (challenge) to /connect/start → code + page URL.
- *  2. Open that page in a small locked window (this site only, no Node, no preload, the SaS tab's
- *     own session so a golfer already logged in there doesn't log in twice). The golfer logs in or
- *     signs up with the site's own forms and presses "Link this PC". The app never sees a password.
+ *  2. Open that page in a small locked window (this site only, no Node, no preload). The window
+ *     gets a FRESH, signed-out session every time (Dec 5 2026, BEEF: it used the SaS tab's saved
+ *     session, so after one golfer signed up, "New golfer" only offered to link that golfer again).
+ *     The golfer logs in or signs up with the site's own forms and presses "Link this PC". The app
+ *     never sees a password.
  *  3. The page lands on ...&done=1 (or /connect/status says approved) → /connect/exchange with the
  *     verifier → a device token, kept encrypted with Windows' own protection (safeStorage).
  * Guests never link; nothing is sent for them.
@@ -22,7 +24,8 @@ import log from 'electron-log/main'
  * at one with PlayerProfile.onlineAccountId.
  */
 
-const SAS_PARTITION = 'persist:sendaswing'
+/** A new in-memory (signed-out) session for each log-in window; nothing persists after it closes */
+const freshPartition = (): string => `sas-connect-${Date.now()}-${randomBytes(4).toString('hex')}`
 const FILE = (): string => join(app.getPath('userData'), 'online-accounts.json')
 const CONNECT_TIMEOUT_MS = 15 * 60_000
 
@@ -67,6 +70,13 @@ function openToken(sealed: string): string {
   try { return safeStorage.decryptString(Buffer.from(sealed, 'base64')) } catch { return '' }
 }
 
+/** The device token for a linked account on this PC, or null (lessons.ts). */
+export async function accountToken(accountId: string): Promise<string | null> {
+  const a = (await readAccounts()).accounts[String(accountId)]
+  const t = a ? openToken(a.token) : ''
+  return t || null
+}
+
 const publicPart = (a: StoredAccount): OnlineAccount => {
   const { token: _t, ...rest } = a
   void _t
@@ -75,7 +85,8 @@ const publicPart = (a: StoredAccount): OnlineAccount => {
 
 const b64url = (b: Buffer): string => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 
-async function api<T>(path: string, init: { method?: string; body?: unknown; token?: string } = {}): Promise<{ status: number; json: T | null }> {
+/** Call the Sendaswing Connect plugin (also used by lessons.ts). */
+export async function sasApi<T>(path: string, init: { method?: string; body?: unknown; token?: string } = {}): Promise<{ status: number; json: T | null }> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (init.body !== undefined) headers['Content-Type'] = 'application/json'
   if (init.token) headers['X-SAS-Token'] = init.token
@@ -111,7 +122,7 @@ async function doConnect(parent: BrowserWindow): Promise<ConnectResult> {
   const challenge = b64url(createHash('sha256').update(verifier).digest())
   let start: { status: number; json: { code?: string; url?: string } | null }
   try {
-    start = await api('/connect/start', { method: 'POST', body: { challenge, deviceName: hostname().slice(0, 80) } })
+    start = await sasApi('/connect/start', { method: 'POST', body: { challenge, deviceName: hostname().slice(0, 80) } })
   } catch (err) {
     log.warn('[online] start failed:', (err as Error)?.message ?? err)
     return { ok: false, code: 'offline', error: 'Can’t reach sendaswing.com. Check the internet connection and try again.' }
@@ -129,7 +140,7 @@ async function doConnect(parent: BrowserWindow): Promise<ConnectResult> {
     const win = new BrowserWindow({
       parent, modal: true, width: 500, height: 860, resizable: false, minimizable: false, maximizable: false,
       title: 'Sendaswing: sign up or log in', autoHideMenuBar: true, backgroundColor: '#1C2521', show: false,
-      webPreferences: { partition: SAS_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged }
+      webPreferences: { partition: freshPartition(), sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged }
     })
     win.removeMenu()
     win.once('ready-to-show', () => win.show())
@@ -159,7 +170,7 @@ async function doConnect(parent: BrowserWindow): Promise<ConnectResult> {
       if (exchanging || settled) return
       exchanging = true
       try {
-        const ex = await api<{ token?: string; account?: Omit<OnlineAccount, 'linkedAt' | 'site'> }>('/connect/exchange', { method: 'POST', body: { code, verifier } })
+        const ex = await sasApi<{ token?: string; account?: Omit<OnlineAccount, 'linkedAt' | 'site'> }>('/connect/exchange', { method: 'POST', body: { code, verifier } })
         if (ex.status === 409) { exchanging = false; return } // not approved yet
         if (ex.status !== 200 || !ex.json?.token || !ex.json.account) {
           finish({ ok: false, code: 'error', error: 'Linking didn’t finish. Try again.' })
@@ -184,7 +195,7 @@ async function doConnect(parent: BrowserWindow): Promise<ConnectResult> {
     // Backup: ask the site every 3 s whether the code was approved (in case the page change is missed)
     const poll = setInterval(async () => {
       try {
-        const s = await api<{ status?: string }>(`/connect/status?code=${encodeURIComponent(code)}`)
+        const s = await sasApi<{ status?: string }>(`/connect/status?code=${encodeURIComponent(code)}`)
         if (s.json?.status === 'approved') void exchange()
         if (s.json?.status === 'expired') finish({ ok: false, code: 'expired', error: 'The log-in window timed out. Try again.' })
       } catch { /* offline for a moment */ }
@@ -211,7 +222,7 @@ export function registerOnlineHandlers(win: BrowserWindow): void {
     const a = f.accounts[String(accountId)]
     if (!a) return { ok: false, error: 'Not linked' }
     try {
-      const r = await api<{ account?: Omit<OnlineAccount, 'linkedAt' | 'site'>; stats?: unknown }>('/me', { token: openToken(a.token) })
+      const r = await sasApi<{ account?: Omit<OnlineAccount, 'linkedAt' | 'site'>; stats?: unknown }>('/me', { token: openToken(a.token) })
       if (r.status === 401) { delete f.accounts[a.accountId]; await writeAccounts(f); return { ok: false, unlinked: true, error: 'This PC was unlinked on sendaswing.com' } }
       if (r.status !== 200 || !r.json?.account) return { ok: false, error: 'sendaswing.com didn’t answer' }
       f.accounts[a.accountId] = { ...a, ...r.json.account }
@@ -234,7 +245,7 @@ export function registerOnlineHandlers(win: BrowserWindow): void {
     const body = JSON.stringify(summary)
     if (body.length > 200_000) return { ok: false, error: 'Summary too big' }
     try {
-      const r = await api<{ ok?: boolean }>('/stats', { method: 'POST', body: summary, token: openToken(a.token) })
+      const r = await sasApi<{ ok?: boolean }>('/stats', { method: 'POST', body: summary, token: openToken(a.token) })
       if (r.status === 401) { delete f.accounts[a.accountId]; await writeAccounts(f); return { ok: false, unlinked: true, error: 'This PC was unlinked on sendaswing.com' } }
       return r.status === 200 && r.json?.ok ? { ok: true } : { ok: false, error: `sendaswing.com answered ${r.status}` }
     } catch {
@@ -247,7 +258,7 @@ export function registerOnlineHandlers(win: BrowserWindow): void {
     const f = await readAccounts()
     const a = f.accounts[String(accountId)]
     if (!a) return { ok: true }
-    try { await api('/unlink', { method: 'POST', body: {}, token: openToken(a.token) }) } catch { /* offline: still forget it here */ }
+    try { await sasApi('/unlink', { method: 'POST', body: {}, token: openToken(a.token) }) } catch { /* offline: still forget it here */ }
     delete f.accounts[a.accountId]
     await writeAccounts(f)
     return { ok: true }

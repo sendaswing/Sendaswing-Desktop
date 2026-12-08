@@ -43,8 +43,12 @@ export const DIAG_TUNING = {
   onTargetShare: 0.03,
   /** A second cause is mentioned when it's at least this share of the first */
   secondShare: 0.4,
-  /** Shots under this grade are "low-scoring" for the session pattern */
-  lowGrade: 75,
+  /**
+   * Shots under this grade are "low-scoring" for the session pattern. 82 since
+   * the gentler accuracy curve (Dec 5 2026): a 15% miss now grades ~75–80, which
+   * is still a miss worth finding the pattern in (old scale 75 ≈ new ~84).
+   */
+  lowGrade: 82,
   /** A pattern needs at least this many low shots and this share of them */
   patternMin: 2,
   patternShare: 0.4,
@@ -315,7 +319,10 @@ function shortReason(c: ShotCause, m: ShotMetrics, ref: { launch: number; spin: 
         ? `of the strike (smash ${m.smashFactor?.toFixed(2) ?? '—'}${s} vs your usual ${x.usualSmash?.toFixed(2) ?? '—'})`
         : `of a better strike than usual (smash ${m.smashFactor?.toFixed(2) ?? '—'}${s})`
     case 'speed':
-      return v === undefined ? 'of swing speed' : `swing speed was ${r1(v)} mph ${v < 0 ? 'slower' : 'faster'} than usual`
+      // Club speed only when the sim showed it; otherwise it's the ball speed (Dec 5 2026: GSPro
+      // with a ball-only monitor said "swing speed" for a ball-speed number)
+      if (c.metric === 'clubSpeed') return v === undefined ? 'of swing speed' : `swing speed was ${r1(Math.abs(v))} mph ${v < 0 ? 'slower' : 'faster'} than usual`
+      return v === undefined ? 'of ball speed' : `ball speed was ${r1(Math.abs(v))} mph ${v < 0 ? 'slower' : 'faster'} than usual`
     case 'launchSpin': {
       if (c.metric === 'spinRate' && m.spinRate !== undefined) {
         const d = m.spinRate - ref.spin
@@ -337,7 +344,8 @@ const CAUSE_NAME: Record<ShotCause['key'], string> = {
   face: 'Clubface', clubPath: 'Club path', path: 'Face to path', strike: 'Strike', speed: 'Swing speed', launchSpin: 'Launch and spin', other: 'Distance/direction control'
 }
 /** With no face-to-path number the curve cause is the spin axis itself: call it that (Dec 1 2026) */
-const causeName = (key: ShotCause['key'], metric?: keyof ShotMetrics): string => (key === 'path' && metric === 'spinAxis' ? 'Curve' : CAUSE_NAME[key])
+const causeName = (key: ShotCause['key'], metric?: keyof ShotMetrics): string =>
+  key === 'path' && metric === 'spinAxis' ? 'Curve' : key === 'speed' && metric === 'ballSpeed' ? 'Ball speed' : CAUSE_NAME[key]
 
 function causeSign(c: ShotCause): 1 | -1 {
   if (c.value !== undefined && c.value !== 0) return c.value > 0 ? 1 : -1

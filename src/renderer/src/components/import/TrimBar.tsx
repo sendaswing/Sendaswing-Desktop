@@ -95,7 +95,7 @@ export function TrimBar({ duration, inPoint, outPoint, currentTime, onSeek, onCh
 
       {/* Kept region */}
       <div
-        className="absolute top-1/2 -translate-y-1/2 h-2 bg-accent-500/70"
+        className="absolute top-1/2 -translate-y-1/2 h-2 bg-gold-500/70"
         style={{ left: `${pct(inPoint)}%`, width: `${Math.max(0, pct(outPoint) - pct(inPoint))}%` }}
       />
 

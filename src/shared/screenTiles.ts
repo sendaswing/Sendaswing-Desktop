@@ -16,13 +16,14 @@
  *     top). Labels are matched by name, never by position: tiles can be moved.
  */
 import { matchTileLabel, parseTileValue, toScorecardUnits, CARRY_PRIORITY, SIM_LAYOUTS, type TileKey } from './simLayouts'
-import { finishMetrics, spinFromComponents, type LmMetrics } from './launchMonitor'
+import { finishMetrics, spinFromComponents, clubFromGsproCode, type LmMetrics } from './launchMonitor'
+import { toClubKey } from './clubs'
 
 export interface OcrWord { t: string; x: number; y: number; w: number; h: number }
 export interface OcrLine { words: OcrWord[] }
 export interface Box { x: number; y: number; w: number; h: number }
 
-export type ScanSimId = 'auto' | 'gspro' | 'trackman-tps' | 'trackman-range'
+export type ScanSimId = 'auto' | 'gspro' | 'trackman-tps' | 'trackman-range' | 'gspro-connect'
 
 export interface ScanSim {
   id: ScanSimId
@@ -40,6 +41,15 @@ export interface ScanSim {
 }
 
 export const SCAN_SIMS: ScanSim[] = [
+  {
+    id: 'auto',
+    name: 'Detect automatically',
+    value: 'any',
+    layouts: ['gspro-range', 'gspro-course', 'trackman-tps-shot-analysis', 'trackman-range-practice', 'gspro-connect-shot-data', 'gspro-connect-visual'],
+    tileNames: { ballSpeed: 'Ball Speed', launchAngle: 'Launch Angle', spinRate: 'Spin', carry: 'Carry', launchDirection: 'Launch Direction', spinAxis: 'Spin Axis', clubSpeed: 'Club Speed' },
+    howToChange: 'Change the data tiles in your simulator so these numbers are showing.',
+    plainUnits: 'Numbers drawn without units are read as yards, mph, rpm and degrees.'
+  },
   {
     id: 'gspro',
     name: 'GSPro',
@@ -77,17 +87,22 @@ export const SCAN_SIMS: ScanSim[] = [
     plainUnits: 'Trackman Range draws units under each number; Sendaswing converts metres and km/h itself.'
   },
   {
-    id: 'auto',
-    name: 'Find it myself',
-    value: 'any',
-    layouts: ['gspro-range', 'gspro-course', 'trackman-tps-shot-analysis', 'trackman-range-practice'],
-    tileNames: { ballSpeed: 'Ball Speed', launchAngle: 'Launch Angle', spinRate: 'Spin', carry: 'Carry', launchDirection: 'Launch Direction', spinAxis: 'Spin Axis', clubSpeed: 'Club Speed' },
-    howToChange: 'Change the data tiles in your simulator so these numbers are showing.',
-    plainUnits: 'Numbers drawn without units are read as yards, mph, rpm and degrees.'
+    // Dec 5 2026 (BEEF): GSPro's own launch-monitor connector window ("GSPro x Foresight Sports &
+    // Bushnell Golf"). The monitor's exact numbers in fixed boxes, label above the number.
+    id: 'gspro-connect',
+    name: 'GSPro connector (Foresight / Bushnell)',
+    value: 'below',
+    layouts: ['gspro-connect-shot-data', 'gspro-connect-visual'],
+    tileNames: {
+      ballSpeed: 'Ball Speed (mph)', launchAngle: 'VLA', spinRate: 'Spin(TS)', carry: 'Carry(yds)',
+      launchDirection: 'HLA', spinAxis: 'Spin Axis', clubSpeed: 'Club Head Speed (mph)', clubPath: 'Path', faceAngle: 'Face to Target', attackAngle: 'AoA'
+    },
+    howToChange: 'In the GSPro connector, keep the Shot Data tab showing. Club numbers (club speed, path, face) need Connection Manager → Enable Club Data. The Visual Data window shows carry too.',
+    plainUnits: 'The connector shows mph, yards, rpm and degrees.'
   }
 ]
 
-export const scanSim = (id: string): ScanSim => SCAN_SIMS.find((s) => s.id === id) ?? SCAN_SIMS[SCAN_SIMS.length - 1]
+export const scanSim = (id: string): ScanSim => SCAN_SIMS.find((s) => s.id === id) ?? SCAN_SIMS.find((s) => s.id === 'auto')!
 
 /**
  * Decimal places (Dec 3 2026, GLGC: OCR drops the decimal point, 45.3 → 453,
@@ -218,6 +233,8 @@ export interface TileReading {
   /** In Scorecard units; undefined = no number ("---") */
   value?: number
   box: Box
+  /** Where the number sat: above the label (GSPro) or below it (Trackman) */
+  side?: 'above' | 'below'
 }
 
 export interface ScreenRead {
@@ -235,7 +252,15 @@ const cy = (b: Box): number => b.y + b.h / 2
  */
 export function readScreen(
   lines: OcrLine[],
-  opts: { value: 'above' | 'below' | 'any'; metric?: boolean; decimals?: Partial<Record<TileKey, number>> }
+  opts: {
+    value: 'above' | 'below' | 'any'; metric?: boolean; decimals?: Partial<Record<TileKey, number>>
+    /**
+     * Labels sit at the LEFT edge of a wide box with the number centred under it (GSPro's
+     * connector window, Dec 5 2026): a number up to ~12 label-heights right of where the label
+     * starts is in its column too.
+     */
+    leftLabels?: boolean
+  }
 ): ScreenRead {
   const pieces: Piece[] = []
   for (const line of lines) for (const seg of splitLine(line)) pieces.push(...piecesOf(seg))
@@ -247,11 +272,16 @@ export function readScreen(
   const pairs: Array<{ l: Piece; v: Piece; cost: number }> = []
   for (const l of labels) {
     for (const v of values) {
-      const dx = Math.abs(cx(v) - cx(l))
+      let dx = Math.abs(cx(v) - cx(l))
       const reach = Math.max(l.w, v.w) * 0.75 + l.h
-      if (dx > reach) continue
-      const dy = cy(v) - cy(l)
       const lh = Math.max(l.h, 4)
+      if (dx > reach) {
+        // Left-aligned label over a wide box: measure from where the label starts
+        const fromStart = cx(v) - l.x
+        if (!opts.leftLabels || fromStart < 0 || fromStart > lh * 12) continue
+        dx = Math.max(0, fromStart - l.w / 2)
+      }
+      const dy = cy(v) - cy(l)
       if (Math.abs(dy) > lh * 7 || Math.abs(dy) < lh * 0.4) continue
       const wrongSide = (opts.value === 'above' && dy > 0) || (opts.value === 'below' && dy < 0)
       pairs.push({ l, v, cost: Math.abs(dy) + dx * 0.5 + (wrongSide ? lh * 4 : 0) })
@@ -288,7 +318,7 @@ export function readScreen(
         : parsed
       value = fixDecimal(p.l.key!, body, toScorecardUnits(p.l.key!, p2), opts.decimals)
     }
-    tiles.push({ label: p.l.text, key: p.l.key!, raw: text, value, box: { x: p.l.x, y: Math.min(p.l.y, p.v.y), w: Math.max(p.l.w, p.v.w), h: Math.abs(cy(p.v) - cy(p.l)) + Math.max(p.l.h, p.v.h) } })
+    tiles.push({ label: p.l.text, key: p.l.key!, raw: text, value, box: { x: p.l.x, y: Math.min(p.l.y, p.v.y), w: Math.max(p.l.w, p.v.w), h: Math.abs(cy(p.v) - cy(p.l)) + Math.max(p.l.h, p.v.h) }, side: cy(p.v) < cy(p.l) ? 'above' : 'below' })
   }
   // Labels with nothing near them still count as "showing" ("---" tiles)
   for (const l of labels) if (!usedL.has(l)) tiles.push({ label: l.text, key: l.key!, raw: '', box: { x: l.x, y: l.y, w: l.w, h: l.h } })
@@ -454,11 +484,221 @@ export function checkReading(read: ScreenRead, simId: string, opts: { metric?: b
   return null
 }
 
+// ─── The club on the sim's screen ──────────────────────────────────────────
+
+/**
+ * Club read off the sim's screen (Dec 4 2026, Brendan): EXTRA information,
+ * never required. It's only ever a suggestion — the club picked in Sendaswing
+ * always wins, and a sim that doesn't show the club is not a problem (no
+ * popup). See screenScan.ts (where to look) and launchMonitorStore (the
+ * "Switch to 7i?" question).
+ */
+export interface ScreenClub {
+  /** Club key (7i, DR, PW …) */
+  club: string
+  /** As it was read ("7 Iron", "I7") */
+  raw: string
+  /** Where it was, in the picture's pixels */
+  box: Box
+}
+
+/** Full club names: safe anywhere on the screen */
+const STRONG_CLUB = [
+  /^([1-9])\s*-?\s*(iron|wood|hybrid|rescue)$/i,
+  /^(driver|mini driver|putter)$/i,
+  /^(pitching|gap|approach|sand|lob|utility)\s+wedge$/i,
+  /^(\d{2})\s*(?:°|deg|degs|degree|degrees)\s+wedge$/i
+]
+/** Short codes (7i, 3W, I7, PW): only trusted in the place the club was seen before */
+const SHORT_CLUB = /^(?:[1-9][iwh]|[iwh][1-9]|dr|pw|gw|aw|sw|lw)$/i
+
+function clubKeyOf(text: string, loose: boolean): string {
+  const t = text.trim().replace(/\s+/g, ' ')
+  if (STRONG_CLUB.some((re) => re.test(t))) return toClubKey(t.replace(/\s*-\s*/, ' '))
+  if (loose && SHORT_CLUB.test(t)) return /^[iwh][1-9]$/i.test(t) || /^dr$/i.test(t) ? clubFromGsproCode(t) : toClubKey(t)
+  return ''
+}
+
+/**
+ * The club named in some OCR lines, or null. `loose` also takes short codes
+ * (7i, I7, PW) — use it only on the small area where the club was found
+ * before. Several DIFFERENT clubs in view (a club list or bag menu) = can't
+ * tell which is in use → null.
+ */
+export function findClubText(lines: OcrLine[], opts: { loose?: boolean } = {}): ScreenClub | null {
+  const found: ScreenClub[] = []
+  for (const line of lines) {
+    for (const seg of splitLine(line)) {
+      // Glued words from OCR ("7Iron", "7-Iron") are split back up
+      const words = seg.flatMap((w) => {
+        const m = w.t.match(/^([1-9])-?(iron|wood|hybrid|rescue)$/i)
+        return m ? [{ ...w, t: m[1], w: w.w * 0.3 }, { ...w, t: m[2], x: w.x + w.w * 0.35, w: w.w * 0.65 }] : [w]
+      })
+      let i = 0
+      while (i < words.length) {
+        let took = 0
+        for (let n = Math.min(3, words.length - i); n >= 1; n--) {
+          const ws = words.slice(i, i + n)
+          const text = ws.map((w) => w.t).join(' ').replace(/[.,:;]+$/, '')
+          const club = clubKeyOf(text, !!opts.loose)
+          if (club) {
+            found.push({ club, raw: text, box: union(ws) })
+            took = n
+            break
+          }
+        }
+        i += took || 1
+      }
+    }
+  }
+  if (!found.length) return null
+  if (new Set(found.map((f) => f.club)).size > 1) return null
+  // The biggest one (the club box is usually the clearest writing)
+  return found.sort((a, b) => b.box.h - a.box.h)[0]
+}
+
+/** Area to read the club from next time: the found text, padded (a longer name like "Pitching Wedge" still fits). */
+export function clubRegion(box: Box, width: number, height: number): Box {
+  const padX = Math.max(box.w * 1.2, box.h * 3)
+  const padY = box.h * 0.8
+  const x = Math.max(0, (box.x - padX) / width)
+  const y = Math.max(0, (box.y - padY) / height)
+  return { x, y, w: Math.min(1 - x, (box.w + padX * 2) / width), h: Math.min(1 - y, (box.h + padY * 2) / height) }
+}
+
+// ─── Which sim is this? ────────────────────────────────────────────────────
+
+/**
+ * Identify the sim from a whole-screen read (Dec 4 2026, Brendan: "don't
+ * assume GSPro — scan the screen, compare it with the screens you know, and
+ * log where the tiles were"). The screen is read both ways (number above its
+ * label like GSPro, below it like Trackman); the reading with more numbers
+ * wins and says which way round this sim draws its tiles. The tiles found are
+ * then compared with every known layout (SIM_LAYOUTS): where they sit, which
+ * tile names are showing (GSPro writes "VLA", Trackman "Launch Ang.") and
+ * which way round the numbers are. A sim nobody measured still reads fine:
+ * `match` is null and the tiles found are used as they are.
+ */
+export interface SimMatch {
+  /** SIM_LAYOUTS id (gspro-range, trackman-tps-shot-analysis …) */
+  layoutId: string
+  /** "GSPro — Practice range / On-course practice (24 tiles)" */
+  name: string
+  /** Reading rules to use ('auto' for sims with no reading rules of their own) */
+  scanSim: ScanSimId
+  /** 0–1 */
+  score: number
+}
+
+export interface SimIdentity {
+  read: ScreenRead
+  /** Number above its label (GSPro), below it (Trackman) */
+  value: 'above' | 'below'
+  /** Labels at the left edge of wide boxes (GSPro connector window) */
+  leftLabels?: boolean
+  match: SimMatch | null
+}
+
+const SCAN_SIM_OF: Record<string, ScanSimId> = {
+  'gspro-range': 'gspro', 'gspro-course': 'gspro',
+  'trackman-tps-shot-analysis': 'trackman-tps', 'trackman-range-practice': 'trackman-range',
+  // The Visual Data window mixes sides (top strip: number under its label; spin panels: number
+  // over its label), so it's read with 'auto' (nearest number either side)
+  'gspro-connect-shot-data': 'gspro-connect', 'gspro-connect-visual': 'auto'
+}
+
+/** Minimum score to call it a known sim */
+export const SIM_MATCH_MIN = 0.5
+
+export function identifySim(lines: OcrLine[], width: number, height: number): SimIdentity {
+  // Numbers on the side this reading expects, real-looking numbers, fewest odd ones
+  const score = (r: ScreenRead, side: 'above' | 'below'): number =>
+    r.tiles.filter((t) => t.value !== undefined && t.side === side).length * 3 + r.tiles.filter((t) => t.value !== undefined).length - oddTiles(r).length * 3
+  const above = readScreen(lines, { value: 'above' })
+  const below0 = readScreen(lines, { value: 'below' })
+  // Left-aligned labels over wide boxes (GSPro connector): only when it finds clearly more numbers
+  const belowLeft = readScreen(lines, { value: 'below', leftLabels: true })
+  const leftLabels = score(belowLeft, 'below') > score(below0, 'below') + 3
+  const below = leftLabels ? belowLeft : below0
+  const value: 'above' | 'below' = score(below, 'below') > score(above, 'above') ? 'below' : 'above'
+  const read = value === 'above' ? above : below
+  const left = value === 'below' && leftLabels
+  if (read.tiles.length < 2) return { read, value, ...(left ? { leftLabels: true } : {}), match: null }
+
+  const centers = read.tiles.map((t) => ({ x: cx(t.box) / width, y: cy(t.box) / height }))
+  const names = read.tiles.map((t) => norm(t.label))
+  let best: SimMatch | null = null
+  for (const l of SIM_LAYOUTS) {
+    const m = 0.04
+    const inside = centers.filter((c) => l.regions.some((r) => c.x >= r.x - m && c.x <= r.x + r.w + m && c.y >= r.y - m && c.y <= r.y + r.h + m)).length / centers.length
+    const defaults = new Set(l.regions.flatMap((r) => r.defaults ?? []).map(norm).filter(Boolean))
+    const named = defaults.size ? names.filter((n) => defaults.has(n)).length / names.length : 0
+    const sides = l.regions.map((r) => (r.label === 'below' ? 'above' : r.label === 'above' || r.label === 'header' ? 'below' : 'any'))
+    const sideOk = sides.includes(value) ? 1 : sides.includes('any') ? 0.5 : 0
+    const sc = 0.5 * inside + 0.35 * named + 0.15 * sideOk
+    if (!best || sc > best.score) {
+      best = { layoutId: l.id, name: `${l.sim} — ${l.mode}`, scanSim: SCAN_SIM_OF[l.id] ?? 'auto', score: Math.round(sc * 100) / 100 }
+    }
+  }
+  return { read, value, ...(left ? { leftLabels: true } : {}), match: best && best.score >= SIM_MATCH_MIN ? best : null }
+}
+
 /** Same numbers = same shot still on screen. */
 export function readingKey(m: LmMetrics): string {
   const r = (v?: number): string => (v === undefined ? '-' : v.toFixed(1))
   return [m.ballSpeed, m.launchAngle, m.spinRate, m.carry, m.launchDirection, m.clubSpeed].map(r).join('|')
 }
+
+/**
+ * Screen reads that aren't a full swing to grade (Dec 5 2026, BEEF): ball speed
+ * under this many mph is a putt, a ball being placed, or a misread tile (four
+ * reads at 15, 15, 3 and 15 mph while the monitor showed a 63 mph wedge). Putts
+ * aren't graded by the Scorecard anyway.
+ */
+export const MIN_SCREEN_BALL_SPEED = 20
+/** Two reads this close together with the same ball numbers are one shot settling, not two */
+export const SAME_SHOT_MS = 30000
+/**
+ * Carry (yd) under this share of the ball speed (mph) can't be a read of a
+ * real carry: it's the tile caught mid-count or a misread (BEEF Dec 5: "3 yd"
+ * at 106 mph). Real tops in the same session were 14 yd at 89.5 mph (0.16)
+ * and 41 yd at 101 mph (0.41). The carry is dropped (the Scorecard works it out
+ * from launch + spin, marked *), the shot is kept.
+ */
+export const MIN_CARRY_PER_MPH = 0.1
+
+const near = (a: number | undefined, b: number | undefined, tol: number): boolean =>
+  a === undefined || b === undefined || Math.abs(a - b) <= tol
+
+/**
+ * The same shot read again (Dec 5 2026, BEEF session 1 shots 13 + 14): same ball
+ * speed, and launch / spin / start line the same where both reads have them.
+ * Carry is NOT compared: GSPro's carry tile is the one that changes while the
+ * ball is still flying or gets misread.
+ */
+export function sameShot(a: LmMetrics, b: LmMetrics): boolean {
+  if (a.ballSpeed === undefined || b.ballSpeed === undefined) return false
+  return near(a.ballSpeed, b.ballSpeed, 0.15) && near(a.launchAngle, b.launchAngle, 0.15) &&
+    near(a.spinRate, b.spinRate, 15) && near(a.launchDirection, b.launchDirection, 0.15)
+}
+
+/** A screen read made fit to send: null = not a shot; carry dropped when it can't be real. */
+export function screenShotMetrics(m: LmMetrics): LmMetrics | null {
+  if (m.ballSpeed === undefined || m.ballSpeed < MIN_SCREEN_BALL_SPEED) return null
+  const out = { ...m }
+  if (out.carry !== undefined && out.carry < MIN_CARRY_PER_MPH * m.ballSpeed) {
+    delete out.carry
+    delete out.total
+  }
+  // No club data (GSPro connector boxes read 0.0 with club data off, Dec 5 2026): club speed 0 or
+  // missing and every club number exactly 0 = "no data", not real zeros
+  const clubVals = CLUB_KEYS.map((k) => out[k]).filter((v): v is number => v !== undefined)
+  if ((out.clubSpeed === undefined || out.clubSpeed <= 0) && clubVals.length && clubVals.every((v) => v === 0)) {
+    for (const k of CLUB_KEYS) delete out[k]
+  }
+  return out
+}
+const CLUB_KEYS: Array<keyof LmMetrics> = ['clubSpeed', 'smashFactor', 'clubPath', 'faceAngle', 'faceToPath', 'attackAngle', 'dynamicLoft']
 
 /**
  * Group tile boxes (pixels) into regions to watch, as fractions of the screen,

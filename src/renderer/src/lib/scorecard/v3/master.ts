@@ -1,6 +1,6 @@
 /**
  * The master scorecard (Brendan, Dec 1 2026): one file for the whole Swing
- * Database, <DB>/scorecard-master.json, that quietly takes in EVERY graded shot
+ * Database (<DB>/scorecard-master-<model>.json since 3.1), that quietly takes in EVERY graded shot
  * of EVERY golfer (Guest included). It learns what each club really does on
  * this PC's sims and what separates good shots from bad ones, so a golfer who
  * has never hit here starts from what everyone else taught it.
@@ -28,14 +28,21 @@
  * rest of their target.
  *
  * One entry per golfer per day (`<player>|<date>`), replaced on every save, so
- * a session is never counted twice. The engine reads every entry except the
- * session it is grading. Later (D21) the same entries can be uploaded to
- * sendaswing.com and merged across PCs.
+ * a session is never counted twice. Later (D21) the same entries can be
+ * uploaded to sendaswing.com and merged across PCs.
+ *
+ * Collect only (Dec 5 2026, Brendan: update the model in version releases
+ * only). The engine no longer reads this file while grading: it reads the
+ * baseline that ships with the model version (v3/baseline.ts), condensed from
+ * a master at release time. Each version collects into its own file,
+ * <DB>/scorecard-master-<version>.json (shared/scoringModel.ts). Every shot is
+ * tagged with the model that graded it and where its numbers came from, and
+ * numbers that can't be real are flagged (`x`) and kept out of what's learned.
  *
  * Pure TypeScript; main only stores the file.
  */
 import { addValue, combine, type Agg } from '../profile'
-import { idealLaunch, type TourRow } from '../physics/tourTable'
+import { idealFlight, idealLaunch, type TourRow } from '../physics/tourTable'
 import { toOpenSide, type Hand } from '../physics/anatomy'
 import type { ShotMetrics } from '../types'
 
@@ -88,6 +95,12 @@ export interface MasterShot {
   /** Grade on the day (0–100) */
   grade: number
   m: MasterShotMetrics
+  /** Scoring model that graded it (Dec 5 2026) */
+  v?: string
+  /** Where the numbers came from: screen-scan, launch-monitor, import, manual */
+  src?: string
+  /** Numbers that can't be real (implausible()): kept for study, left out of what's learned */
+  x?: string[]
 }
 
 /** Older entries (Dec 1 2026, first build) logged guesses on their own */
@@ -107,6 +120,10 @@ export interface MasterSession {
   date: string
   hand: 'R' | 'L'
   updatedAt: string
+  /** Scoring model of the app that wrote it (Dec 5 2026) */
+  model?: string
+  /** This PC's name (added by main) */
+  pc?: string
   /** Club key → picked (club selected) and guessed (no club) numbers */
   clubs: Record<string, { picked?: MasterAggs; guessed?: MasterAggs }>
   /** Every graded shot */
@@ -116,6 +133,8 @@ export interface MasterSession {
 
 export interface MasterFile {
   version: 1
+  /** Scoring model this file collected for */
+  model?: string
   updatedAt: string
   /** `<player folder or Guest>|<YYYY-MM-DD>` → that session */
   sessions: Record<string, MasterSession>
@@ -209,6 +228,46 @@ export function masterMetrics(raw: ShotMetrics, row: TourRow | null | undefined,
   return o
 }
 
+// ── Numbers that can't be real (Dec 5 2026, first pass) ─────────────────────
+//
+// Brendan's notes (Scorecard audit #6): block extreme ball speeds; launch
+// monitors sometimes throw crazy spin, but a driver can knuckle to a few hundred
+// rpm or pass 7k on a big slice, so no driver spin is tossed under ~10k; low iron
+// spin (2k) is watched, not tossed; some golfers spin wedges past 10k; speed
+// drives spin, so spin is judged with ball speed. A flagged shot is still graded
+// as usual; it's only kept out of what the master learns. Tune at the next release.
+
+export const PLAUSIBLE = {
+  ballSpeed: [20, 200] as const,
+  launch: [-10, 60] as const,
+  /** Driver: spin over this is a misread */
+  driverSpinMax: 10000,
+  /** Other clubs: spin over this, or over spinPerMph × ball speed, is a misread */
+  spinMax: 15000,
+  spinPerMph: 200,
+  /** Carry under this share of the ball speed (yd per mph): a misread, not a top (a top at 89 mph still carries 14 yd) */
+  minCarryPerMph: 0.1,
+  /** Carry over this share of what the ball speed carries with the club's ideal launch + spin */
+  maxCarryShare: 1.3
+}
+
+/** Which of a shot's measured numbers can't be real (empty = all fine). `row` = the club picked or guessed. */
+export function implausible(raw: ShotMetrics, row: TourRow | null | undefined, club?: string): string[] {
+  const out: string[] = []
+  const v = raw.ballSpeed
+  if (v !== undefined && (v < PLAUSIBLE.ballSpeed[0] || v > PLAUSIBLE.ballSpeed[1])) out.push('ballSpeed')
+  if (raw.launchAngle !== undefined && (raw.launchAngle < PLAUSIBLE.launch[0] || raw.launchAngle > PLAUSIBLE.launch[1])) out.push('launch')
+  if (raw.spinRate !== undefined) {
+    const max = club === 'DR' ? PLAUSIBLE.driverSpinMax : Math.min(PLAUSIBLE.spinMax, v !== undefined ? Math.max(4000, v * PLAUSIBLE.spinPerMph) : PLAUSIBLE.spinMax)
+    if (raw.spinRate < 0 || raw.spinRate > max) out.push('spin')
+  }
+  if (raw.carry !== undefined && v !== undefined && !out.includes('ballSpeed')) {
+    if (raw.carry < v * PLAUSIBLE.minCarryPerMph) out.push('carry')
+    else if (row && raw.carry > idealFlight(row, v).carry * PLAUSIBLE.maxCarryShare) out.push('carry')
+  }
+  return out
+}
+
 // ── Profiles: what good shots look like, and what each number costs ─────────
 
 interface Logged { key: string; golfer: string; s: MasterShot }
@@ -221,7 +280,7 @@ function shotIndex(file: MasterFile): ShotIndex {
   ix = { byClub: new Map() }
   for (const [key, s] of Object.entries(file.sessions)) {
     for (const sh of s?.shots ?? []) {
-      if (!sh || typeof sh.grade !== 'number' || !sh.club || !sh.m) continue
+      if (!sh || typeof sh.grade !== 'number' || !sh.club || !sh.m || sh.x?.length) continue
       const list = ix.byClub.get(sh.club) ?? []
       list.push({ key, golfer: s.player || 'Guest', s: sh })
       ix.byClub.set(sh.club, list)
@@ -344,7 +403,7 @@ export class MasterBuilder {
   shot(s: MasterShot): void {
     this.shots.push(s)
   }
-  build(player: string | null, date: string, hand: 'R' | 'L'): MasterSession {
-    return { player, date, hand, updatedAt: new Date().toISOString(), clubs: this.clubs, shots: this.shots }
+  build(player: string | null, date: string, hand: 'R' | 'L', model?: string): MasterSession {
+    return { player, date, hand, updatedAt: new Date().toISOString(), ...(model ? { model } : {}), clubs: this.clubs, shots: this.shots }
   }
 }

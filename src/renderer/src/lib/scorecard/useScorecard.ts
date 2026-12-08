@@ -33,10 +33,9 @@ export function useScorecard() {
   const memory = useScorecardStore((s) => s.memory)
   const handedness = usePlayerStore((s) => s.byName(player)?.handedness)
   const hand = handFrom(handedness)
-  const master = useScorecardStore((s) => s.master)
   const session = useMemo<SessionGrade | null>(
-    () => gradeSessionNow(shots, mode, testShots, { hand, memory, date: date || undefined, player, master }),
-    [shots, mode, testShots, hand, memory, date, player, master]
+    () => gradeSessionNow(shots, mode, testShots, { hand, memory, date: date || undefined, player }),
+    [shots, mode, testShots, hand, memory, date, player]
   )
 
   const invalid = useMemo(

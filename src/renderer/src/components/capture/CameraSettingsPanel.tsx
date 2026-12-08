@@ -240,7 +240,7 @@ function SliderRow({ label, min, max, step, value, display, onChange }: {
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full h-1.5 accent-accent-500 cursor-pointer"
+        className="w-full h-1.5 accent-gold-500 cursor-pointer"
       />
     </div>
   )

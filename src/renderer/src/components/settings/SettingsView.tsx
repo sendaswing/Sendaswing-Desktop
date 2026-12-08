@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react'
-import { FolderOpen, FolderInput, CheckCircle, Keyboard, MonitorPlay, Camera, RotateCw, Home, ChevronDown, ChevronRight, Radar, Info, FileText, Copy } from 'lucide-react'
+import { FolderOpen, FolderInput, CheckCircle, Keyboard, MonitorPlay, Camera, RotateCw, Home, ChevronDown, ChevronRight, Info, FileText, Copy } from 'lucide-react'
 import { useSettingsStore } from '../../store/settingsStore'
 import { keyLabel } from '../../hooks/useGlobalHotkeys'
 import { cn } from '../../lib/utils/cn'
+import { PageHeader } from '../common/PageHeader'
+import { ArtIcon } from '../common/ArtIcon'
+import { importFolder, importScan } from '../common/artIcons'
 import { LaunchMonitorSettings } from './LaunchMonitorSettings'
 import { AutoCleanSettings } from './AutoCleanSettings'
 
@@ -36,7 +39,7 @@ function InterfaceSize() {
             onClick={() => void pick(v)}
             className={cn(
               'px-3 py-1.5 rounded text-xs transition-colors',
-              info && Math.abs(info.scale - v) < 0.01 ? 'bg-accent-500/25 text-white/90' : 'bg-white/5 text-white/50 hover:bg-white/10 hover:text-white/80'
+              info && Math.abs(info.scale - v) < 0.01 ? 'bg-gold-500/25 text-white/90' : 'bg-white/5 text-white/50 hover:bg-white/10 hover:text-white/80'
             )}
           >
             {label}
@@ -73,7 +76,7 @@ function HotkeyButton({ value, other, onChange }: { value: string; other: string
         }}
         className={cn(
           'min-w-[84px] px-2 py-1 rounded border text-xs font-mono transition-colors',
-          listening ? 'border-accent-500/70 bg-accent-500/10 text-accent-400' : 'border-white/10 bg-black/30 text-white/80 hover:border-white/25'
+          listening ? 'border-gold-500/70 bg-gold-500/10 text-gold-400' : 'border-white/10 bg-black/30 text-white/80 hover:border-white/25'
         )}
       >
         {listening ? 'Press a key…' : keyLabel(value)}
@@ -94,7 +97,7 @@ function NumericInput({ value, min, max, step = 1, onChange }: { value: number; 
         const n = Math.max(min, Math.min(max, Number(e.target.value)))
         if (!isNaN(n)) onChange(n)
       }}
-      className="w-16 bg-black/30 border border-white/10 rounded px-2 py-1 text-xs text-white/80 font-mono text-right outline-none focus:border-accent-500/50"
+      className="w-16 bg-black/30 border border-white/10 rounded px-2 py-1 text-xs text-white/80 font-mono text-right outline-none focus:border-gold-500/50"
     />
   )
 }
@@ -168,16 +171,16 @@ function Category({ id, title, icon, summary, children }: {
     } catch { /* ignore */ }
   }
   return (
-    <div className={cn('rounded-xl border transition-colors', open ? 'border-white/10 bg-white/[0.02]' : 'border-white/5 hover:border-white/10')}>
+    <div className={cn('rounded-xl border transition-colors', open ? 'border-gold-500/25 bg-forest-900/70' : 'border-white/5 bg-forest-900/30 hover:border-gold-500/20')}>
       <button
         type="button"
         onClick={toggle}
         aria-expanded={open}
         className="w-full flex items-center gap-3 px-4 py-3 text-left"
       >
-        <span className="text-white/45 shrink-0">{icon}</span>
+        <span className={cn('shrink-0', open ? 'text-gold-400' : 'text-gold-500/60')}>{icon}</span>
         <span className="flex-1 min-w-0">
-          <span className="block text-sm font-medium text-white/80">{title}</span>
+          <span className={cn('block text-sm font-medium', open ? 'text-gold-200' : 'text-white/80')}>{title}</span>
           {!open && <span className="block text-[11px] text-white/35 truncate">{summary}</span>}
         </span>
         {open ? <ChevronDown size={16} className="text-white/40 shrink-0" /> : <ChevronRight size={16} className="text-white/40 shrink-0" />}
@@ -192,7 +195,7 @@ const api = () => (window as any).electronAPI?.settings
 export function SettingsView() {
   const {
     recordingsDir, setRecordingsDir, libraryDir, setLibraryDir, recordingDelay, setRecordingDelay, recordingDuration, setRecordingDuration,
-    preRollSec, setPreRollSec, postRollSec, setPostRollSec, autoReplay, setAutoReplay, replaySpeed, setReplaySpeed,
+    preRollSec, setPreRollSec, postRollSec, setPostRollSec, autoReplay, setAutoReplay, replayReturnSec, setReplayReturnSec, replaySpeed, setReplaySpeed,
     toggleLiveKey, setToggleLiveKey, saveSwingKey, setSaveSwingKey, streamOverlays, setStreamOverlays,
     startScreen, setStartScreen
   } = useSettingsStore()
@@ -231,9 +234,8 @@ export function SettingsView() {
 
   return (
     <div className="h-full overflow-y-auto p-6">
-      <h1 className="text-base font-semibold text-white/80 mb-4 tracking-wide uppercase">Settings</h1>
-
       <div className="max-w-2xl space-y-3">
+        <PageHeader kicker="Sendaswing Desktop" title="Settings" sub="Folders, capture, hotkeys, launch monitors" className="mb-4" />
         <Category id="general" title="General" icon={<Home size={15} />} summary="Start screen · interface size">
           <section className="space-y-3">
             <div>
@@ -250,7 +252,7 @@ export function SettingsView() {
                   onClick={() => setStartScreen(value)}
                   className={cn(
                     'px-3 py-1.5 rounded text-xs transition-colors',
-                    startScreen === value ? 'bg-accent-500/25 text-white/90' : 'bg-white/5 text-white/50 hover:bg-white/10 hover:text-white/80'
+                    startScreen === value ? 'bg-gold-500/25 text-white/90' : 'bg-white/5 text-white/50 hover:bg-white/10 hover:text-white/80'
                   )}
                 >
                   {label}
@@ -260,7 +262,7 @@ export function SettingsView() {
             <InterfaceSize />
           </section>
         </Category>
-        <Category id="folders" title="Folders" icon={<FolderOpen size={15} />} summary="Swing Database and Library folders · clean up old swings">
+        <Category id="folders" title="Folders" icon={<ArtIcon src={importFolder} size={18} />} summary="Swing Database and Library folders · clean up old swings">
           <section className="space-y-3">
             <div>
               <h2 className="text-sm font-medium text-white/60 mb-1">Swing Database Folder</h2>
@@ -378,9 +380,25 @@ export function SettingsView() {
                   type="checkbox"
                   checked={autoReplay}
                   onChange={(e) => setAutoReplay(e.target.checked)}
-                  className="w-4 h-4 accent-green-500 shrink-0"
+                  className="w-4 h-4 accent-gold-500 shrink-0"
                 />
               </label>
+              {autoReplay && (
+                <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
+                  <div>
+                    <p className="text-xs text-white/70">Then back to Capture</p>
+                    <p className="text-xs text-white/30">After the replay, Capture comes back for the next swing. Using Analyze (drawing, scrubbing, a key) keeps it there</p>
+                  </div>
+                  <select
+                    value={replayReturnSec}
+                    onChange={(e) => setReplayReturnSec(Number(e.target.value))}
+                    className="bg-black/40 border border-white/10 rounded px-2 py-1 text-xs text-white/80 shrink-0"
+                  >
+                    {[5, 10, 15, 20, 30].map((n) => <option key={n} value={n}>After {n} s</option>)}
+                    <option value={0}>Stay in Analyze</option>
+                  </select>
+                </div>
+              )}
               <div className="flex items-center justify-between bg-black/30 border border-white/10 rounded-lg px-3 py-2">
                 <div>
                   <p className="text-xs text-white/70">Replay speed</p>
@@ -393,7 +411,7 @@ export function SettingsView() {
                       onClick={() => setReplaySpeed(sp)}
                       className={cn(
                         'px-2 py-0.5 rounded text-xs font-mono transition-colors',
-                        replaySpeed === sp ? 'bg-accent-500/30 text-accent-400' : 'text-white/35 hover:text-white/70 hover:bg-white/5'
+                        replaySpeed === sp ? 'bg-gold-500/30 text-gold-400' : 'text-white/35 hover:text-white/70 hover:bg-white/5'
                       )}
                     >
                       {sp}x
@@ -421,7 +439,7 @@ export function SettingsView() {
                     onClick={() => chooseBackend(b)}
                     className={cn(
                       'px-3 py-1.5 rounded text-xs transition-colors capitalize',
-                      cameraBackend === b ? 'bg-accent-500/25 text-white/90' : 'bg-white/5 text-white/50 hover:bg-white/10 hover:text-white/80'
+                      cameraBackend === b ? 'bg-gold-500/25 text-white/90' : 'bg-white/5 text-white/50 hover:bg-white/10 hover:text-white/80'
                     )}
                   >
                     {b}
@@ -431,7 +449,7 @@ export function SettingsView() {
               {needsRestart && (
                 <button
                   onClick={() => (window as any).electronAPI?.app?.relaunch()}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-accent-500/20 hover:bg-accent-500/30 text-xs text-white/85 transition-colors shrink-0"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-gold-500/20 hover:bg-gold-500/30 text-xs text-white/85 transition-colors shrink-0"
                 >
                   <RotateCw size={13} /> Restart now
                 </button>
@@ -485,13 +503,13 @@ export function SettingsView() {
                   type="checkbox"
                   checked={streamOverlays}
                   onChange={(e) => setStreamOverlays(e.target.checked)}
-                  className="w-4 h-4 accent-green-500 shrink-0"
+                  className="w-4 h-4 accent-gold-500 shrink-0"
                 />
               </label>
             </div>
           </section>
         </Category>
-        <Category id="launch" title="Launch Monitors" icon={<Radar size={15} />} summary="Reading the sim screen is on · Garmin R10, GSPro, CSV and more">
+        <Category id="launch" title="Launch Monitors" icon={<ArtIcon src={importScan} size={18} />} summary="Reading the sim screen is on · Garmin R10, GSPro, CSV and more">
           <LaunchMonitorSettings bare />
         </Category>
         <Category id="about" title="About & help" icon={<Info size={15} />} summary="Version, build, log folder">

@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Sendaswing Connect
- * Description: Links Sendaswing Desktop to sendaswing.com accounts (one account for the site and the app), stores ratings, records, Sim rounds and tournament wins, and serves leaderboards. Videos never come here.
- * Version: 0.3.3
+ * Description: Links Sendaswing Desktop to sendaswing.com accounts (one account for the site and the app), stores ratings, records, Sim rounds and tournament wins, serves leaderboards, and takes Send a Swing lesson orders from the app (Stripe Checkout). Videos never come here.
+ * Version: 0.4.0
  * Author: Brendan Barry
  * License: MIT
  * Requires PHP: 7.4
@@ -31,13 +31,15 @@
  * sends a small summary after sessions (numbers only, a few KB: per-club averages, recent sessions,
  * rating trend; never videos or raw shots) and the page shows "Your game" above the Send a Swing
  * lesson form: rating, records, club data, sessions, leaderboard rank, tournaments.
+ * 0.4.0 (Dec 4 2026, Brendan): Send a Swing lessons from the app's SaS tab (lessons.php): orders,
+ * Stripe Checkout, signed upload tickets for the relay, the coach inbox. Settings → Sendaswing Lessons.
  * 0.3.1 (Brendan): the big header shows the master Scorecard rating; page order = Send a Swing
  * form, private folder, then the app details ("Your game").
  */
 
 if (!defined('ABSPATH')) exit;
 
-define('SAS_CONNECT_VERSION', '0.3.3');
+define('SAS_CONNECT_VERSION', '0.4.0');
 define('SAS_CONNECT_DB', '2');
 define('SAS_TERMS_VERSION', '2026-12-03');
 define('SAS_CODE_TTL', 15 * MINUTE_IN_SECONDS);
@@ -1110,3 +1112,6 @@ function sas_username_save($user_id) {
 add_action('personal_options_update', 'sas_username_save');
 add_action('edit_user_profile_update', 'sas_username_save');
 
+/* ── Send a Swing lessons from the app (0.4.0) ──────────────────────────── */
+
+require_once __DIR__ . '/lessons.php';

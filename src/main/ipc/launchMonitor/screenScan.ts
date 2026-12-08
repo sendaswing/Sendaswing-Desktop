@@ -26,22 +26,40 @@
  * don't count), each warning pops up once per app run, and one shows at a
  * time. "Check tiles now" in Settings always reports.
  *
- * Tile areas: learned from where the labels were actually found (saved per
- * sim AND screen size in <userData>/screen-scan.json, e.g. "gspro@3840x2160";
- * the sim's plain entry is the fallback), or the sim's usual places
- * (simLayouts.ts) until then. If the usual places show nothing, the whole
- * screen is read once (at most every 20 s) to find the tiles again.
+ * Which sim, and where (Dec 4 2026, Brendan: "don't assume GSPro"): on the
+ * first look of every run the WHOLE screen is read once and compared with
+ * the screens Sendaswing knows (identifySim in screenTiles.ts: where the
+ * tiles sit, their names, number above or below the label). What was found
+ * and exactly where the tiles were is saved per screen in
+ * <userData>/screen-scan.json (`detected`, plus a short `history`) and
+ * written to main.log, so the next run starts reading straight away from
+ * the same place. A confident match beats the sim picked in Settings (the
+ * mismatch is logged); a sim nobody measured is read with the tiles found.
+ * Tile areas are kept per sim AND screen size ("gspro@3840x2160"). If the
+ * tiles stop showing up, the whole screen is read again (at most every 20 s).
+ * Nothing is guessed from the "usual places" any more.
  * Never opens a camera and never touches capture buffers.
+ *
+ * The club (Dec 4 2026, Brendan): EXTRA, never required — a sim that doesn't
+ * show the club is fine and nothing pops up about it. On a new shot the
+ * scanner looks for a club name in what it already read, then in the small
+ * area where it last saw the club. With no such area yet, it searches the
+ * whole screen once the shot is already sent (at most once a minute, a few
+ * times per run) and remembers where the club was for the next shots
+ * (screen-scan.json, clubRegions). The club travels with the shot as
+ * `simClub`, a suggestion only: the renderer asks "Switch to 7i?" when no
+ * club is picked in Sendaswing (launchMonitorStore).
  */
 import { BrowserWindow, desktopCapturer, nativeImage, screen, type NativeImage } from 'electron'
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, unlink } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import {
-  readScreen, checkReading, readingKey, regionsFromTiles, layoutRegions, scanSim, oddTiles, blackAndWhite, DecimalMemory,
-  type Box, type OcrLine, type ScanIssue, type ScreenRead
+  readScreen, checkReading, readingKey, sameShot, screenShotMetrics, SAME_SHOT_MS, regionsFromTiles, scanSim, oddTiles, blackAndWhite, DecimalMemory,
+  findClubText, clubRegion, identifySim, SIM_MATCH_MIN,
+  type SimIdentity, type Box, type OcrLine, type ScanIssue, type ScreenRead, type ScreenClub
 } from '../../../shared/screenTiles'
-import type { LaunchMonitorConfig } from '../../../shared/launchMonitor'
+import type { LaunchMonitorConfig, LmMetrics } from '../../../shared/launchMonitor'
 import type { ConnectorHost } from './host'
 import { WindowsOcr } from './ocr'
 
@@ -58,8 +76,33 @@ const STILL_MS = 1800
 const SMALL_WIDTH = 960
 const FIND_EVERY_MS = 20000
 const CHANGE_THRESHOLD = 3 // mean grey-level difference (0–255) of the tiny copy
+/** Whole-screen club searches: at most this often… */
+const CLUB_SEARCH_EVERY_MS = 60000
+/** …and this many times per run while no club has been seen (a sim that never shows it costs nothing after) */
+const CLUB_SEARCH_MAX = 5
+/** The remembered club area read nothing this many shots in a row: forget it, search again */
+const CLUB_MISSES_MAX = 3
 
-export interface ScanDisplay { id: string; label: string; primary: boolean; width: number; height: number; thumb?: string }
+export interface ScanDisplay {
+  id: string; label: string; primary: boolean; width: number; height: number; thumb?: string
+  /** 'window' = one app window (id "win:<title>"), read even when other windows cover it (Dec 5 2026) */
+  kind?: 'screen' | 'window'
+}
+
+/**
+ * Read a window (Dec 5 2026, Brendan: "read a window might be way better"): instead of a whole
+ * screen, one app's window, picked by its title, e.g. GSPro's launch-monitor connector. Windows
+ * lets an app picture a window even when other windows are on top of it (not when it's
+ * minimized), so the connector can sit behind GSPro. The window is treated like a screen with
+ * id "win:<title>": the same tile finding, learned areas (fractions of the window) and reading.
+ */
+const WIN_PREFIX = 'win:'
+const isWindowId = (id: string): boolean => id.startsWith(WIN_PREFIX)
+/** Windows worth offering: sims, launch-monitor connectors and their data windows */
+const SIM_WINDOW_RE = /gspro|foresight|bushnell|connect add on|trackman|\btps\b|uneekor|\bfsx\b|e6 connect|awesome golf|creative golf|garmin|mlm2pro|rapsodo|skytrak|launch monitor|golf/i
+/** Largest side of a full window picture (a 920 px connector comes back ~2×: easier to read) */
+const WINDOW_FULL_PX = 1920
+
 
 export interface ScanCheck {
   ok: boolean
@@ -69,10 +112,48 @@ export interface ScanCheck {
   /** What each tile read as, for Settings */
   tiles: Array<{ label: string; raw: string; value?: number; key: string }>
   regions: Box[]
+  /** Club seen on the screen (extra, may be missing) */
+  club?: string
+  /** Which sim the screen looked like ("GSPro — Practice range …", or "Unknown sim") */
+  found?: string
   error?: string
 }
 
-interface Learned { displayId?: string; regions: Record<string, Box[]> }
+/** What a whole-screen read found: which sim, and exactly where its tiles were (Dec 4 2026) */
+interface Detected {
+  /** SIM_LAYOUTS id it matched, null = a sim Sendaswing has no layout for */
+  layoutId: string | null
+  /** "GSPro", "Trackman TPS" … or "Unknown sim" */
+  sim: string
+  /** "GSPro — Practice range …" */
+  name: string
+  /** Reading rules used (SCAN_SIMS id) */
+  scanSim: string
+  /** Number above its label (GSPro) or below (Trackman) */
+  value: 'above' | 'below'
+  /** Labels at the left edge of wide boxes (GSPro connector window, Dec 5 2026) */
+  leftLabels?: boolean
+  /** How sure (0–1) */
+  score: number
+  /** Where the tiles were, fractions of the screen */
+  regions: Box[]
+  tiles: number
+  displayId: string
+  width: number
+  height: number
+  at: string
+}
+
+interface Learned {
+  displayId?: string
+  /** Last thing found on each screen, by displayId@WxH */
+  detected?: Record<string, Detected>
+  /** Recent finds, newest first (a record of where the tiles were) */
+  history?: Detected[]
+  regions: Record<string, Box[]>
+  /** Where the sim shows the club, per sim@WxH (Dec 4 2026) */
+  clubRegions?: Record<string, Box>
+}
 
 export class ScreenScanner {
   private cfg: Cfg | null = null
@@ -95,6 +176,8 @@ export class ScreenScanner {
   /** Warnings already shown this app run (each shows once) */
   private shown = new Set<string>()
   private lastKey: string | null = null
+  /** The last shot sent, to tell a re-read of the same shot from a new one (Dec 5 2026) */
+  private lastSent: { metrics: LmMetrics; at: number } | null = null
   private lastFind = 0
   private reading = false
   private shots = 0
@@ -108,6 +191,14 @@ export class ScreenScanner {
   private fileSeq = 0
   /** Decimal places each tile shows, learned from readings that kept their point */
   private decimals = new DecimalMemory()
+  /** Club reading (extra): whole-screen searches done, when, and misses in the remembered area */
+  private clubSearches = 0
+  private lastClubSearch = 0
+  private clubMisses = 0
+  /** Which sim this screen shows (found this run, or saved from the last one) */
+  private detected: Detected | null = null
+  /** The whole screen has been read once this run */
+  private identifiedThisRun = false
 
   constructor(
     private host: ConnectorHost,
@@ -134,11 +225,15 @@ export class ScreenScanner {
       return
     }
     this.lastKey = null // whatever is on screen now is an old shot
+    this.lastSent = null
     this.lastPrint = null
     this.changed = true
     this.changedAt = 0
     this.armed = false
     this.firstSig = null
+    this.detected = null
+    this.identifiedThisRun = false
+    this.lastFind = 0
     this.loop()
   }
 
@@ -195,7 +290,7 @@ export class ScreenScanner {
 
   /** Small pictures of each screen for the Settings picker. */
   static async displaysWithThumbs(): Promise<ScanDisplay[]> {
-    const list = ScreenScanner.displays()
+    const list = ScreenScanner.displays().map((d) => ({ ...d, kind: 'screen' as const }))
     try {
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 320, height: 180 } })
       for (const d of list) {
@@ -203,7 +298,45 @@ export class ScreenScanner {
         if (s && !s.thumbnail.isEmpty()) d.thumb = s.thumbnail.toDataURL()
       }
     } catch { /* thumbnails are optional */ }
-    return list
+    return [...list, ...(await ScreenScanner.simWindows())]
+  }
+
+  /** Open sim / connector windows that can be read as a window (with a small picture each) */
+  static async simWindows(): Promise<ScanDisplay[]> {
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 320, height: 180 } })
+      const seen = new Set<string>()
+      const out: ScanDisplay[] = []
+      for (const s of sources) {
+        const name = s.name.trim()
+        if (!name || seen.has(name) || !SIM_WINDOW_RE.test(name) || /sendaswing|sas scorecard/i.test(name)) continue
+        seen.add(name)
+        const sz = s.thumbnail.getSize()
+        out.push({
+          id: WIN_PREFIX + name, label: `Window · ${name}`, primary: false, kind: 'window',
+          width: sz.width, height: sz.height,
+          ...(s.thumbnail.isEmpty() ? {} : { thumb: s.thumbnail.toDataURL() })
+        })
+      }
+      return out
+    } catch {
+      return []
+    }
+  }
+
+  /** Last full picture size of the window being read (a window has no fixed size like a screen) */
+  private windowSize: { width: number; height: number } | undefined
+
+  /** A picture of one window by title (exact title first, else the first that starts the same) */
+  private async grabWindow(id: string, small: boolean): Promise<Array<{ id: string; img: NativeImage }>> {
+    const name = id.slice(WIN_PREFIX.length)
+    const px = small ? SMALL_WIDTH : WINDOW_FULL_PX
+    const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: px, height: px } })
+    const head = name.slice(0, 24).toLowerCase()
+    const s = sources.find((x) => x.name === name) ?? sources.find((x) => x.name.toLowerCase().startsWith(head))
+    if (!s || s.thumbnail.isEmpty()) return [] // closed or minimized
+    if (!small) this.windowSize = s.thumbnail.getSize()
+    return [{ id, img: s.thumbnail }]
   }
 
   /**
@@ -214,6 +347,7 @@ export class ScreenScanner {
    * (so the tiles couldn't be found on the whole screen).
    */
   private async grab(displayId: string, small = false): Promise<Array<{ id: string; img: NativeImage }>> {
+    if (isWindowId(displayId)) return this.grabWindow(displayId, small)
     const list = ScreenScanner.displays()
     if (!displayId) {
       const all: Array<{ id: string; img: NativeImage }> = []
@@ -231,12 +365,30 @@ export class ScreenScanner {
       .map((s) => ({ id: s.display_id, img: s.thumbnail }))
   }
 
-  /** Tile areas for this sim on a screen this size: learned for this size → learned for the sim → the sim's usual places. */
+  /**
+   * Reading rules for this screen: what the screen was found to be → the sim
+   * picked in Settings (only when nothing was recognised) → generic.
+   */
+  private simId(): string {
+    const d = this.detected
+    if (d?.layoutId) return d.scanSim
+    const picked = this.cfg?.sim
+    if (picked && picked !== 'auto') return picked
+    return d?.scanSim ?? 'auto'
+  }
+
+  /** Name for statuses and shots: the sim that was found, else the reading rules' name */
+  private simName(): string {
+    return this.detected?.layoutId ? this.detected.sim : scanSim(this.simId()).name
+  }
+
+  /** Tile areas on a screen this size: where they were found (this size → this sim). Never guessed. */
   private watchRegions(size?: { width: number; height: number }): Box[] {
-    const sim = this.cfg?.sim ?? 'gspro'
+    const sim = this.simId()
     const sized = size ? this.learned.regions[regionKey(sim, size.width, size.height)] : undefined
     if (sized?.length) return sized
-    return this.learned.regions[sim]?.length ? this.learned.regions[sim] : layoutRegions(scanSim(sim))
+    if (this.detected?.regions.length) return this.detected.regions
+    return this.learned.regions[sim] ?? []
   }
 
   /** Remember where the tiles were (for this screen size, and as the sim's default). */
@@ -302,22 +454,65 @@ export class ScreenScanner {
   }
 
   private read(lines: OcrLine[]): ScreenRead {
-    const sim = scanSim(this.cfg?.sim ?? 'gspro')
-    return readScreen(lines, { value: sim.value, metric: this.cfg?.metric, decimals: this.decimals.formats() })
+    const value = this.detected?.value ?? scanSim(this.simId()).value
+    const leftLabels = !!this.detected?.leftLabels || this.simId() === 'gspro-connect'
+    return readScreen(lines, { value, metric: this.cfg?.metric, decimals: this.decimals.formats(), ...(leftLabels ? { leftLabels } : {}) })
   }
 
-  /** Find the tiles on the whole screen and remember where they are. */
-  private async find(img: NativeImage): Promise<ScreenRead | null> {
+  /** Read the whole screen, work out which sim it is and where its tiles are. */
+  private async identify(img: NativeImage, displayId: string): Promise<{ id: SimIdentity; lines: OcrLine[] } | null> {
     this.lastFind = Date.now()
     const res = await this.ocrAreas(img, [{ x: 0, y: 0, w: 1, h: 1 }])
     if (res.error) return null
-    const read = this.read(res.lines)
-    if (read.tiles.length >= 2) {
-      const { width, height } = img.getSize()
-      this.learn(this.cfg?.sim ?? 'gspro', read.tiles.map((t) => t.box), width, height)
-      this.lastPrint = null
+    const { width, height } = img.getSize()
+    const id = identifySim(res.lines, width, height)
+    this.adopt(img, displayId, id, res.lines)
+    return { id, lines: res.lines }
+  }
+
+  /** Use (and save, and log) what a whole-screen read found. Fewer than 2 tiles = nothing found, keep what we had. */
+  private adopt(img: NativeImage, displayId: string, id: SimIdentity, lines: OcrLine[]): void {
+    const { width, height } = img.getSize()
+    if (id.read.tiles.length < 2) {
+      this.host.log(`[scan] whole-screen read of screen ${displayId}: no data tiles found (${id.read.tiles.length})`)
+      return
     }
-    return read
+    const m = id.match
+    const det: Detected = {
+      layoutId: m?.layoutId ?? null,
+      sim: m ? m.name.split(' — ')[0] : 'Unknown sim',
+      name: m?.name ?? 'Unknown sim',
+      scanSim: m?.scanSim ?? 'auto',
+      value: id.value,
+      ...(id.leftLabels ? { leftLabels: true } : {}),
+      score: m?.score ?? 0,
+      regions: regionsFromTiles(id.read.tiles.map((t) => t.box), width, height).map(round4),
+      tiles: id.read.tiles.length,
+      displayId, width, height,
+      at: new Date().toISOString()
+    }
+    const prev = this.detected
+    const moved = !prev || prev.layoutId !== det.layoutId || JSON.stringify(prev.regions) !== JSON.stringify(det.regions)
+    this.detected = det
+    this.learned.detected = { ...(this.learned.detected ?? {}), [detectKey(displayId, width, height)]: det }
+    if (moved) this.learned.history = [det, ...(this.learned.history ?? [])].slice(0, 20)
+    this.learn(this.simId(), id.read.tiles.map((t) => t.box), width, height) // also saves
+    this.lastPrint = null
+    // The club, if the sim shows it (extra): remember where for the shots (after the sim is known: it's kept per sim)
+    const club = findClubText(lines)
+    if (club) this.rememberClub(img, club)
+    const where = det.regions.map((r) => `(${r.x.toFixed(3)}, ${r.y.toFixed(3)}, ${r.w.toFixed(3)}×${r.h.toFixed(3)})`).join(' ')
+    this.host.log(`[scan] screen ${displayId} ${width}×${height}: ${m ? `${det.name} (match ${Math.round(det.score * 100)}%)` : `unknown sim (best guess under ${Math.round(SIM_MATCH_MIN * 100)}%)`}, ${det.tiles} tiles, numbers ${det.value} labels, at ${where}`)
+    const picked = this.cfg?.sim
+    if (m && picked && picked !== 'auto' && picked !== m.scanSim) {
+      this.host.log(`[scan] Settings says ${scanSim(picked).name}, but the screen looks like ${det.sim}: reading it as ${det.sim}`)
+    }
+  }
+
+  /** Find the tiles on the whole screen again (they weren't where we thought). */
+  private async find(img: NativeImage, displayId: string): Promise<ScreenRead | null> {
+    const r = await this.identify(img, displayId)
+    return r ? this.read(r.lines) : null
   }
 
   /**
@@ -348,11 +543,15 @@ export class ScreenScanner {
    * is enough to pause.
    */
   private coveredByUs(displayId: string, regions: Box[]): 'mini' | 'app' | null {
+    // A window is pictured on its own: whatever is on top of it doesn't get read
+    if (isWindowId(displayId)) return null
     const d = screen.getAllDisplays().find((x) => String(x.id) === displayId)
     if (!d) return null
     const db = d.bounds
+    // The Scorecard overlay is left out of screen captures (setContentProtection, Dec 4 2026):
+    // the grab sees the sim straight through it, so it never pauses reading
     const wins = BrowserWindow.getAllWindows().filter(
-      (w) => !w.isDestroyed() && w.isVisible() && !w.isMinimized() && (w.isFocused() || w.isAlwaysOnTop())
+      (w) => !w.isDestroyed() && w.isVisible() && !w.isMinimized() && (w.isFocused() || w.isAlwaysOnTop()) && w.getTitle() !== 'SaS Scorecard'
     )
     for (const w of wins) {
       const b = w.getBounds()
@@ -394,6 +593,7 @@ export class ScreenScanner {
 
   /** A screen's size in real pixels (what the full picture is) */
   private displaySize(id: string): { width: number; height: number } | undefined {
+    if (isWindowId(id)) return this.windowSize
     const d = ScreenScanner.displays().find((x) => x.id === id)
     return d ? { width: d.width, height: d.height } : undefined
   }
@@ -410,7 +610,30 @@ export class ScreenScanner {
       if (!displayId) return
     }
     const size = this.displaySize(displayId)
+    // What this screen was found to be last time: start from there
+    if (!this.detected && size) this.detected = this.learned.detected?.[detectKey(displayId, size.width, size.height)] ?? null
+    // Once per run (and whenever we don't know where the tiles are): read the whole screen to see which sim it is
+    if ((!this.identifiedThisRun || !this.watchRegions(size).length) && Date.now() - this.lastFind >= FIND_EVERY_MS) {
+      if (this.coveredByUs(displayId, [{ x: 0, y: 0, w: 1, h: 1 }])) return // Sendaswing in front: it would read us
+      const full = (await this.grab(displayId))[0]
+      if (!full) {
+        this.host.status('screen', { state: 'error', detail: isWindowId(displayId) ? 'The window picked isn\'t open (or is minimized)' : 'The screen picked for the sim isn\'t connected' })
+        this.raise(noScreenIssue(isWindowId(displayId)))
+        return
+      }
+      this.host.status('screen', { state: 'listening', detail: 'Looking at the screen to see which sim it is…', shots: this.shots })
+      this.reading = true
+      try { await this.identify(full.img, displayId) } finally { this.reading = false }
+      this.identifiedThisRun = true
+      this.host.status('screen', {
+        state: 'listening',
+        detail: this.detected ? `Found ${this.detected.name}: watching for the next shot` : 'No sim data tiles on this screen yet: looking again every 20 s',
+        shots: this.shots
+      })
+      return
+    }
     const regions = this.watchRegions(size)
+    if (!regions.length) return
     // Sendaswing is in front of the sim: wait, read again fresh once it's out of the way
     // (the same numbers aren't a new shot; a shot hit meanwhile is picked up then)
     const cover = this.coveredByUs(displayId, regions)
@@ -431,8 +654,8 @@ export class ScreenScanner {
     // Small picture to spot changes; the full-size one only when it's time to read
     const smallShot = (await this.grab(displayId, true))[0]
     if (!smallShot) {
-      this.host.status('screen', { state: 'error', detail: 'The screen picked for the sim isn\'t connected' })
-      this.raise(noScreenIssue())
+      this.host.status('screen', { state: 'error', detail: isWindowId(displayId) ? 'The window picked isn\'t open (or is minimized)' : 'The screen picked for the sim isn\'t connected' })
+      this.raise(noScreenIssue(isWindowId(displayId)))
       return
     }
     const print = this.fingerprint(smallShot.img, regions)
@@ -463,24 +686,25 @@ export class ScreenScanner {
         this.changed = true // try this shot again on the next look instead of losing it
         return
       }
-      let read = this.read(res.lines)
+      let lines = res.lines
+      let read = this.read(lines)
       // Read twice: a number that can't be real → read the colour picture too, keep the better one
       if (oddTiles(read).length) {
         const color = await this.ocrAreas(shot.img, regions, false)
         if (!color.error) {
           const read2 = this.read(color.lines)
-          if (read2.tiles.length >= read.tiles.length && oddTiles(read2).length < oddTiles(read).length) read = read2
+          if (read2.tiles.length >= read.tiles.length && oddTiles(read2).length < oddTiles(read).length) { read = read2; lines = color.lines }
         }
       }
       // Tiles not where we thought: read the whole screen to find them
-      if (read.tiles.length < 2 && Date.now() - this.lastFind > FIND_EVERY_MS) read = (await this.find(shot.img)) ?? read
-      this.handle(read)
+      if (read.tiles.length < 2 && Date.now() - this.lastFind > FIND_EVERY_MS) read = (await this.find(shot.img, displayId)) ?? read
+      await this.handle(read, shot.img, lines)
     } finally {
       this.reading = false
     }
   }
 
-  private handle(read: ScreenRead): void {
+  private async handle(read: ScreenRead, img: NativeImage, lines: OcrLine[]): Promise<void> {
     // Popups wait for NEW numbers: the first reading is whatever was already on the screen
     if (!this.armed) {
       const sig = read.tiles.map((t) => `${t.key}=${t.raw}`).sort().join('|')
@@ -488,7 +712,8 @@ export class ScreenScanner {
       else if (read.tiles.length >= 2 && sig !== this.firstSig) this.armed = true
     }
     if (!oddTiles(read).length) this.decimals.observe(read)
-    const sim = scanSim(this.cfg?.sim ?? 'gspro')
+    const sim = scanSim(this.simId())
+    const simName = this.simName()
     const issue = checkReading(read, sim.id, { metric: this.cfg?.metric })
     this.raiseSteady(issue)
     const seen = read.tiles.length
@@ -496,23 +721,100 @@ export class ScreenScanner {
       this.host.status('screen', { state: 'error', detail: issue.title + (seen ? ` (seeing ${seen} tiles)` : ''), shots: this.shots })
       return
     }
-    this.host.status('screen', { state: 'connected', detail: `Reading ${sim.name}: ${seen} tiles`, shots: this.shots })
+    this.host.status('screen', { state: 'connected', detail: `Reading ${simName}: ${seen} tiles`, shots: this.shots })
     if (read.metrics.ballSpeed === undefined) return // "---": no shot yet
     const key = readingKey(read.metrics)
     if (this.lastKey === null) { this.lastKey = key; return } // was on screen before we started
     if (key === this.lastKey) return
     this.lastKey = key
+    // A putt, a ball being placed or a misread tile (under 20 mph): not a shot (Dec 5 2026)
+    const metrics = screenShotMetrics(read.metrics)
+    if (!metrics) {
+      this.host.log(`[scan] skipped a read at ${read.metrics.ballSpeed} mph (not a full swing)`)
+      return
+    }
+    // The same shot read again (carry settling or misread, Dec 5 2026): update it, don't add one
+    const now = Date.now()
+    const updates = !!this.lastSent && now - this.lastSent.at < SAME_SHOT_MS && sameShot(this.lastSent.metrics, metrics)
+    if (updates) {
+      // Keep the earlier read's numbers for anything this read missed
+      const merged: LmMetrics = { ...this.lastSent!.metrics }
+      for (const [k, v] of Object.entries(metrics) as Array<[keyof LmMetrics, number | undefined]>) if (v !== undefined) merged[k] = v
+      this.lastSent = { metrics: merged, at: now }
+      this.host.shot({ connector: 'screen', device: `Screen: ${simName}`, club: '', metrics: merged, extra: { ...read.extra }, at: new Date().toISOString(), updates: true })
+      this.host.log(`[scan] same shot read again (${metrics.ballSpeed} mph): updated, not added`)
+      return
+    }
+    this.lastSent = { metrics, at: now }
     this.shots++
     const at = new Date().toISOString()
+    // The club, if the sim shows it (quick: what's already read + one small area)
+    const club = await this.readClub(img, lines).catch(() => null)
     this.host.shot({
       connector: 'screen',
-      device: `Screen: ${sim.name}`,
-      club: '',
-      metrics: read.metrics,
+      device: `Screen: ${simName}`,
+      club: '', // the sim's club is only a suggestion (simClub): the shot is filed under Sendaswing's club
+      ...(club ? { simClub: { club: club.club, raw: club.raw } } : {}),
+      metrics,
       extra: { ...read.extra },
       at
     })
     this.host.status('screen', { shots: this.shots, lastShotAt: at })
+    // Don't know where the club is yet: look for it now the shot is sent (it's ready for the next one)
+    if (!club && !this.clubArea(img)) await this.searchClub(img).catch(() => {})
+  }
+
+  // ── The club (extra, Dec 4 2026) ──
+
+  private clubKey(img: NativeImage): string {
+    const { width, height } = img.getSize()
+    return regionKey(this.simId(), width, height)
+  }
+
+  private clubArea(img: NativeImage): Box | undefined {
+    return this.learned.clubRegions?.[this.clubKey(img)]
+  }
+
+  private rememberClub(img: NativeImage, c: ScreenClub): void {
+    const { width, height } = img.getSize()
+    this.learned.clubRegions = { ...(this.learned.clubRegions ?? {}), [this.clubKey(img)]: clubRegion(c.box, width, height) }
+    this.clubMisses = 0
+    this.save()
+  }
+
+  /** Club from the tile reading, else from the remembered club area. null = not shown (that's fine). */
+  private async readClub(img: NativeImage, tileLines: OcrLine[]): Promise<ScreenClub | null> {
+    const area = this.clubArea(img)
+    if (area) {
+      const res = await this.ocrAreas(img, [area])
+      const c = res.error ? null : findClubText(res.lines, { loose: true })
+      if (c) { this.clubMisses = 0; return c }
+      if (!res.error && ++this.clubMisses >= CLUB_MISSES_MAX) {
+        // The club box moved or isn't shown any more: forget it and search again
+        const next = { ...(this.learned.clubRegions ?? {}) }
+        delete next[this.clubKey(img)]
+        this.learned.clubRegions = next
+        this.clubMisses = 0
+        this.clubSearches = 0
+        this.save()
+      }
+    }
+    return findClubText(tileLines)
+  }
+
+  /** Read the whole screen for a club name and remember where it is. Rare and skipped while capture is busy. */
+  private async searchClub(img: NativeImage): Promise<void> {
+    if (this.busy() || this.clubSearches >= CLUB_SEARCH_MAX || Date.now() - this.lastClubSearch < CLUB_SEARCH_EVERY_MS) return
+    this.clubSearches++
+    this.lastClubSearch = Date.now()
+    const res = await this.ocrAreas(img, [{ x: 0, y: 0, w: 1, h: 1 }])
+    if (res.error) return
+    const c = findClubText(res.lines)
+    if (c) {
+      this.rememberClub(img, c)
+      this.clubSearches = 0
+      this.host.log(`[scan] club shown on the sim screen: ${c.raw}`)
+    }
   }
 
   /**
@@ -537,45 +839,59 @@ export class ScreenScanner {
       const wanted = cfg.displayId || this.learned.displayId || ''
       const shots = await this.grab(wanted)
       if (!shots.length) {
-        const issue = noScreenIssue()
+        const issue = noScreenIssue(isWindowId(wanted))
         this.raise(issue, asked)
         return { ok: false, issue, tiles: [], regions: [] }
       }
-      let best: { id: string; img: NativeImage; read: ScreenRead } | null = null
+      // Read every candidate screen whole and see which sim each looks like; keep the one with the most tiles
+      let best: { id: string; img: NativeImage; ident: SimIdentity; lines: OcrLine[] } | null = null
       for (const s of shots) {
         const res = await this.ocrAreas(s.img, [{ x: 0, y: 0, w: 1, h: 1 }])
         if (res.error) return { ok: false, issue: null, tiles: [], regions: [], error: res.error }
-        const read = this.read(res.lines)
-        if (!best || read.tiles.length > best.read.tiles.length) best = { ...s, read }
+        const sz = s.img.getSize()
+        const ident = identifySim(res.lines, sz.width, sz.height)
+        if (!best || ident.read.tiles.length > best.ident.read.tiles.length) best = { ...s, ident, lines: res.lines }
       }
       const b = best!
       const { width, height } = b.img.getSize()
-      if (b.read.tiles.length >= 2) {
-        if (!cfg.displayId) this.learned.displayId = b.id
-        this.learn(cfg.sim, b.read.tiles.map((t) => t.box), width, height)
-        this.lastPrint = null
-      }
+      this.lastFind = Date.now()
+      if (b.ident.read.tiles.length >= 2 && !cfg.displayId) this.learned.displayId = b.id
+      this.adopt(b.img, b.id, b.ident, b.lines)
+      if (b.ident.read.tiles.length >= 2) this.identifiedThisRun = true
+      const read = this.read(b.lines)
+      const club = findClubText(b.lines)
       const blank = Math.max(...this.fingerprint(b.img, [{ x: 0, y: 0, w: 1, h: 1 }])) < 6
-      const issue = blank ? blankIssue() : checkReading(b.read, cfg.sim, { metric: cfg.metric })
+      const issue = blank ? blankIssue() : checkReading(read, this.simId(), { metric: cfg.metric })
       if (prevCfg) {
         this.raise(issue, asked)
         // Numbers on screen right now are not a new shot
-        if (b.read.metrics.ballSpeed !== undefined) this.lastKey = readingKey(b.read.metrics)
+        if (read.metrics.ballSpeed !== undefined) this.lastKey = readingKey(read.metrics)
       }
-      const disp = ScreenScanner.displays().find((d) => d.id === b.id)
+      const disp = isWindowId(b.id)
+        ? { label: `the window "${b.id.slice(WIN_PREFIX.length)}"` }
+        : ScreenScanner.displays().find((d) => d.id === b.id)
       return {
         ok: true,
         displayId: b.id,
         display: disp?.label,
         issue,
-        tiles: b.read.tiles.map((t) => ({ label: t.label, raw: t.raw, value: t.value, key: t.key })),
-        regions: this.learned.regions[regionKey(cfg.sim, width, height)] ?? this.learned.regions[cfg.sim] ?? []
+        tiles: read.tiles.map((t) => ({ label: t.label, raw: t.raw, value: t.value, key: t.key })),
+        ...(club ? { club: club.club } : {}),
+        ...(b.ident.read.tiles.length >= 2 ? { found: b.ident.match ? `${b.ident.match.name} (match ${Math.round(b.ident.match.score * 100)}%)` : 'A sim Sendaswing doesn\'t know yet (reading the tiles it found)' } : {}),
+        regions: this.learned.regions[regionKey(this.simId(), width, height)] ?? this.learned.regions[this.simId()] ?? []
       }
     } finally {
       this.cfg = prevCfg
     }
   }
 }
+
+/** What was found on one screen at one size */
+function detectKey(displayId: string, width: number, height: number): string {
+  return `${displayId}@${width}x${height}`
+}
+
+const round4 = (b: Box): Box => ({ x: +b.x.toFixed(4), y: +b.y.toFixed(4), w: +b.w.toFixed(4), h: +b.h.toFixed(4) })
 
 /** Learned tile areas for one sim on one screen size */
 function regionKey(sim: string, width: number, height: number): string {
@@ -610,7 +926,16 @@ function noOcrIssue(error?: string): ScanIssue {
   }
 }
 
-function noScreenIssue(): ScanIssue {
+function noScreenIssue(window = false): ScanIssue {
+  if (window) {
+    return {
+      kind: 'no-screen', severity: 'stop',
+      title: 'Can\'t find the window to read',
+      message: 'The window picked in Settings isn\'t open, or it\'s minimized (a minimized window can\'t be read; behind other windows is fine).',
+      seeing: [], needed: [], odd: [],
+      steps: ['Open the window again (e.g. the GSPro connector) and leave it un-minimized, or pick a screen instead in Settings → Launch Monitors → Read the sim screen.', 'Then press Check again.']
+    }
+  }
   return {
     kind: 'no-screen', severity: 'stop',
     title: 'Can\'t find the sim\'s screen',

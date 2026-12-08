@@ -94,6 +94,8 @@ function AboutRow({ icon, label, value }: { icon: React.ReactNode; label: string
 
 function AboutCard({ profile, firstDay, onEdit }: { profile: PlayerProfile; firstDay?: string; onEdit: () => void }) {
   const since = profile.clientSince || firstDay
+  const opensAs = usePlayerStore((s) => sameName(s.keepActive, profile.name))
+  const signedIn = usePlayerStore((s) => s.signedIn.some((n) => sameName(n, profile.name)))
   return (
     <Card
       title="About"
@@ -106,7 +108,7 @@ function AboutCard({ profile, firstDay, onEdit }: { profile: PlayerProfile; firs
         <AboutRow icon={<MapPin size={13} />} label="Home course" value={profile.homeCourse} />
         <AboutRow icon={<CalendarDays size={13} />} label="Client since" value={since ? `${shortDate(since, true)} · ${relativeDay(since)}` : ''} />
         <AboutRow icon={<Hash size={13} />} label="Handicap" value={profile.handicap ? `${profile.handicap}${profile.ghin ? ` · GHIN ${profile.ghin}` : ''}` : profile.ghin ? `GHIN ${profile.ghin}` : ''} />
-        <AboutRow icon={<KeyRound size={13} />} label="Sign-in" value={profile.staySignedIn ? 'Stays signed in on this PC' : 'Asked each time the app opens'} />
+        <AboutRow icon={<KeyRound size={13} />} label="Sign-in" value={opensAs ? 'The app opens as this golfer on this PC' : signedIn ? 'Signed in on this PC (one-click switch)' : 'Not signed in on this PC'} />
       </div>
     </Card>
   )
@@ -230,7 +232,9 @@ export function ProfileView() {
         const err = await useSwingDbStore.getState().renameGolfer(claim, r.profile.name)
         if (err) setSignNote(`Signed in, but ${claim}’s swings couldn’t move to ${r.profile.name}: ${err} Use Move on Home instead.`)
       }
-      if (!usePlayerStore.getState().activePlayer) setActivePlayer(r.profile.name)
+      // The golfer who just signed up / logged in is the one hitting now (Dec 5 2026, BEEF: a new
+      // golfer's whole session went to the golfer who was already active)
+      setActivePlayer(r.profile.name)
       openProfile(r.profile.name)
     } finally { setSigning(false) }
   }
@@ -247,15 +251,17 @@ export function ProfileView() {
     </>
   )
 
-  // Profiles first (A–Z), then player folders that have no profile yet
+  // Profiles first, most recent player first (then A–Z), then player folders that have no profile yet
+  const lastActive = usePlayerStore((s) => s.lastActive)
   const list = useMemo(() => {
+    const when = (n: string): number => lastActive[n.trim().toLowerCase()] ?? 0
     const named = players.map((p) => ({ name: p.name, hasProfile: true, handicap: p.handicap }))
-      .sort((a, b) => a.name.localeCompare(b.name))
+      .sort((a, b) => when(b.name) - when(a.name) || a.name.localeCompare(b.name))
     const folders = recordingNames
       .filter((n) => n.toLowerCase() !== 'guest' && !players.some((p) => sameName(p.name, n)))
       .map((n) => ({ name: n, hasProfile: false, handicap: '' }))
     return [...named, ...folders]
-  }, [players, recordingNames])
+  }, [players, recordingNames, lastActive])
 
   const q = query.trim().toLowerCase()
   const shown = q ? list.filter((x) => x.name.toLowerCase().includes(q)) : list
@@ -308,7 +314,12 @@ export function ProfileView() {
             return (
               <button
                 key={x.name}
-                onClick={() => openProfile(x.name)}
+                onClick={() => {
+                  // One click: that golfer is now the one hitting, and moves to the top (Dec 5 2026)
+                  if (x.hasProfile) setActivePlayer(x.name)
+                  openProfile(x.name)
+                }}
+                title={x.hasProfile ? `Make ${x.name} the golfer hitting now` : undefined}
                 className={cn(
                   'flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition-colors border',
                   selected ? 'bg-gold-500/10 border-gold-500/30' : 'border-transparent hover:bg-white/5'

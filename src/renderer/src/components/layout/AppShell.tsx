@@ -9,6 +9,7 @@ import { SettingsView } from '../settings/SettingsView'
 import { SasView } from '../sas/SasView'
 import { ImportQueuePanel } from '../import/ImportQueuePanel'
 import { ScanIssuePopup } from '../common/ScanIssuePopup'
+import { ClubSuggestPopup } from '../common/ClubSuggestPopup'
 import { SwingRootSetup } from './SwingRootSetup'
 import { LaunchGate } from './LaunchGate'
 import { LoginPickerHost } from './LoginPicker'
@@ -16,6 +17,7 @@ import { useIdleLogout } from '../../hooks/useIdleLogout'
 import { ProfileView } from '../profile/ProfileView'
 import { ScorecardView } from '../scorecard/ScorecardView'
 import { SimView } from '../sim/SimView'
+import { TestView } from '../test/TestView'
 import { useImportQueueStore } from '../../store/importQueueStore'
 import { useScorecardStore } from '../../store/scorecardStore'
 import { useLaunchMonitorStore } from '../../store/launchMonitorStore'
@@ -135,6 +137,7 @@ export function AppShell() {
           {route === 'library' && <LibraryView onNavigate={setRoute} />}
           {route === 'scorecard' && <ScorecardView />}
           {route === 'sim' && <SimView />}
+          {route === 'test' && <TestView />}
           {route === 'settings' && <SettingsView />}
           {sasMounted && (
             // visibility, not display:none — a webview reloads when un-hidden from display:none
@@ -145,6 +148,7 @@ export function AppShell() {
 
           <ImportQueuePanel />
           <ScanIssuePopup />
+          <ClubSuggestPopup />
 
           {toast && (
             <div

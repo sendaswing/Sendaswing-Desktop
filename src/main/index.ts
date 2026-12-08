@@ -30,6 +30,14 @@ app.commandLine.appendSwitch('disable-background-timer-throttling')
 const STREAM_WINDOW_NAME = 'sas-stream'
 /** window.open() name of the Scorecard mini window (renderer components/scorecard/mini/miniWindow.tsx). */
 const MINI_WINDOW_NAME = 'sas-scorecard-mini'
+/** The open Scorecard overlay (mini window), for click-through */
+let overlayWindow: BrowserWindow | null = null
+// The overlay's circle is under the pointer (false) or not (true = clicks go to the sim)
+ipcMain.on('overlay:click-through', (_e, through: unknown) => {
+  if (!overlayWindow || overlayWindow.isDestroyed()) return
+  if (through) overlayWindow.setIgnoreMouseEvents(true, { forward: true })
+  else overlayWindow.setIgnoreMouseEvents(false)
+})
 
 /**
  * SaS tab: sendaswing.com runs in a <webview> with its own saved session
@@ -172,14 +180,20 @@ function createWindow(): void {
         }
       }
     }
-    // Scorecard mini window (Dec 3 2026): small, no frame, no taskbar button,
-    // stays on top of the sim. Size and position come from window.open()'s
-    // features (the renderer remembers where it was dragged).
+    // Scorecard overlay (Dec 4 2026, replaces the Dec 3 mini box): a round,
+    // see-through widget over the sim (one-screen setups: sim in borderless
+    // windowed). No frame, no taskbar button, never takes focus from the sim
+    // (focusable: false), clicks outside the circle go through to the sim
+    // (overlay:click-through). Size/position come from window.open()'s features.
     if (frameName === MINI_WINDOW_NAME) {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
           frame: false,
+          transparent: true,
+          hasShadow: false,
+          thickFrame: false,
+          focusable: false,
           resizable: false,
           minimizable: false,
           maximizable: false,
@@ -187,7 +201,7 @@ function createWindow(): void {
           skipTaskbar: true,
           alwaysOnTop: true,
           title: 'SaS Scorecard',
-          backgroundColor: '#0f1512',
+          backgroundColor: '#00000000',
           autoHideMenuBar: true,
           webPreferences: { backgroundThrottling: false }
         }
@@ -200,7 +214,17 @@ function createWindow(): void {
   mainWindow.webContents.on('did-create-window', (child, details) => {
     child.removeMenu()
     // Highest on-top level, so it stays over a borderless-fullscreen sim (GSPro)
-    if (details.frameName === MINI_WINDOW_NAME) child.setAlwaysOnTop(true, 'screen-saver')
+    if (details.frameName === MINI_WINDOW_NAME) {
+      child.setAlwaysOnTop(true, 'screen-saver')
+      // Left out of screen captures (Windows 10 2004+): screen reading reads the sim
+      // straight through the overlay, so it can sit anywhere, even over the tiles.
+      // (OBS Display/Window Capture won't show it either.)
+      child.setContentProtection(true)
+      // Clicks go through to the sim until the pointer is over the circle
+      child.setIgnoreMouseEvents(true, { forward: true })
+      overlayWindow = child
+      child.on('closed', () => { if (overlayWindow === child) overlayWindow = null })
+    }
   })
 
   // Closing the main window closes the stream window too

@@ -13,7 +13,7 @@ export function SyncControls() {
       className={cn(
         'flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors',
         isSynced
-          ? 'bg-accent-500/20 text-accent-400 ring-1 ring-accent-500/40'
+          ? 'bg-gold-500/20 text-gold-400 ring-1 ring-gold-500/40'
           : 'bg-white/5 text-white/40 hover:text-white/70'
       )}
     >

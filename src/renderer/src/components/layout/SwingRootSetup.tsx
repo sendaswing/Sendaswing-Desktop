@@ -50,8 +50,8 @@ export function SwingRootSetup() {
       <div className="w-[560px] max-w-[92vw] rounded-xl border border-white/10 bg-surface-800 p-6 shadow-2xl">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-white/35 mb-2">Step 1 of 2</p>
         <div className="flex items-center gap-2 mb-1">
-          <Database size={18} className="text-accent-400" />
-          <h2 className="text-lg font-semibold text-white/90">Choose a folder for your swings</h2>
+          <Database size={18} className="text-gold-400" />
+          <h2 className="font-serif text-2xl font-semibold text-gold-300">Choose a folder for your swings</h2>
         </div>
         <p className="text-sm text-white/55 mb-4">
           Every swing you capture, import or download is saved here, in a folder for each player. Pick a drive with plenty of space.
@@ -64,7 +64,7 @@ export function SwingRootSetup() {
             value={path}
             onChange={(e) => setPath(e.target.value)}
             spellCheck={false}
-            className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-black/30 border border-white/10 focus:border-accent-500/60 outline-none text-sm text-white/85"
+            className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-black/30 border border-white/10 focus:border-gold-500/60 outline-none text-sm text-white/85"
           />
           <button
             onClick={browse}

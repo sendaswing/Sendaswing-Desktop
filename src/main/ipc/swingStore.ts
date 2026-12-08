@@ -37,6 +37,8 @@ import { getRecordingsDir, isSwingRootChosen, setSwingRoot } from './settings'
 import { clubFromText, clubKeyFromNamePart } from '../../shared/clubs'
 
 export const TOUR_FOLDER = 'Tour Library'
+/** Send a Swing lessons (SaS tab): <root>/Lessons/<golfer>/<date> #<id> <Tier>/. Not a golfer, never listed as swings. */
+export const LESSONS_FOLDER = 'Lessons'
 export const GUEST_FOLDER = 'Guest'
 export const INDEX_FILE = 'swing-index.json'
 
@@ -58,7 +60,7 @@ export function safeName(name: string): string {
 
 export function playerFolderName(player?: string | null): string {
   const n = safeName(player ?? '')
-  return n && n.toLowerCase() !== TOUR_FOLDER.toLowerCase() ? n : GUEST_FOLDER
+  return n && n.toLowerCase() !== TOUR_FOLDER.toLowerCase() && n.toLowerCase() !== LESSONS_FOLDER.toLowerCase() ? n : GUEST_FOLDER
 }
 
 /** Today's date folder, YYYY-MM-DD (decision D1). */
@@ -389,6 +391,7 @@ async function walkVideos(includeTour: boolean): Promise<FoundFile[]> {
       if (e.isDirectory()) {
         const isTour = depth === 0 && e.name.toLowerCase() === TOUR_FOLDER.toLowerCase()
         if (isTour && !includeTour) continue
+        if (depth === 0 && e.name.toLowerCase() === LESSONS_FOLDER.toLowerCase()) continue
         const maxDepth = inTour || isTour ? 6 : 2
         if (depth < maxDepth) await walk(full, depth + 1, inTour || isTour)
       } else if (e.isFile() && VIDEO_EXTS.has(extname(e.name).toLowerCase())) {

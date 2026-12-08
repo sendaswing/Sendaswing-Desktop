@@ -35,16 +35,16 @@ const electronAPI = {
     saveRating: (player: string | null, r: { overall?: number; provisional: boolean; shots: number }): Promise<boolean> =>
       ipcRenderer.invoke('scorecard:save-rating', player ?? null, r),
     /** The player's personal scorecard + today's session file (Swing Database). */
-    load: (player: string | null): Promise<{ date: string; profile: unknown; session: unknown; profilePath: string; noClub?: unknown; memory?: unknown; master?: unknown }> =>
+    load: (player: string | null): Promise<{ date: string; profile: unknown; session: unknown; profilePath: string; noClub?: unknown; memory?: unknown }> =>
       ipcRenderer.invoke('scorecard:load', player ?? null),
-    /** Save today's session file and fold its summary into the personal scorecard (+ engine v3 memory entry). */
-    save: (req: { player: string | null; date: string; session: unknown; summary: unknown; memory?: unknown; master?: unknown; masterKey?: string }): Promise<{ ok: boolean; profile?: unknown; noClub?: unknown; memory?: unknown; master?: unknown; error?: string }> =>
+    /** Save today's session file and fold its summary into the personal scorecard (+ engine v3 memory entry; the master entry is only collected, never sent back). */
+    save: (req: { player: string | null; date: string; session: unknown; summary: unknown; memory?: unknown; master?: unknown; masterKey?: string }): Promise<{ ok: boolean; profile?: unknown; noClub?: unknown; memory?: unknown; error?: string }> =>
       ipcRenderer.invoke('scorecard:save', req),
     /** Every earlier day's session file for the player (shots), oldest first. */
     history: (player: string | null): Promise<Array<{ date: string; shots: unknown[] }>> =>
       ipcRenderer.invoke('scorecard:history', player ?? null),
     /** One day's session + memory (Analyze footer) */
-    day: (player: string | null, date: string): Promise<{ date: string; session: unknown; memory: unknown; master?: unknown } | null> =>
+    day: (player: string | null, date: string): Promise<{ date: string; session: unknown; memory: unknown } | null> =>
       ipcRenderer.invoke('scorecard:day', player ?? null, date)
   },
   launchMonitor: {
@@ -157,6 +157,10 @@ const electronAPI = {
   uiScale: {
     get: (): Promise<{ scale: number; auto: number; zoom: number }> => ipcRenderer.invoke('ui-scale:get'),
     set: (scale: number): Promise<{ scale: number; auto: number; zoom: number }> => ipcRenderer.invoke('ui-scale:set', scale)
+  },
+  /** Scorecard overlay over the sim (Dec 4 2026): true = clicks pass through to the sim */
+  overlay: {
+    clickThrough: (through: boolean) => ipcRenderer.send('overlay:click-through', through)
   },
   titlebar: {
     minimize: () => ipcRenderer.send('titlebar:minimize'),
@@ -283,6 +287,33 @@ const electronAPI = {
     unlink: (accountId: string): Promise<unknown> => ipcRenderer.invoke('online:unlink', accountId),
     /** Numbers for the golfer's sendaswing.com member page (Dec 3 2026) */
     push: (accountId: string, summary: unknown): Promise<unknown> => ipcRenderer.invoke('online:push', accountId, summary)
+  },
+  /** Send a Swing lessons from the SaS tab (Dec 4 2026): main/ipc/lessons.ts. Results are { ok, … } or { ok: false, error }. */
+  lessons: {
+    tiers: (): Promise<any> => ipcRenderer.invoke('lessons:tiers'),
+    list: (accountId: string): Promise<any> => ipcRenderer.invoke('lessons:list', accountId),
+    create: (accountId: string, order: unknown): Promise<any> => ipcRenderer.invoke('lessons:create', accountId, order),
+    /** Opens the Stripe payment window; resolves with the lesson once it closes. */
+    pay: (accountId: string, lessonId: string, checkoutUrl?: string | null): Promise<any> => ipcRenderer.invoke('lessons:pay', accountId, lessonId, checkoutUrl ?? null),
+    cancel: (accountId: string, lessonId: string): Promise<any> => ipcRenderer.invoke('lessons:cancel', accountId, lessonId),
+    send: (accountId: string, lessonId: string, files?: unknown[]): Promise<any> => ipcRenderer.invoke('lessons:send', accountId, lessonId, files),
+    getResult: (accountId: string, lesson: unknown, golfer: string): Promise<any> => ipcRenderer.invoke('lessons:get-result', accountId, lesson, golfer),
+    showFile: (path: string): Promise<void> => ipcRenderer.invoke('lessons:show-file', path),
+    openDir: (dir: string): Promise<void> => ipcRenderer.invoke('lessons:open-dir', dir),
+    coachList: (accountId: string): Promise<any> => ipcRenderer.invoke('lessons:coach-list', accountId),
+    /** true = pick the Drive folder, '' = stop copying to Drive. Resolves with the folder now set. */
+    coachDriveDir: (choose: boolean | string): Promise<string> => ipcRenderer.invoke('lessons:coach-drive-dir', choose),
+    coachFetch: (accountId: string, lesson: unknown): Promise<any> => ipcRenderer.invoke('lessons:coach-fetch', accountId, lesson),
+    coachPickVideo: (): Promise<string | null> => ipcRenderer.invoke('lessons:coach-pick-video'),
+    coachReturn: (accountId: string, lesson: unknown, videoPath: string, note: string, ready: boolean): Promise<any> =>
+      ipcRenderer.invoke('lessons:coach-return', accountId, lesson, videoPath, note, ready),
+    coachStatus: (accountId: string, lessonId: string, status: 'sent' | 'in_review'): Promise<any> => ipcRenderer.invoke('lessons:coach-status', accountId, lessonId, status),
+    /** Upload / download progress. Returns an unsubscribe function. */
+    onProgress: (cb: (p: any) => void): (() => void) => {
+      const handler = (_e: unknown, p: unknown) => cb(p)
+      ipcRenderer.on('lessons:progress', handler)
+      return () => { ipcRenderer.removeListener('lessons:progress', handler) }
+    }
   },
   /** Clean up old swings (Settings → Folders; off by default, v1.0.1). */
   autoClean: {
