@@ -33,7 +33,7 @@ import type { Dirent } from 'fs'
 import { readFile, writeFile, rename, readdir, stat, copyFile, unlink } from 'fs/promises'
 import { join, relative, sep, dirname, basename, extname, isAbsolute } from 'path'
 import log from 'electron-log/main'
-import { getRecordingsDir, isSwingRootChosen, setSwingRoot } from './settings'
+import { getRecordingsDir, isSwingRootChosen, setSwingRoot, isInsideAppFolder, warnAppFolder } from './settings'
 import { clubFromText, clubKeyFromNamePart } from '../../shared/clubs'
 
 export const TOUR_FOLDER = 'Tour Library'
@@ -799,8 +799,9 @@ export function registerSwingStoreHandlers(): void {
   }))
 
   /** Use this folder (the suggested default, or one the user typed/picked). */
-  ipcMain.handle('swings:set-root', (_e, dir: string) => {
+  ipcMain.handle('swings:set-root', async (_e, dir: string) => {
     if (typeof dir !== 'string' || !dir.trim()) return null
+    if (isInsideAppFolder(dir.trim())) { await warnAppFolder(); return null }
     try {
       setSwingRoot(dir.trim())
       index = null
@@ -818,6 +819,7 @@ export function registerSwingStoreHandlers(): void {
       properties: ['openDirectory', 'createDirectory']
     })
     if (result.canceled || !result.filePaths[0]) return null
+    if (isInsideAppFolder(result.filePaths[0])) { await warnAppFolder(); return null }
     setSwingRoot(result.filePaths[0])
     index = null
     return swingRoot()

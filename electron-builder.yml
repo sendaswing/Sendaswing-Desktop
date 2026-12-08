@@ -49,14 +49,19 @@ linux:
       arch: [x64]
 
 nsis:
-  oneClick: false
-  # Keep the "Anyone / Only for me" page, but no folder page (Dec 4 2026, GLGC
-  # bay): "Only for me" was pointed at C:\Program Files\SaS\..., which a
-  # non-admin install can't write to ("Error opening file for writing").
-  # Now the choice decides the folder: Only for me → %LOCALAPPDATA%\Programs
-  # (no admin), Anyone → Program Files (asks for admin).
+  # One-click installer, just for the Windows user running it (Dec 8 2026, v1.0.2, Brendan:
+  # "get rid of the part of the installer that might create a problem"). No pages, no choices,
+  # no admin: always under %LOCALAPPDATA%\Programs. Gone: the folder page (beta.1
+  # pointed "Only for me" at C:\Program Files\SaS\..., "Error opening file for writing" at GLGC)
+  # and the "Anyone / Only for me" page (Anyone = Program Files + admin, and a second copy beside
+  # a per-user one). Upgrades replace the copy in the same place.
+  oneClick: true
   perMachine: false
-  allowToChangeInstallationDirectory: false
+  # The uninstaller removes only the app. It never touches %APPDATA%\sendaswing-desktop
+  # (golfers, settings, Scorecard learning) or the Swing Database folder (the app also refuses a
+  # Swing Database inside its install folder: settings.ts isInsideAppFolder).
+  deleteAppDataOnUninstall: false
+  runAfterFinish: true
   createDesktopShortcut: always
   createStartMenuShortcut: true
   shortcutName: Sendaswing Desktop

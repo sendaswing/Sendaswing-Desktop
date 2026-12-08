@@ -1,6 +1,6 @@
 import { ipcMain, app, dialog, shell } from 'electron'
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs'
-import { join } from 'path'
+import { join, dirname, relative, isAbsolute } from 'path'
 
 const SETTINGS_PATH = join(app.getPath('userData'), 'settings.json')
 
@@ -83,8 +83,30 @@ export function isSwingRootChosen(): boolean {
   return readSettings().swingRootChosen === true
 }
 
-/** Set the Swing Database folder (creates it). */
+/**
+ * Is this folder inside the folder the app is installed in? (Dec 8 2026, v1.0.2.)
+ * The uninstaller, and every update (which runs the old uninstaller first), deletes the whole
+ * install folder, so swings kept there would be lost. Only checked in the installed app.
+ */
+export function isInsideAppFolder(dir: string): boolean {
+  if (!app.isPackaged) return false
+  const rel = relative(dirname(app.getPath('exe')).toLowerCase(), dir.toLowerCase())
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+/** Tell the user why that folder can't be the Swing Database. */
+export async function warnAppFolder(): Promise<void> {
+  await dialog.showMessageBox({
+    type: 'warning',
+    title: 'Pick another folder',
+    message: 'That folder is where Sendaswing Desktop is installed.',
+    detail: 'Uninstalling or updating the app clears that folder, so your swings would be lost. Pick a folder somewhere else, for example in Documents.'
+  })
+}
+
+/** Set the Swing Database folder (creates it). Never inside the app's install folder. */
 export function setSwingRoot(dir: string): void {
+  if (isInsideAppFolder(dir)) throw new Error('Swing Database folder is inside the app install folder')
   mkdirSync(dir, { recursive: true })
   const settings = readSettings()
   settings.recordingsDir = dir
@@ -108,6 +130,7 @@ export function registerSettingsHandlers(): void {
     if (result.canceled || !result.filePaths[0]) return null
 
     const newDir = result.filePaths[0]
+    if (isInsideAppFolder(newDir)) { await warnAppFolder(); return null }
     setSwingRoot(newDir)
     return newDir
   })

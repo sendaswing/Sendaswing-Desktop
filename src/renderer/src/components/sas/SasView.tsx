@@ -30,9 +30,30 @@ import { NeedAccount } from './NeedAccount'
 
 export type SasPane = 'order' | 'lessons' | 'learn' | 'coach' | 'site'
 
-const REFRESH_MS = 60_000
+/**
+ * v1.0.2 (Dec 8 2026, Brendan): the SaS tab shows the sendaswing.com website only, like Beta 1,
+ * until the other areas are tested. The lessons code below stays as it is; set this to true to
+ * bring Get a lesson / My lessons / Learn / Coach inbox back. While false the lessons store never
+ * starts, so nothing talks to the lesson endpoints.
+ */
+const LESSONS_IN_APP = false
 
 export function SasView() {
+  if (!LESSONS_IN_APP) {
+    return (
+      <div className="h-full p-4 bg-surface-900 min-h-0">
+        <div className="h-full rounded-2xl overflow-hidden border border-white/[0.06]">
+          <SiteView />
+        </div>
+      </div>
+    )
+  }
+  return <SasLessonsView />
+}
+
+const REFRESH_MS = 60_000
+
+function SasLessonsView() {
   const [pane, setPane] = useState<SasPane>('order')
   const [site, setSite] = useState<{ url: string; n: number } | null>(null)
   const activePlayer = usePlayerStore((s) => s.activePlayer)
