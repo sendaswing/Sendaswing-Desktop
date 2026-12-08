@@ -408,6 +408,29 @@ Core workflows the app supports:
   3–4 = 2×2); on Analyze it replays the swing — every angle of the latest
   buffered swing, all starting together at the replay speed, looping, kept in
   sync. Optional LIVE / REPLAY / FO·DL labels. Double-click = fullscreen.
+- **Scorecard 3D range** (Dec 8 2026, PREVIEW behind the header's **3D range**
+  button, off by default, choice in localStorage `sas-scorecard-view`) —
+  `components/scorecard/range3d/`: `RangeView.tsx` (lazy-loaded, so three.js
+  is its own chunk and costs nothing in the classic view) fills the tab with
+  the range and floats popups over it (`Panel.tsx`: drag, fold, close; spots in
+  `sas-range3d-panels`, camera/mode/popups in `sas-range3d-prefs`): Scores,
+  Shots, Shot, Club data (`ClubGraphics.tsx`: Sendaswing's own overhead
+  path/face/start-line picture, side-on attack/loft/spin loft, strike on the
+  face, spin axis, speed + smash dial; world signs in, golfer-relative words
+  via anatomy.ts, angles drawn 2×), Spread. `RangeScene.ts` = plain three.js
+  (no react-three-fiber): yards, tee fixed at the origin, 10-yd grid, arcs
+  every 25 yd (gold + labelled every 50), spokes every 10°; camera presets
+  Tee/High/Side/Landing/Overhead/Follow (OrbitControls for free camera);
+  Dispersion = looking down, camera fitted to the landing spots + 2-SD
+  ellipse, with a 5-yd map around them. Draws only when something changed
+  (one rAF loop at most: never schedule a second). **Flight paths:**
+  `lib/scorecard/range3d/shotFlight.ts` flies the shot's launch numbers through
+  physics/flight.ts (`simulate(l, dt, path)` collects the path without
+  changing any number) and fits the drawing to the sim's carry, offline,
+  height and hang time, so the picture always matches the numbers; it never
+  replaces a measured value and never touches grading (model 3.1 unchanged).
+  Checks: `npx tsx src/renderer/src/lib/scorecard/range3d/checks.ts` (in npm test).
+  Not ported from the Unity sim (its RangeFlight.cs disagrees with flight.ts).
 - **Scorecard overlay** (Dec 4 2026, replaces the Dec 3 mini box and its four
   versions; files still `components/scorecard/mini/`, window name
   `sas-scorecard-mini`, title `SaS Scorecard`) — ONE round, see-through widget

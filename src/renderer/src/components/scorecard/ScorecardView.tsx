@@ -21,8 +21,8 @@
  * comes from every earlier session file (lib/scorecard/useScorecardHistory.ts).
  * Screen-scan capture of sim data comes later (lib/scorecard/simLayouts.ts).
  */
-import React, { useEffect, useMemo, useState } from 'react'
-import { Plus, ScanLine, PlugZap, Trash2, X, Flag, Trophy, ChevronDown, ChevronRight } from 'lucide-react'
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { Plus, ScanLine, PlugZap, Trash2, X, Flag, Trophy, ChevronDown, ChevronRight, Box } from 'lucide-react'
 import { cn } from '../../lib/utils/cn'
 import { scoringContext, useScorecardStore } from '../../store/scorecardStore'
 import { useLaunchMonitorStore } from '../../store/launchMonitorStore'
@@ -49,6 +49,13 @@ import {
 } from '../../lib/scorecard/types'
 
 const GOLD = '#c9a15a'
+
+/**
+ * 3D range view (Dec 8 2026, preview): a switch in the header, off by default.
+ * Loaded only when switched on, so three.js costs nothing in the classic view.
+ */
+const RangeView = lazy(() => import('./range3d/RangeView'))
+const VIEW_KEY = 'sas-scorecard-view'
 
 function fmt(v: number | undefined, unit: string): string {
   if (v === undefined || Number.isNaN(v)) return '—'
@@ -508,6 +515,8 @@ export function ScorecardView() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [entering, setEntering] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [view3d, setView3d] = useState<boolean>(() => localStorage.getItem(VIEW_KEY) === '3d')
+  useEffect(() => { localStorage.setItem(VIEW_KEY, view3d ? '3d' : 'classic') }, [view3d])
 
   // Picking a new club (Dec 5 2026): the map and grade panel follow that club, fresh, until its
   // first shot; the last shot only shows when it's with the club being hit (or no club is picked)
@@ -607,6 +616,14 @@ export function ScorecardView() {
             </p>
           </div>
           <div className="flex-1" />
+          <button
+            onClick={() => setView3d(!view3d)}
+            title={view3d ? 'Back to the classic Scorecard' : 'Preview: your shots on a 3D range, with popups for the numbers'}
+            className={cn('flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs border transition-colors', view3d ? 'bg-gold-500 text-forest-950 border-gold-500 font-semibold' : 'text-gold-300/80 border-gold-500/30 hover:bg-gold-500/10')}
+          >
+            <Box size={13} /> {view3d ? 'Classic view' : '3D range'}
+            {!view3d && <span className="ml-0.5 px-1.5 rounded-full bg-gold-500/15 text-[9px] uppercase tracking-wider">Preview</span>}
+          </button>
           <button disabled title="Coming soon: a standard test like the Trackman Combine — set targets per club, one score you can repeat and compare" className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs text-white/30 border border-white/10 cursor-not-allowed">
             <Trophy size={13} /> Combine test · Coming soon
           </button>
@@ -627,6 +644,20 @@ export function ScorecardView() {
         </div>
       </header>
 
+      {view3d && (
+        <>
+          <div data-no-global-hotkeys className="shrink-0 flex flex-col gap-2 px-6 py-2.5 border-b border-gold-500/15">
+            {error && <div className="px-4 py-2 rounded-xl bg-red-500/10 text-xs text-red-300">{error}</div>}
+            {saveError && <div className="px-4 py-2 rounded-xl bg-red-500/10 text-xs text-red-300">Couldn’t save the scorecard: {saveError}</div>}
+            <ClubPicker clubs={clubs} bag={bag} player={player} value={currentClub} onChange={setClub} learned={learned} />
+            {entering && <ManualEntry clubs={clubs} defaultClub={currentClub} onAdd={(s) => { void addShot(s) }} onClose={() => setEntering(false)} />}
+          </div>
+          <Suspense fallback={<div className="flex-1 flex items-center justify-center text-sm text-white/40">Loading the 3D range…</div>}>
+            <RangeView />
+          </Suspense>
+        </>
+      )}
+      {!view3d && (
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="flex flex-col gap-4 px-6 py-4">
           {!engine && (
@@ -829,6 +860,7 @@ export function ScorecardView() {
           )}
         </div>
       </div>
+      )}
       <ScorecardIntro />
     </div>
   )
