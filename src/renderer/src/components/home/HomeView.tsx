@@ -30,7 +30,7 @@ import { PlayerStats } from '../profile/PlayerStats'
 import { Avatar } from '../profile/ProfileView'
 import { RatingBadge } from '../common/RatingBadge'
 import { useRating } from '../../lib/scorecard/useRating'
-import { banner } from '../scorecard/scorecardArt'
+import { homeBanner, homeBackground } from '../common/headerArt'
 
 const api = () => (window as any).electronAPI
 const VIDEO_EXTS = /\.(mp4|mov|webm|m4v|avi|mkv)$/i
@@ -276,12 +276,13 @@ function HomeHeader({ days }: { days: Day[] }) {
   const goProfile = () => { openProfile(activePlayer); setRoute('profile') }
 
   return (
-    // Dec 4 2026 (Brendan): the header keeps its look with no golfer logged in (Guest), with a quiet log-in prompt
+    // Dec 4 2026 (Brendan): the header keeps its look with no golfer logged in (Guest), with a quiet log-in prompt.
+    // Dec 8 2026: art #39 (polar grid, right edge) fills the header; the stat boxes over it have their own solid ground
     <header
       className="relative overflow-hidden rounded-2xl border border-gold-500/25 bg-forest-900"
-      style={{ backgroundImage: `url(${banner})`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right -40px center', backgroundSize: 'auto 150%' }}
+      style={{ backgroundImage: `url(${homeBanner})`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right center', backgroundSize: 'cover' }}
     >
-      <div className="absolute inset-0 bg-gradient-to-r from-forest-950 via-forest-950/90 to-forest-950/20" />
+      <div className="absolute inset-0 bg-gradient-to-r from-forest-950/85 via-forest-950/40 to-transparent" />
       <div className="relative flex flex-wrap items-center gap-x-6 gap-y-3 px-6 py-5">
         <div className="flex items-center gap-4 min-w-0 flex-[1_1_380px]">
           <button onClick={name ? goProfile : showLogin} title={name ? 'Open profile' : 'Log in'}>
@@ -334,7 +335,7 @@ function HomeHeader({ days }: { days: Day[] }) {
             { label: 'This week', value: stats.thisWeekSwings, sub: `${stats.thisWeekSessions} session${stats.thisWeekSessions === 1 ? '' : 's'}` },
             { label: 'Last seen', value: stats.lastDayKey ? relativeDay(stats.lastDayKey) : '—', sub: stats.weekStreak > 1 ? `${stats.weekStreak}-week streak` : '' }
           ].map((m) => (
-            <div key={m.label} className="flex flex-col justify-center min-w-[92px] px-3 py-2 rounded-xl bg-forest-950/70 border border-white/[0.07]">
+            <div key={m.label} className="flex flex-col justify-center min-w-[92px] px-3 py-2 rounded-xl bg-forest-950/90 border border-white/[0.07]">
               <span className="text-[10px] uppercase tracking-[0.08em] font-semibold text-gold-500/80">{m.label}</span>
               <span className="font-serif text-xl font-semibold text-white/90 leading-tight tabular-nums">{m.value}</span>
               {m.sub && <span className="text-[11px] text-white/40">{m.sub}</span>}
@@ -649,13 +650,16 @@ export function HomeView() {
   const firstName = activePlayer?.split(/\s+/)[0]
 
   return (
+    // Background art #48 (Dec 8 2026, flipped so the spiral is bottom-left) sits on this outer box so it stays put while the page scrolls inside it
     <div
-      className="relative h-full overflow-y-auto bg-forest-950 text-white/90"
+      className="relative h-full bg-forest-950 text-white/90"
+      style={{ backgroundImage: `url(${homeBackground})`, backgroundRepeat: 'no-repeat', backgroundPosition: 'left bottom', backgroundSize: 'cover' }}
       onDragEnter={onDragEnter}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
+     <div className="h-full overflow-y-auto">
       <div className="flex flex-col gap-4 p-6 max-w-[1700px] mx-auto">
         <HomeHeader days={days} />
         <StartStrip dragOver={dragOver} onImport={pickFile} onTrimImport={pickFileToTrim} />
@@ -819,6 +823,7 @@ export function HomeView() {
           )}
         </div>
       </div>
+     </div>
     </div>
   )
 }

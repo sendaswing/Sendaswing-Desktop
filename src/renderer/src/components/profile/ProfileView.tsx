@@ -10,7 +10,7 @@ import { ScorecardCard, SwingsCard, EarlierNotes } from './PlayerData'
 import { BagEditor } from './BagEditor'
 import { RatingBadge } from '../common/RatingBadge'
 import { useRating } from '../../lib/scorecard/useRating'
-import { banner } from '../scorecard/scorecardArt'
+import { profileBanner } from '../common/headerArt'
 import { OnlineProfileCard } from './OnlineProfileCard'
 import { signUpOrLogIn, OFFLINE_NOTE } from '../../lib/online/account'
 import { useSwingDbStore } from '../../store/swingDbStore'
@@ -128,7 +128,7 @@ function CoachNotesCard({ profile, onEdit }: { profile: PlayerProfile; onEdit: (
   )
 }
 
-/** Name, details and rating over the Scorecard banner */
+/** Name, details and rating over banner art #79 (gold X + argyle behind the avatar, Dec 8 2026) */
 function Hero({ name, profile, isActive, rating, onMakeActive, onEdit, editing }: {
   name: string
   profile?: PlayerProfile
@@ -146,10 +146,11 @@ function Hero({ name, profile, isActive, rating, onMakeActive, onEdit, editing }
   return (
     <header
       className="relative overflow-hidden rounded-2xl border border-gold-500/25 bg-forest-900"
-      style={{ backgroundImage: `url(${banner})`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right -40px center', backgroundSize: 'auto 160%' }}
+      style={{ backgroundImage: `url(${profileBanner})`, backgroundRepeat: 'no-repeat', backgroundPosition: 'left center', backgroundSize: 'cover' }}
     >
-      <div className="absolute inset-0 bg-gradient-to-r from-forest-950 via-forest-950/90 to-forest-950/25" />
-      <div className="relative flex flex-wrap items-center gap-x-6 gap-y-4 px-6 py-6">
+      <div className="absolute inset-0 bg-gradient-to-r from-transparent via-forest-950/30 to-forest-950/50" />
+      {/* Avatar + text moved ~150 px right so they clear the gold X (Brendan, Dec 8 2026) */}
+      <div className="relative flex flex-wrap items-center gap-x-6 gap-y-4 pl-[174px] pr-6 py-6">
         <Avatar name={name} size={96} active={isActive} />
         <div className="flex-[1_1_300px] min-w-0 flex flex-col gap-2">
           <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-gold-500">{profile ? 'Golfer' : 'Recordings found · no profile yet'}</span>

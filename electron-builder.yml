@@ -49,17 +49,22 @@ linux:
       arch: [x64]
 
 nsis:
-  # One-click installer, just for the Windows user running it (Dec 8 2026, v1.0.2, Brendan:
-  # "get rid of the part of the installer that might create a problem"). No pages, no choices,
-  # no admin: always under %LOCALAPPDATA%\Programs. Gone: the folder page (beta.1
-  # pointed "Only for me" at C:\Program Files\SaS\..., "Error opening file for writing" at GLGC)
-  # and the "Anyone / Only for me" page (Anyone = Program Files + admin, and a second copy beside
-  # a per-user one). Upgrades replace the copy in the same place.
-  oneClick: true
-  perMachine: false
-  # The uninstaller removes only the app. It never touches %APPDATA%\sendaswing-desktop
+  # Asks where to install, everything else automatic (Dec 8 2026, v1.0.3, Brendan: the v1.0.2
+  # one-click went straight to AppData\Local\Programs with no prompt; "it needs to select
+  # installation path, then I think everything else can be automated").
+  # Installs for every Windows user on the PC: one Windows "Yes" (admin) prompt, then the folder
+  # page, default C:\Program Files\Sendaswing Desktop (any folder can be picked, e.g.
+  # C:\Sendaswing Desktop). No "Anyone / Only for me" page. The folder page always adds a
+  # "Sendaswing Desktop" folder if the picked path doesn't name it, so picking C:\ installs to
+  # C:\Sendaswing Desktop, never loose files in C:\. Updates reuse the folder used last time.
+  # Why not per-user (the Dec 3-4 setups): "Only for me" can't write to Program Files (GLGC
+  # "Error opening file for writing"), and per-user means the extra mode page or AppData.
+  oneClick: false
+  perMachine: true
+  allowToChangeInstallationDirectory: true
+  # The uninstaller removes only the install folder. It never touches %APPDATA%\sendaswing-desktop
   # (golfers, settings, Scorecard learning) or the Swing Database folder (the app also refuses a
-  # Swing Database inside its install folder: settings.ts isInsideAppFolder).
+  # Swing Database inside its install folder, wherever that is: settings.ts isInsideAppFolder).
   deleteAppDataOnUninstall: false
   runAfterFinish: true
   createDesktopShortcut: always

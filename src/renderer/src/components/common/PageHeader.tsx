@@ -1,7 +1,7 @@
 /**
  * Page title in the SendASwing art look (Dec 4 2026): forest card, gold
- * kicker + serif gold title, the trajectory-arc banner (art #84, same as Home
- * and the Scorecard) fading in on the right. Used by Library and Settings.
+ * kicker + serif gold title, the trajectory-arc banner (art #84; Home, Profile and
+ * the Scorecard have their own art since Dec 8 2026) fading in on the right. Used by Library and Settings.
  */
 import React from 'react'
 import { banner } from '../scorecard/scorecardArt'

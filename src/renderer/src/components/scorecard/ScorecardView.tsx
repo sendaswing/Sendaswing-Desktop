@@ -3,7 +3,7 @@
  * green and gold, components/scorecard/scorecardArt.ts, icons in
  * common/artIcons.ts). Since Dec 8 2026 (Brendan) the whole tab is the 3D
  * range (range3d/RangeView.tsx); the classic layout is gone. Top to bottom:
- *   header — title over the ball-flight banner, sim-screen status, Enter shot
+ *   header — title, the five club heads (art #82) centred in the gap, sim-screen status, Enter shot
  *   strip  — club picker, manual entry, handedness prompt, errors
  *   range  — the 3D range with popups: Scores, Shots, Shot, Club data, Spread
  *            (RangeView's own) plus the ones built here from the classic
@@ -37,7 +37,7 @@ import { ShotPlot } from './ShotPlot'
 import { ClubBadge } from '../common/ClubBadge'
 import { ArtIcon } from '../common/ArtIcon'
 import { scBell, scCarry, scDispersion, scLaunch, scSpeed, scSpin, scStrike, scTarget } from '../common/artIcons'
-import { banner } from './scorecardArt'
+import { scorecardClubHeads } from '../common/headerArt'
 import { selectClub } from '../../lib/clubSelection'
 import { CLUBS, NO_CLUB, clubLabel, clubName, sortClubs } from '../../../../shared/clubs'
 import {
@@ -565,12 +565,8 @@ export function ScorecardView() {
 
   return (
     <div className="h-full flex flex-col bg-forest-950 text-white/90">
-      {/* Header over the ball-flight banner (art #84) */}
-      <header
-        className="relative shrink-0 border-b border-gold-500/20 bg-forest-950"
-        style={{ backgroundImage: `url(${banner})`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right -40px center', backgroundSize: 'auto 140%' }}
-      >
-        <div className="absolute inset-0 bg-gradient-to-r from-forest-950 via-forest-950/90 to-forest-950/10" />
+      {/* Header with the five club heads (art #82, Dec 8 2026) centred in the gap between the title and the buttons */}
+      <header className="relative shrink-0 border-b border-gold-500/20 bg-forest-950">
         <div data-no-global-hotkeys className="relative flex flex-wrap items-center gap-x-4 gap-y-3 px-6 py-5">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
@@ -584,7 +580,12 @@ export function ScorecardView() {
               </span>
             </p>
           </div>
-          <div className="flex-1" />
+          {/* The art is its own flex item, so it shrinks (and at last vanishes) before it could ever reach the title or a button */}
+          <div
+            aria-hidden
+            className="flex-1 basis-0 min-w-0 self-stretch -my-3 mx-4 bg-no-repeat bg-center bg-contain pointer-events-none"
+            style={{ backgroundImage: `url(${scorecardClubHeads})`, maskImage: 'linear-gradient(to bottom, black 72%, transparent)', WebkitMaskImage: 'linear-gradient(to bottom, black 72%, transparent)' }}
+          />
           <button disabled title="Coming soon: a standard test like the Trackman Combine — set targets per club, one score you can repeat and compare" className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs text-white/30 border border-white/10 cursor-not-allowed">
             <Trophy size={13} /> Combine test · Coming soon
           </button>
