@@ -1,0 +1,237 @@
+# Birdies & Doubles course file. One "key value" per line; each hole starts with "hole <n>".
+# Safe to edit (the ground stays the same): name, club, location, blurb, career, conditions,
+#   and per hole: name, note, pin (which of the green's pin spots, 0-based), handicap, hole order.
+# Changes the ground: a hole's seed, par, archetype or island flag, the biome, the generation.
+# fingerprint/yards/source are written by the game; a fingerprint mismatch means the generator changed.
+format 1
+id ironstone-ledge
+name Ironstone Ledge
+club Ironstone Ledge Golf Club
+location South Shore, Massachusetts (fictional)
+blurb A 1920s-style Northeast parkland: tree-lined corridors over glacial ledge, crowned greens with false fronts that shed balls into deep bunkers, and a quarry pond or two. Shorter than modern courses, and it doesn't need the length.
+career 1
+biome parkland
+generation 3
+conditions_seed 492455577
+conditions Normal
+green_firmness 0.62
+fairway_firmness 0.56
+stimp 11
+fairway_speed 1
+spin_grip 1
+
+hole 1
+name First Ledge
+par 4
+yards 363
+handicap 3
+seed 1964641066
+archetype Standard
+pin 1
+note Doglegs left at 253 yds; OB right; 2 fairway bunkers; 4 greenside bunkers; plays uphill (9 ft); 546 sq yd green, 2 lobes.
+fingerprint 17dabb23
+source forge base 20261107 slot 1 candidate 5 of 20 (seed 2197944215, attempt 1)
+
+hole 2
+name Long Table
+par 4
+yards 395
+handicap 7
+seed 465432902
+archetype DoglegShortcut
+pin 0
+note Cut the corner over the bunker for a shorter way in; doglegs right at 248 yds; 3 fairway bunkers; 4 greenside bunkers; 1 collection hollow; plays downhill (11 ft); 1238 sq yd green, 4 lobes.
+fingerprint 389a06e3
+source forge base 20261107 slot 2 candidate 17 of 20 (seed 1383113916, attempt 1)
+
+hole 3
+name Quarry Pond
+par 3
+yards 163
+handicap 11
+seed 1410657830
+archetype Standard
+pin 5
+note Water to carry short of the green; pond down the left; OB right; 3 greenside bunkers; 1 collection hollow; plays uphill (13 ft); 948 sq yd green, 4 lobes.
+fingerprint b36d8369
+source forge base 20261107 slot 3 candidate 10 of 20 (seed 1505867464, attempt 1)
+
+hole 4
+name Long Folio
+par 5
+yards 573
+handicap 9
+seed 468900405
+archetype ThreeShot
+pin 4
+note A true three-shotter, cross bunker on the second; straightaway; pond down the right; 2 fairway bunkers; 3 greenside bunkers; 2 collection hollows; plays downhill (16 ft); 773 sq yd green, 2 lobes.
+fingerprint 9830b22c
+source forge base 20261107 slot 4 candidate 8 of 20 (seed 4053687193, attempt 1)
+
+hole 5
+name High Crown
+par 4
+yards 429
+handicap 1
+seed 3094254957
+archetype Elevated
+pin 2
+note Raised green: take an extra club; doglegs left at 236 yds; pond beside the green; OB left; 2 fairway bunkers; 4 greenside bunkers; 1 collection hollow; plays uphill (24 ft); 977 sq yd green, 3 lobes.
+fingerprint 02eae6df
+source forge base 20261107 slot 5 candidate 3 of 20 (seed 2300053760, attempt 1)
+
+hole 6
+name Spillway
+par 3
+yards 162
+handicap 5
+seed 3821846623
+archetype ForcedCarry
+pin 3
+note Forced carry; pond down the right; water to carry short of the green; 1 fairway bunker; 2 greenside bunkers; 2 collection hollows; plays uphill (18 ft); 764 sq yd green, 4 lobes.
+fingerprint e83c1ac1
+source forge base 20261107 slot 6 candidate 19 of 20 (seed 2628848096, attempt 1)
+
+hole 7
+name Tempter
+par 4
+yards 324
+handicap 15
+seed 2170900459
+archetype ShortStrategic
+pin 3
+note Short par 4: lay up short of the pots, or take on the green; straightaway; OB left; 2 fairway bunkers; 2 greenside bunkers; 3 collection hollows; plays uphill (28 ft); 901 sq yd green, 4 lobes.
+fingerprint 3a56f033
+source forge base 20261107 slot 7 candidate 4 of 20 (seed 2504836508, attempt 1)
+
+hole 8
+name Fall Line
+par 4
+yards 410
+handicap 13
+seed 4197360691
+archetype OpenRunning
+pin 5
+note Open in front: bump it on; straightaway; 3 fairway bunkers; 1 greenside bunker; 2 collection hollows; plays downhill (14 ft); 658 sq yd green, 2 lobes.
+fingerprint 10eb1f06
+source forge base 20261107 slot 8 candidate 17 of 20 (seed 1841127848, attempt 2)
+
+hole 9
+name Shortcut
+par 5
+yards 515
+handicap 17
+seed 3812317754
+archetype DoglegShortcut
+pin 3
+note Cut the corner over the bunker for a shorter way in; doglegs left at 248 yds; 2 fairway bunkers; 4 greenside bunkers; 1 collection hollow; plays downhill (7 ft); 493 sq yd green.
+fingerprint fc4df897
+source forge base 20261107 slot 9 candidate 3 of 20 (seed 594898432, attempt 1)
+
+hole 10
+name Stone Wall
+par 4
+yards 419
+handicap 4
+seed 1832912383
+archetype Standard
+pin 4
+note Doglegs right at 233 yds; OB right; 2 fairway bunkers; 4 greenside bunkers; 1 collection hollow; plays uphill (8 ft); 667 sq yd green, 4 lobes.
+fingerprint f1dde092
+source forge base 20261107 slot 10 candidate 5 of 20 (seed 48321599, attempt 1)
+
+hole 11
+name Teacup
+par 3
+yards 144
+handicap 18
+seed 1391103137
+archetype Elevated
+pin 1
+note Raised green: take an extra club; pond beside the green; 3 greenside bunkers; 1 collection hollow; plays downhill (15 ft); 726 sq yd green, 4 lobes.
+fingerprint 7c6d742a
+source forge base 20261107 slot 11 candidate 15 of 20 (seed 3254889727, attempt 1)
+
+hole 12
+name Granite Elbow
+par 4
+yards 341
+handicap 14
+seed 993637006
+archetype DoglegShortcut
+pin 4
+note Cut the corner over the bunker for a shorter way in; doglegs right at 231 yds; OB right; 1 fairway bunker; 4 greenside bunkers; 2 collection hollows; plays uphill (8 ft); 820 sq yd green, 3 lobes.
+fingerprint fa78fc23
+source forge base 20261107 slot 12 candidate 8 of 20 (seed 3582953697, attempt 1)
+
+hole 13
+name Long Meadow
+par 5
+yards 550
+handicap 16
+seed 738361682
+archetype OpenRunning
+pin 0
+note Open in front: bump it on; straightaway; OB right; 2 fairway bunkers; 2 greenside bunkers; 3 collection hollows; plays downhill (17 ft); 532 sq yd green, 3 lobes.
+fingerprint 68461cee
+source forge base 20261107 slot 13 candidate 13 of 20 (seed 898557819, attempt 1)
+
+hole 14
+name Mill Race
+par 4
+yards 390
+handicap 2
+seed 839543103
+archetype ForcedCarry
+pin 2
+note Forced carry; doglegs left at 236 yds; water to carry short of the green; OB right; 2 fairway bunkers; 4 greenside bunkers; 1 collection hollow; plays uphill (9 ft); 871 sq yd green, 3 lobes.
+fingerprint f8a0a543
+source forge base 20261107 slot 14 candidate 2 of 20 (seed 3169414471, attempt 1)
+
+hole 15
+name Pot Luck
+par 4
+yards 312
+handicap 10
+seed 1913193911
+archetype ShortStrategic
+pin 1
+note Short par 4: lay up short of the pots, or take on the green; doglegs right at 202 yds; 2 fairway bunkers; 4 greenside bunkers; 1 collection hollow; plays uphill (8 ft); 524 sq yd green, 4 lobes.
+fingerprint 4854af88
+source forge base 20261107 slot 15 candidate 18 of 20 (seed 3712338731, attempt 2)
+
+hole 16
+name Long Shadow
+par 3
+yards 183
+handicap 12
+seed 248265796
+archetype OpenRunning
+pin 2
+note Open in front: bump it on; 1 fairway bunker; 3 greenside bunkers; plays downhill (7 ft); 926 sq yd green, 3 lobes.
+fingerprint ec85103c
+source forge base 20261107 slot 16 candidate 16 of 20 (seed 1082097454, attempt 1)
+
+hole 17
+name Vitruvian
+par 5
+yards 576
+handicap 8
+seed 2837699582
+archetype ThreeShot
+pin 0
+note A true three-shotter, cross bunker on the second; doglegs left at 421 yds; 3 fairway bunkers; 3 greenside bunkers; 2 collection hollows; plays downhill (8 ft); 630 sq yd green, 3 lobes.
+fingerprint bb60c535
+source forge base 20261107 slot 17 candidate 0 of 20 (seed 468546787, attempt 1)
+
+hole 18
+name Homeward
+par 4
+yards 411
+handicap 6
+seed 3022747817
+archetype Standard
+pin 2
+note Straightaway; OB right; 4 fairway bunkers; 4 greenside bunkers; 1 collection hollow; plays downhill (15 ft); 1050 sq yd green, 3 lobes.
+fingerprint f902b810
+source forge base 20261107 slot 18 candidate 6 of 20 (seed 1624868897, attempt 1)

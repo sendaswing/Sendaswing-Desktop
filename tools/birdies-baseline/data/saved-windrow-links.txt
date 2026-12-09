@@ -1,0 +1,185 @@
+# Birdies & Doubles course file. One "key value" per line; each hole starts with "hole <n>".
+# Safe to edit (the ground stays the same): name, club, location, blurb, career, conditions,
+#   and per hole: name, note, pin (which of the green's pin spots, 0-based), handicap, hole order.
+# Changes the ground: a hole's seed, par, archetype or island flag, the biome, the generation.
+# fingerprint/yards/source are written by the game; a fingerprint mismatch means the generator changed.
+# "edit" lines are the course editor's changes, applied in order on top of the generated hole.
+format 1
+id windrow-links
+name Windrow Links
+club Windrow Links Golf Club
+location Season 1 venue (placeholder from seed 4404)
+blurb Firm, fast prairie: the ball runs forever and pot bunkers wait at the end of it.
+biome plains
+generation 3
+conditions_seed 4404
+conditions Firm
+green_firmness 0.87
+fairway_firmness 0.95
+stimp 13.5
+fairway_speed 1.378
+spin_grip 0.95
+preset Super-fast prairie
+
+hole 1
+par 4
+yards 477
+seed 1563255313
+archetype Standard
+pin 3
+fingerprint 1148075a
+source course seed 4404
+
+hole 2
+par 5
+yards 555
+seed 3149134334
+archetype Standard
+pin 2
+fingerprint 18226b84
+source course seed 4404
+
+hole 3
+par 4
+yards 303
+seed 1032246104
+archetype ShortStrategic
+pin 4
+fingerprint 9ddc543c
+source course seed 4404
+
+hole 4
+par 4
+yards 469
+seed 2873290116
+archetype DoglegShortcut
+pin 2
+fingerprint 3e655bd4
+source course seed 4404
+
+hole 5
+par 4
+yards 321
+seed 197677460
+archetype ShortStrategic
+pin 1
+fingerprint be5e4640
+source course seed 4404
+
+hole 6
+par 5
+yards 604
+seed 2866298513
+archetype DoglegShortcut
+pin 1
+fingerprint 801bff6d
+source course seed 4404
+
+hole 7
+par 3
+yards 162
+seed 1792472773
+archetype Standard
+island yes
+pin 5
+fingerprint 39e195cb
+source course seed 4404
+
+hole 8
+par 4
+yards 473
+seed 3184096837
+archetype DoglegShortcut
+pin 4
+fingerprint 9eb0eaa6
+source course seed 4404
+
+hole 9
+par 3
+yards 202
+seed 4216207093
+archetype OpenRunning
+pin 5
+fingerprint 3d3d3950
+source course seed 4404
+
+hole 10
+par 4
+yards 301
+seed 2921185963
+archetype ShortStrategic
+pin 2
+fingerprint 35380643
+source course seed 4404
+
+hole 11
+par 3
+yards 186
+seed 3454502456
+archetype ForcedCarry
+pin 3
+fingerprint eb9c61d5
+source course seed 4404
+
+hole 12
+par 5
+yards 555
+seed 3724415391
+archetype Standard
+pin 1
+fingerprint 82fedc31
+source course seed 4404
+
+hole 13
+par 3
+yards 226
+seed 733223446
+archetype OpenRunning
+pin 2
+fingerprint 6700abcf
+source course seed 4404
+
+hole 14
+par 5
+yards 620
+seed 1655662150
+archetype Standard
+pin 5
+fingerprint 2c714610
+source course seed 4404
+
+hole 15
+par 4
+yards 395
+seed 1140994651
+archetype DoglegShortcut
+pin 5
+fingerprint 26cbb135
+source course seed 4404
+
+hole 16
+par 4
+yards 396
+seed 2009317452
+archetype Elevated
+pin 4
+fingerprint 79e65ac3
+source course seed 4404
+
+hole 17
+par 4
+yards 426
+seed 2162025550
+archetype DoglegShortcut
+pin 1
+fingerprint 8c95d87a
+source course seed 4404
+
+hole 18
+par 4
+yards 397
+seed 1816341219
+archetype OpenRunning
+pin 1
+fingerprint 77dd35bc
+source course seed 4404

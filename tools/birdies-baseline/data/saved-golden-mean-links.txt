@@ -1,0 +1,185 @@
+# Birdies & Doubles course file. One "key value" per line; each hole starts with "hole <n>".
+# Safe to edit (the ground stays the same): name, club, location, blurb, career, conditions,
+#   and per hole: name, note, pin (which of the green's pin spots, 0-based), handicap, hole order.
+# Changes the ground: a hole's seed, par, archetype or island flag, the biome, the generation.
+# fingerprint/yards/source are written by the game; a fingerprint mismatch means the generator changed.
+# "edit" lines are the course editor's changes, applied in order on top of the generated hole.
+format 1
+id golden-mean-links
+name Golden Mean Links
+club Golden Mean Links Golf Club
+location Season 1 venue (placeholder from seed 7707)
+blurb The last stop before the major: super-fast fairways and nowhere to hide.
+biome plains
+generation 3
+conditions_seed 7707
+conditions Normal
+green_firmness 0.72
+fairway_firmness 0.8
+stimp 13
+fairway_speed 1.3
+spin_grip 1
+preset Super-fast prairie
+
+hole 1
+par 5
+yards 608
+seed 3697605443
+archetype ForcedCarry
+pin 0
+fingerprint f3240667
+source course seed 7707
+
+hole 2
+par 3
+yards 175
+seed 3607063681
+archetype Elevated
+pin 3
+fingerprint ccd80fa8
+source course seed 7707
+
+hole 3
+par 4
+yards 420
+seed 142911232
+archetype Standard
+pin 0
+fingerprint ca978e01
+source course seed 7707
+
+hole 4
+par 4
+yards 401
+seed 81282793
+archetype OpenRunning
+pin 3
+fingerprint 01026ee9
+source course seed 7707
+
+hole 5
+par 4
+yards 434
+seed 2850733648
+archetype Standard
+pin 1
+fingerprint 4560d106
+source course seed 7707
+
+hole 6
+par 3
+yards 156
+seed 4001230778
+archetype Standard
+island yes
+pin 1
+fingerprint ecf3fef0
+source course seed 7707
+
+hole 7
+par 4
+yards 400
+seed 3649748301
+archetype Standard
+pin 2
+fingerprint 9cff084d
+source course seed 7707
+
+hole 8
+par 4
+yards 469
+seed 3595761580
+archetype Standard
+pin 3
+fingerprint b0873bda
+source course seed 7707
+
+hole 9
+par 5
+yards 610
+seed 2811809093
+archetype DoglegShortcut
+pin 3
+fingerprint 9f93f8a5
+source course seed 7707
+
+hole 10
+par 4
+yards 440
+seed 2651549070
+archetype OpenRunning
+pin 1
+fingerprint 122ec105
+source course seed 7707
+
+hole 11
+par 5
+yards 609
+seed 1741029462
+archetype Standard
+pin 2
+fingerprint 7807b2dd
+source course seed 7707
+
+hole 12
+par 5
+yards 594
+seed 2733161138
+archetype DoglegShortcut
+pin 4
+fingerprint 783a64d2
+source course seed 7707
+
+hole 13
+par 3
+yards 167
+seed 1315935848
+archetype OpenRunning
+pin 2
+fingerprint 152bedf3
+source course seed 7707
+
+hole 14
+par 4
+yards 462
+seed 1441389799
+archetype Standard
+pin 3
+fingerprint 43d86b22
+source course seed 7707
+
+hole 15
+par 3
+yards 179
+seed 3163852514
+archetype Standard
+pin 5
+fingerprint d8474c65
+source course seed 7707
+
+hole 16
+par 4
+yards 442
+seed 172409813
+archetype DoglegShortcut
+pin 2
+fingerprint 0dee3c38
+source course seed 7707
+
+hole 17
+par 4
+yards 467
+seed 3690313376
+archetype OpenRunning
+pin 1
+fingerprint 23561b6a
+source course seed 7707
+
+hole 18
+par 4
+yards 332
+seed 3154396419
+archetype ShortStrategic
+pin 1
+fingerprint 605aaf93
+source course seed 7707

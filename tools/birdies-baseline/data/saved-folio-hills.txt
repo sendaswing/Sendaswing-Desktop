@@ -1,0 +1,183 @@
+# Birdies & Doubles course file. One "key value" per line; each hole starts with "hole <n>".
+# Safe to edit (the ground stays the same): name, club, location, blurb, career, conditions,
+#   and per hole: name, note, pin (which of the green's pin spots, 0-based), handicap, hole order.
+# Changes the ground: a hole's seed, par, archetype or island flag, the biome, the generation.
+# fingerprint/yards/source are written by the game; a fingerprint mismatch means the generator changed.
+# "edit" lines are the course editor's changes, applied in order on top of the generated hole.
+format 1
+id folio-hills
+name Folio Hills
+club Folio Hills Golf Club
+location Season 1 venue (placeholder from seed 1101)
+blurb The season opener: a gentle Northeast parkland to find your swing.
+biome parkland
+generation 3
+conditions_seed 1101
+conditions Soft
+green_firmness 0.42
+fairway_firmness 0.36
+stimp 11
+fairway_speed 0.88
+spin_grip 1.08
+
+hole 1
+par 4
+yards 327
+seed 1985820559
+archetype ForcedCarry
+pin 4
+fingerprint 14ff3ae1
+source course seed 1101
+
+hole 2
+par 4
+yards 341
+seed 3243032319
+archetype ShortStrategic
+pin 2
+fingerprint 944a6255
+source course seed 1101
+
+hole 3
+par 5
+yards 595
+seed 3408394146
+archetype ThreeShot
+pin 1
+fingerprint 405446ce
+source course seed 1101
+
+hole 4
+par 3
+yards 160
+seed 282100693
+archetype ForcedCarry
+pin 2
+fingerprint f50d8660
+source course seed 1101
+
+hole 5
+par 5
+yards 547
+seed 3440574246
+archetype Standard
+pin 5
+fingerprint 16f781c6
+source course seed 1101
+
+hole 6
+par 4
+yards 417
+seed 249454205
+archetype Standard
+pin 1
+fingerprint b23c6da0
+source course seed 1101
+
+hole 7
+par 4
+yards 404
+seed 4058657225
+archetype DoglegShortcut
+pin 1
+fingerprint 75b131c8
+source course seed 1101
+
+hole 8
+par 3
+yards 177
+seed 3243527832
+archetype ForcedCarry
+pin 4
+fingerprint ef54fe48
+source course seed 1101
+
+hole 9
+par 4
+yards 353
+seed 1493577928
+archetype DoglegShortcut
+pin 5
+fingerprint 1ab14d18
+source course seed 1101
+
+hole 10
+par 4
+yards 401
+seed 2786097397
+archetype Elevated
+pin 3
+fingerprint d75f6181
+source course seed 1101
+
+hole 11
+par 4
+yards 328
+seed 1784916870
+archetype OpenRunning
+pin 0
+fingerprint 773f9309
+source course seed 1101
+
+hole 12
+par 4
+yards 355
+seed 4026439832
+archetype DoglegShortcut
+pin 1
+fingerprint 42dd4d48
+source course seed 1101
+
+hole 13
+par 5
+yards 530
+seed 1766129003
+archetype Standard
+pin 1
+fingerprint 84f5eb0f
+source course seed 1101
+
+hole 14
+par 3
+yards 188
+seed 3647955766
+archetype OpenRunning
+pin 4
+fingerprint 6f7c348a
+source course seed 1101
+
+hole 15
+par 4
+yards 361
+seed 547334702
+archetype ForcedCarry
+pin 1
+fingerprint a929a58a
+source course seed 1101
+
+hole 16
+par 4
+yards 395
+seed 4015670160
+archetype DoglegShortcut
+pin 2
+fingerprint 51ee2215
+source course seed 1101
+
+hole 17
+par 5
+yards 501
+seed 3601169617
+archetype Standard
+pin 3
+fingerprint e79f06b0
+source course seed 1101
+
+hole 18
+par 3
+yards 180
+seed 4126319330
+archetype OpenRunning
+pin 4
+fingerprint 612b3ad6
+source course seed 1101

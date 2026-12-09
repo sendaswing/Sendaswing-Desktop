@@ -1,0 +1,17 @@
+Birdies engine checks — 2026-12-09 17:58:44 — Unity standalone C# harness 8.0.21 (not Unity runtime)
+ALL PASSED (33219 checks, 21855 ms)
+
+[PASS] RNG (mulberry32): 300 ok, 0 failed (7 ms), max numeric diff 2.22E-16
+[PASS] hashSeed: 7 ok, 0 failed (4 ms)
+[PASS] Value noise / fbm: 160 ok, 0 failed (0 ms)
+[PASS] Tier odds: 600 ok, 0 failed (6 ms)
+[PASS] Shot rolls: 150 ok, 0 failed (4 ms)
+[PASS] Clubs and carry ranges: 56 ok, 0 failed (1 ms)
+[PASS] Swing effort: 30 ok, 0 failed (0 ms)
+[PASS] Hole generation + validation (24 holes): 21515 ok, 0 failed (6877 ms), max numeric diff 3.65E-16
+    timing: 264.2 ms per hole to generate, 0.7 ms to validate; 0 of 2487729 grid cells differ
+[PASS] Validated holes (reseeding): 36 ok, 0 failed (3007 ms)
+[PASS] Nine-hole course 48213 (parkland): 6 ok, 0 failed (546 ms)
+[PASS] Caddie, cloud, flight, putting, relief probes: 10050 ok, 0 failed (3466 ms), max numeric diff 6.72E-14
+[PASS] Full-hole simulation (caddie play, 32 holes): 309 ok, 0 failed (7760 ms)
+    total strokes: TypeScript 124, C# 124

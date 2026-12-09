@@ -1,0 +1,183 @@
+# Birdies & Doubles course file. One "key value" per line; each hole starts with "hole <n>".
+# Safe to edit (the ground stays the same): name, club, location, blurb, career, conditions,
+#   and per hole: name, note, pin (which of the green's pin spots, 0-based), handicap, hole order.
+# Changes the ground: a hole's seed, par, archetype or island flag, the biome, the generation.
+# fingerprint/yards/source are written by the game; a fingerprint mismatch means the generator changed.
+# "edit" lines are the course editor's changes, applied in order on top of the generated hole.
+format 1
+id alder-basin
+name Alder Basin
+club Alder Basin Golf Club
+location Season 1 venue (placeholder from seed 6606)
+blurb Benches, creeks and long carries over the valley floor.
+biome mountain
+generation 3
+conditions_seed 6606
+conditions Normal
+green_firmness 0.58
+fairway_firmness 0.52
+stimp 11
+fairway_speed 1
+spin_grip 1
+
+hole 1
+par 5
+yards 590
+seed 1042644410
+archetype ThreeShot
+pin 0
+fingerprint 01d8bc45
+source course seed 6606
+
+hole 2
+par 3
+yards 227
+seed 3795144272
+archetype Standard
+pin 3
+fingerprint e3535f36
+source course seed 6606
+
+hole 3
+par 4
+yards 399
+seed 1982314928
+archetype Standard
+pin 3
+fingerprint e0796101
+source course seed 6606
+
+hole 4
+par 5
+yards 610
+seed 3348022025
+archetype ThreeShot
+pin 2
+fingerprint c15928aa
+source course seed 6606
+
+hole 5
+par 3
+yards 152
+seed 3478890698
+archetype Standard
+pin 3
+fingerprint 0e0f6c78
+source course seed 6606
+
+hole 6
+par 4
+yards 360
+seed 1317268190
+archetype DoglegShortcut
+pin 2
+fingerprint 6359f363
+source course seed 6606
+
+hole 7
+par 4
+yards 336
+seed 3553052990
+archetype ShortStrategic
+pin 0
+fingerprint bfffbf57
+source course seed 6606
+
+hole 8
+par 4
+yards 386
+seed 1952744175
+archetype Elevated
+pin 1
+fingerprint c4f88bd0
+source course seed 6606
+
+hole 9
+par 4
+yards 428
+seed 1884755677
+archetype DoglegShortcut
+pin 3
+fingerprint ce409951
+source course seed 6606
+
+hole 10
+par 4
+yards 456
+seed 2985410959
+archetype OpenRunning
+pin 3
+fingerprint 3016b128
+source course seed 6606
+
+hole 11
+par 5
+yards 600
+seed 1017360180
+archetype ThreeShot
+pin 3
+fingerprint af806bea
+source course seed 6606
+
+hole 12
+par 4
+yards 469
+seed 244165368
+archetype OpenRunning
+pin 1
+fingerprint 546892bd
+source course seed 6606
+
+hole 13
+par 4
+yards 393
+seed 2055153305
+archetype Standard
+pin 5
+fingerprint a90f36e2
+source course seed 6606
+
+hole 14
+par 4
+yards 357
+seed 107558901
+archetype DoglegShortcut
+pin 0
+fingerprint 084afc63
+source course seed 6606
+
+hole 15
+par 3
+yards 168
+seed 2704402365
+archetype ForcedCarry
+pin 0
+fingerprint 0b5893c2
+source course seed 6606
+
+hole 16
+par 4
+yards 411
+seed 1804654952
+archetype Standard
+pin 0
+fingerprint 7989aa40
+source course seed 6606
+
+hole 17
+par 5
+yards 615
+seed 782263468
+archetype ThreeShot
+pin 1
+fingerprint 9d8311ef
+source course seed 6606
+
+hole 18
+par 3
+yards 159
+seed 1848610654
+archetype Elevated
+pin 3
+fingerprint 3b771709
+source course seed 6606
