@@ -24,7 +24,7 @@ import { Rng } from './rng'
 import { DEG, Fairway2, blobValue, chance, ellipseRadius, forBlobCells, forBoxCells, intRange, lobesValue, pushClear, rangeOf, between, signOf } from './shapes'
 import { SURFACE_INFO, TerrainGrid, elevationAt, slopeAt } from './terrain'
 import { placeTrees } from './trees'
-import { FAIRWAY_STYLE_NAMES, Fairway6, IslandRole, islandLayout6, cornerBunkers, hairpinCorner, inPlayFeatures, layoutSegments6, sideLake } from './gen6'
+import { FAIRWAY_STYLE_NAMES, Fairway6, IslandRole, islandLayout6, islandSmooth, cornerBunkers, hairpinCorner, inPlayFeatures, layoutSegments6, sideLake } from './gen6'
 import { DEFAULT_TUNING } from './tuning'
 import {
   BiomeId, Blob, Bunker, BunkerKind, CourseAmount, CourseLength, CourseSetup, CourseTerrain, CLEAN_GENERATION, HoleArchetype, PondPlacement, Stakes, Surface,
@@ -173,6 +173,8 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
   let internalBunker: Bunker | null = null
   const islandPlan = design?.biome === BiomeId.Islands && v6 ? islandLayout6(seed, par, yards, path, green, design.water, tuning) : null
   const islands = design?.biome === BiomeId.Islands ? (islandPlan?.blobs ?? islandTargets(seed, par, yards, path, green, design.water)) : null
+  // Generation 6 islands blend where lobes meet (a smooth minimum), so joins are rounded, not creased.
+  const islandField = (p: Vec2): number => (islandPlan !== null ? islandSmooth(islandPlan.blobs, p) : Math.min(...islands!.map((t) => blobValue(t, p))))
   if (islandPlan) {
     if (islandPlan.link !== 'carry') notes.push(islandPlan.link === 'linked' ? 'islands link the tee to the fairway' : 'short carry off the tee')
     if (islandPlan.shortcut) notes.push('par 5 choice: big safe island or a shortcut island by the green')
@@ -244,7 +246,7 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
   }
   // Island holes: features stand on (or at the edge of) an island, never out in the water.
   if (v6 && islands !== null) {
-    const onIsland = (c: Vec2, k = 0.9): boolean => islands.some((t) => blobValue(t, c) <= k)
+    const onIsland = (c: Vec2, k = 0.9): boolean => islandField(c) <= k
     Gen3.removeAll(bunkers, (b) => !onIsland(b.center, 0.95))
     Gen3.removeAll(rocks, (r) => !onIsland(r.center))
     Gen3.removeAll(groves, (g) => !onIsland(g.center, 0.8))
@@ -317,7 +319,7 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
         if (groves.length > 0 && (surface === Surface.Rough || surface === Surface.DeepRough) && inAny(groves, p)) surface = Surface.Trees
         if (marshRings.length > 0 && surface !== Surface.Fairway && inAny(marshRings, p)) surface = Surface.DeepRough
       }
-      if (islands !== null && islands.every((t) => blobValue(t, p) > 1)) {
+      if (islands !== null && (islandPlan !== null ? islandField(p) > 1 : islands.every((t) => blobValue(t, p) > 1))) {
         surface = Surface.Water
         waterId[i] = 0
       } else if (islands !== null && islandPlan !== null) {
@@ -334,6 +336,7 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
             k = j
           }
         })
+        bv = islandField(p)
         const role = islandPlan.roles[k]
         const landing = role === IslandRole.Landing || role === IslandRole.Shortcut
         surface = landing && bv <= ISLAND_FAIRWAY ? Surface.Fairway : Surface.Rough
@@ -451,7 +454,8 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
       if (island) elev = lerp(elev, basin, Gen3.basinWeight(lobes, p))
       if (islands !== null) {
         let edge = Infinity
-        for (const t of islands) edge = Math.min(edge, blobValue(t, p))
+        if (islandPlan !== null) edge = islandField(p)
+        else for (const t of islands) edge = Math.min(edge, blobValue(t, p))
         const plateau = 1.5 + elev * 0.32
         elev = lerp(plateau, -2, smoothstep(0.84, 1.14, edge))
       }

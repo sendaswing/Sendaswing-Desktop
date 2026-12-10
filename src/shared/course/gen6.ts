@@ -400,13 +400,14 @@ export function islandLayout6(seed: number, par: number, yards: number, path: Ve
   }
   /** One landing island: a main shape plus 1–3 lobes for a wilder outline. */
   const island = (s: number, half: number, width: number, role: IslandRole): void => {
-    place(s, half, width / 2, role, 0, between(rng, -0.12, 0.12), between(rng, 0.1, 0.22))
+    place(s, half, width / 2, role, 0, between(rng, -0.12, 0.12), between(rng, 0.08, 0.16))
     const lobes = 1 + Math.floor(rng.next() * 3)
     for (let k = 0; k < lobes; k++) {
       const along = s + between(rng, -0.7, 0.7) * half
       const lateral = signOf(rng) * between(rng, 0.25, 0.75) * width / 2
-      const size = between(rng, 0.35, 0.7)
-      place(along, half * size, (width / 2) * between(rng, 0.5, 0.9), role, lateral, between(rng, -0.9, 0.9), between(rng, 0.15, 0.3))
+      // Lobes are near-round so the outline bulges rather than spikes.
+      const r = Math.min(half * between(rng, 0.35, 0.7), (width / 2) * between(rng, 0.6, 0.95))
+      place(along, r, r * between(rng, 0.75, 1), role, lateral, between(rng, -0.9, 0.9), between(rng, 0.08, 0.16))
     }
   }
 
@@ -414,7 +415,7 @@ export function islandLayout6(seed: number, par: number, yards: number, path: Ve
   let link: IslandLayout['link'] = 'carry'
   let shortcut = false
   if (par === 3) {
-    if (yards > 175 && chance(rng, 0.5)) place(yards - between(rng, 70, 90), between(rng, 14, 22), between(rng, 12, 18), IslandRole.Landing, signOf(rng) * between(rng, 0, 14), 0, 0.2)
+    if (yards > 175 && chance(rng, 0.5)) place(yards - between(rng, 70, 90), between(rng, 14, 22), between(rng, 12, 18), IslandRole.Landing, signOf(rng) * between(rng, 0, 14), 0, 0.12)
   } else {
     const r = rng.next()
     link = r < 0.4 ? 'carry' : r < 0.7 ? 'linked' : 'short'
@@ -429,7 +430,7 @@ export function islandLayout6(seed: number, par: number, yards: number, path: Ve
       let s = between(rng, 22, 30)
       while (s < start + 5) {
         const ra = between(rng, 12, 20)
-        place(s + ra * 0.5, ra, between(rng, 7, 13), IslandRole.Landing, signOf(rng) * between(rng, 0, 6), between(rng, -0.4, 0.4), 0.2)
+        place(s + ra * 0.5, ra, Math.max(between(rng, 8, 14), ra * 0.65), IslandRole.Landing, signOf(rng) * between(rng, 0, 6), between(rng, -0.4, 0.4), 0.12)
         s += ra * 1.5
       }
     }
@@ -441,7 +442,7 @@ export function islandLayout6(seed: number, par: number, yards: number, path: Ve
         const safeEnd = Math.min(yards - 110, second)
         const safeStart = end + between(rng, 15, 30)
         if (safeEnd - safeStart > 30) island((safeStart + safeEnd) / 2, (safeEnd - safeStart) / 2, between(rng, 55, 70), IslandRole.Landing)
-        place(yards - between(rng, 68, 85), between(rng, 11, 16), between(rng, 9, 13), IslandRole.Shortcut, signOf(rng) * between(rng, 0, 8), between(rng, -0.5, 0.5), 0.18)
+        place(yards - between(rng, 68, 85), between(rng, 11, 16), between(rng, 9, 13), IslandRole.Shortcut, signOf(rng) * between(rng, 0, 8), between(rng, -0.5, 0.5), 0.12)
       } else {
         const s2 = end + between(rng, 15, 30)
         const e2 = Math.min(yards - 64, second)
@@ -452,14 +453,33 @@ export function islandLayout6(seed: number, par: number, yards: number, path: Ve
   const len = Math.max(green.ra * 1.4 + 8, between(rng, 30, 46))
   const w = Math.max(green.rb * 1.4 + 8, between(rng, 26, 40))
   place(yards, len, w, IslandRole.Green, 0, 0, 0.1)
-  if (chance(rng, 0.5)) place(yards + between(rng, -15, 10), len * between(rng, 0.4, 0.7), w * between(rng, 0.4, 0.7), IslandRole.Green, signOf(rng) * w * between(rng, 0.5, 0.9), between(rng, -1, 1), 0.2)
+  if (chance(rng, 0.5)) place(yards + between(rng, -15, 10), len * between(rng, 0.4, 0.7), w * between(rng, 0.4, 0.7), IslandRole.Green, signOf(rng) * w * between(rng, 0.5, 0.9), between(rng, -1, 1), 0.12)
 
   // Islets round the hole: scenery and bail-outs, rough with beaches and palms.
   const islets = Math.round(t.isletsPerHole * between(rng, 0.5, 1.5))
   for (let k = 0; k < islets; k++) {
     const s = between(rng, 30, yards)
     const ra = between(rng, 5, 17)
-    place(s, ra, ra * between(rng, 0.5, 0.9), IslandRole.Islet, signOf(rng) * between(rng, 40, 95), rng.next() * Math.PI, 0.3)
+    place(s, ra, ra * between(rng, 0.65, 0.95), IslandRole.Islet, signOf(rng) * between(rng, 40, 95), rng.next() * Math.PI, 0.18)
   }
   return { blobs, roles, shortcut, link }
+}
+
+/**
+ * The island field: below 1 is land. A smooth minimum of the blobs, so where two islands or lobes
+ * meet the shore curves round instead of making a sharp notch (Brendan: "round but random").
+ */
+export function islandSmooth(blobs: readonly Blob[], p: Vec2, k = 0.35): number {
+  let m = Infinity
+  for (const b of blobs) {
+    const v = blobValue(b, p)
+    if (v >= 50) continue
+    if (m === Infinity) {
+      m = v
+      continue
+    }
+    const h = Math.max(k - Math.abs(m - v), 0) / k
+    m = Math.min(m, v) - h * h * k * 0.25
+  }
+  return m === Infinity ? 99 : m
 }
