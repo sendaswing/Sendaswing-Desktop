@@ -87,7 +87,7 @@ export interface PlacedTrees {
 const OPEN = new Set<number>([Surface.Tee, Surface.Fairway, Surface.Fringe, Surface.Green, Surface.Rough, Surface.DeepRough, Surface.Bunker])
 
 /** Distance (yards, up to `max`) from each cell to the nearest open, playable cell. */
-function openDistance(grid: TerrainGrid, max: number): Float32Array {
+export function openDistance(grid: TerrainGrid, max: number): Float32Array {
   const W = grid.width
   const H = grid.height
   const d = new Float32Array(W * H).fill(max)

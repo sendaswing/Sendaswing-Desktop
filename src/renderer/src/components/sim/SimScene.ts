@@ -1,12 +1,14 @@
 /**
  * Sim tab 3D view (Stage 2 preview): the hole and its scenery as a plain three.js terrain, with
- * camera presets to switch between (Player, Landing, Green, Overhead, Free). Placeholder art only:
- * surface colours on the ground, simple trunks and crowns, flat water. Real art comes in Stage 4.
+ * camera presets to switch between (Player, Landing, Green, Overhead, Free). Ground is still surface
+ * colours and flat water; trees and rocks are the generators' own art placed by the obstacle plan
+ * (lib/sim/courseArt.ts, Dec 10 2026), detail set by the quality tier.
  *
  * Units: 1 = 1 yard. Grid x → world x, grid y → world z, elevation feet ÷ 3 → world y.
  * Draws only when something changed (one rAF loop at most), like the Scorecard range.
  */
 import { qualitySpec } from '../../lib/sim/quality'
+import { CourseArtKit, Forest, buildRocks } from '../../lib/sim/courseArt'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { HoleView } from '../../lib/sim/courseTypes'
@@ -39,6 +41,11 @@ export class SimScene {
   private raf = 0
   private hole: HoleView | null = null
   private preset: SimCamera = 'overhead'
+  private kit: CourseArtKit
+  private forest: Forest | null = null
+  private build = 0
+  /** Called when the trees and rocks for the current hole are in (or failed). */
+  onArt: ((state: 'building' | 'ready' | string) => void) | null = null
   private tween: { from: THREE.Vector3; to: THREE.Vector3; fromT: THREE.Vector3; toT: THREE.Vector3; start: number } | null = null
 
   constructor(private host: HTMLElement) {
@@ -46,6 +53,7 @@ export class SimScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: q.antialias, powerPreference: 'high-performance' })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio))
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
+    this.kit = new CourseArtKit(this.renderer)
     host.appendChild(this.renderer.domElement)
     this.renderer.domElement.style.display = 'block'
     this.scene.background = new THREE.Color(0x9cc4e4)
@@ -69,19 +77,62 @@ export class SimScene {
     cancelAnimationFrame(this.raf)
     this.ro.disconnect()
     this.controls.dispose()
+    this.build++
+    this.forest?.dispose()
+    this.forest = null
+    this.world.clear()
     disposeTree(this.scene)
+    this.kit.dispose()
     this.renderer.dispose()
     this.renderer.domElement.remove()
   }
 
   setHole(h: HoleView, trees: boolean): void {
+    const token = ++this.build
+    // The forest and rocks use the kit's shared shapes: take them out before disposing the rest.
+    if (this.forest) {
+      this.world.remove(this.forest.group)
+      this.forest.dispose()
+      this.forest = null
+    }
+    this.world.children.filter((c) => c.userData.art).forEach((c) => this.world.remove(c))
     disposeTree(this.world)
     this.world.clear()
     this.hole = h
     this.world.add(this.buildTerrain(h))
-    if (trees) this.world.add(this.buildTrees(h))
     this.world.add(this.buildMarkers(h))
     this.setCamera(this.preset, false)
+    void this.buildArt(h, trees, token)
+  }
+
+  private async buildArt(h: HoleView, trees: boolean, token: number): Promise<void> {
+    const alive = (): boolean => token === this.build
+    this.kit.useCourse(h.layoutSeed)
+    this.onArt?.('building')
+    try {
+      const ground = (x: number, z: number): number => this.groundAt(x, z)
+      const rocks = await buildRocks(this.kit, h, ground, alive)
+      if (!rocks || !alive()) return
+      rocks.userData.art = true
+      this.world.add(rocks)
+      this.invalidate()
+      if (trees) {
+        const forest = await Forest.build(this.kit, h, ground, alive)
+        if (!forest || !alive()) {
+          forest?.dispose()
+          return
+        }
+        forest.group.userData.art = true
+        this.forest = forest
+        forest.update(this.camera.position, this.kit.tier, true)
+        this.world.add(forest.group)
+      }
+      this.invalidate()
+      this.onArt?.('ready')
+    } catch (err) {
+      console.error('[SimScene] art', err)
+      if (alive()) this.onArt?.((err as Error).message || 'Could not build the trees and rocks')
+    }
   }
 
   setCamera(preset: SimCamera, animate = true): void {
@@ -209,45 +260,6 @@ export class SimScene {
     return group
   }
 
-  private buildTrees(h: HoleView): THREE.Object3D {
-    const group = new THREE.Group()
-    const all: { t: Float32Array; dx: number; dy: number }[] = [
-      { t: h.surround.trees, dx: 0, dy: 0 },
-      { t: h.trees, dx: h.surround.hole.x, dy: h.surround.hole.y },
-    ]
-    const count = all.reduce((n, a) => n + a.t.length / 6, 0)
-    const crown = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 7), new THREE.MeshLambertMaterial({ color: 0xffffff }), count)
-    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.6, 1, 6), new THREE.MeshLambertMaterial({ color: 0x5a4330 }), count)
-    const m = new THREE.Matrix4()
-    const q = new THREE.Quaternion()
-    const c = new THREE.Color()
-    const greens = [0x234f26, 0x2f6230, 0x3c6f33, 0x4c7b38]
-    let n = 0
-    for (const { t, dx, dy } of all)
-      for (let k = 0; k < t.length; k += 6) {
-        const x = t[k] + dx
-        const z = t[k + 1] + dy
-        const radius = t[k + 2]
-        const height = t[k + 3]
-        const base = Math.min(t[k + 4], height * 0.6)
-        const g = this.groundAt(x, z)
-        const crownH = Math.max(1, height - base)
-        m.compose(new THREE.Vector3(x, g + base + crownH / 2, z), q, new THREE.Vector3(radius, crownH / 2, radius))
-        crown.setMatrixAt(n, m)
-        const feature = t[k + 5] >= 10
-        crown.setColorAt(n, c.set(feature ? 0x1a4320 : greens[t[k + 5] % greens.length]))
-        const trunkH = base + crownH * 0.3
-        m.compose(new THREE.Vector3(x, g + trunkH / 2, z), q, new THREE.Vector3(Math.max(0.25, radius * 0.08), trunkH, Math.max(0.25, radius * 0.08)))
-        trunk.setMatrixAt(n, m)
-        n++
-      }
-    crown.instanceMatrix.needsUpdate = true
-    if (crown.instanceColor) crown.instanceColor.needsUpdate = true
-    trunk.instanceMatrix.needsUpdate = true
-    group.add(crown, trunk)
-    return group
-  }
-
   private buildMarkers(h: HoleView): THREE.Object3D {
     const group = new THREE.Group()
     const ox = h.surround.hole.x
@@ -295,6 +307,7 @@ export class SimScene {
       else busy = true
     }
     this.controls.update()
+    this.forest?.update(this.camera.position, this.kit.tier)
     this.renderer.render(this.scene, this.camera)
     if (busy) this.invalidate()
   }

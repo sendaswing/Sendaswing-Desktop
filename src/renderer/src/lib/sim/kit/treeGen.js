@@ -1,0 +1,184 @@
+// GENERATED from src/renderer/public/sim-labs/trees/index.html by tools/sim-labs/build-kits.mjs.
+// Do not edit: change the lab, then rerun the script.
+/* eslint-disable */
+import * as THREE from 'three'
+const V3=THREE.Vector3, UP=new V3(0,1,0), D2R=Math.PI/180;
+const DEF={colHulls:2,lean:.03,gnarl:.3,crown:.25,leader:.8,branches:12,angle:50,length:.35,droop:.15,sub:5,shape:.5,density:1.4,leafSize:1.5,weep:0,hue:0,bright:1,autumn:0,barkB:1};
+const SP=(o)=>({...DEF,...o});
+const SPECIES={
+ oak:   SP({name:'Oak',kind:'broad',leaf:'oak',bark:'bark012',height:14,girth:.42,lean:.05,gnarl:.5,crown:.28,leader:.55,branches:11,angle:62,length:.5,droop:.2,sub:5,shape:.62,density:1.6,leafSize:1.7}),
+ maple: SP({name:'Maple',kind:'broad',leaf:'maple',bark:'bark001',height:15,girth:.34,crown:.25,leader:.75,branches:14,angle:48,length:.4,droop:.1,sub:5,shape:.5,density:1.5,leafSize:1.6}),
+ linden:SP({name:'Linden',kind:'broad',leaf:'linden',bark:'bark009',height:16,girth:.32,lean:.02,gnarl:.2,crown:.2,leader:.9,branches:18,angle:58,length:.32,droop:.3,sub:4,shape:.35,density:1.5,leafSize:1.5}),
+ birch: SP({name:'Birch',kind:'broad',leaf:'birch',bark:'birch',height:15,girth:.2,lean:.05,gnarl:.25,crown:.3,leader:.95,branches:22,angle:40,length:.25,droop:.4,sub:4,shape:.3,density:2.1,leafSize:1.3}),
+ sycamore:SP({name:'Sycamore',kind:'broad',leaf:'sweetgum',bark:'bark_platanus',height:20,girth:.45,gnarl:.35,crown:.3,leader:.7,branches:14,angle:55,length:.4,droop:.15,sub:5,shape:.55,density:1.5,leafSize:1.7}),
+ willow:SP({name:'Willow',kind:'broad',leaf:'willow',bark:'bark_willow',height:12,girth:.45,gnarl:.4,crown:.3,leader:.5,branches:12,angle:55,length:.45,droop:.2,sub:7,shape:.55,density:1.6,leafSize:1.8,weep:.85}),
+ poplar:SP({name:'Poplar',kind:'broad',leaf:'poplar',bark:'bark004',height:22,girth:.3,lean:.02,gnarl:.15,crown:.1,leader:.95,branches:34,angle:26,length:.2,droop:0,sub:4,shape:.45,density:2.2,leafSize:1.6}),
+ aspen: SP({name:'Aspen',kind:'broad',leaf:'aspen',bark:'birch',height:16,girth:.18,lean:.02,gnarl:.2,crown:.45,leader:.95,branches:18,angle:38,length:.2,droop:.1,sub:4,shape:.4,density:2.1,leafSize:1.3,barkB:.85}),
+ acacia:SP({name:'Acacia',kind:'broad',leaf:'acacia',bark:'bark007',height:8,girth:.24,lean:.12,gnarl:.6,crown:.45,leader:.5,branches:7,angle:50,length:.62,droop:-.15,sub:6,shape:.95,density:1.3,leafSize:1.5,hue:.01}),
+ mesquite:SP({name:'Mesquite',kind:'broad',leaf:'mesquite',bark:'bark006',height:5,girth:.18,lean:.2,gnarl:.8,crown:.15,leader:.35,branches:9,angle:60,length:.7,droop:.25,sub:6,shape:.8,density:1.4,leafSize:1.5}),
+ olive: SP({name:'Olive',kind:'broad',leaf:'olive',bark:'bark015',height:6,girth:.32,lean:.15,gnarl:.85,crown:.35,leader:.5,branches:8,angle:55,length:.5,droop:.1,sub:6,shape:.6,density:1.6,leafSize:1.3,hue:-.02,bright:.95}),
+ tropical:SP({name:'Tropical',kind:'broad',leaf:'tropical',bark:'bark009',height:10,girth:.3,gnarl:.4,crown:.35,leader:.6,branches:12,angle:55,length:.45,droop:.2,sub:5,shape:.65,density:1.5,leafSize:1.8}),
+ island:SP({name:'Island tree',kind:'broad',leaf:'island',bark:'japanese_zelkova_bark',height:9,girth:.3,lean:.15,gnarl:.6,crown:.3,leader:.5,branches:9,angle:60,length:.55,droop:.1,sub:6,shape:.85,density:1.5,leafSize:1.7}),
+ pine:  SP({name:'Pine',kind:'conifer',leaf:'longpine',bark:'pine_bark',height:20,girth:.3,lean:.04,gnarl:.35,crown:.5,leader:1,branches:16,angle:72,length:.27,droop:.1,sub:5,shape:.75,density:1.6,leafSize:1.8,bright:1.15}),
+ spruce:SP({name:'Spruce',kind:'conifer',leaf:'needle',bark:'bark014',height:18,girth:.28,lean:0,gnarl:.1,crown:.05,leader:1,branches:20,angle:95,length:.24,droop:.45,sub:6,shape:.08,density:1.2,leafSize:1.3,hue:-.01,bright:1.1,barkB:.9}),
+ fir:   SP({name:'Fir',kind:'conifer',leaf:'fir',bark:'bark014',height:22,girth:.3,lean:0,gnarl:.1,crown:.1,leader:1,branches:24,angle:88,length:.2,droop:.3,sub:6,shape:.05,density:1.4,leafSize:1.4,bright:1.1}),
+ cypress:SP({name:'Cypress',kind:'conifer',leaf:'fir',bark:'chinese_cedar_bark',height:16,girth:.25,lean:.01,gnarl:.1,crown:.03,leader:1,branches:30,angle:28,length:.06,droop:0,sub:3,shape:.45,density:1.6,leafSize:1.3,bright:1.35}),
+ palm:  SP({name:'Palm',kind:'palm',leaf:'frond',bark:'palm_tree_bark',height:11,girth:.17,lean:.2,gnarl:.3,crown:0,leader:1,branches:16,angle:55,length:.36,droop:.6,sub:0,shape:.5}),
+ cactus:SP({name:'Cactus',kind:'cactus',leaf:'',bark:'cactus',height:7,girth:.3,lean:.02,gnarl:.1,crown:.3,leader:1,branches:3,angle:90,length:.3,droop:0,sub:0})
+};
+const LEAVES=[{"id": "oak", "name": "Oak", "group": "Green broadleaf"}, {"id": "maple", "name": "Maple", "group": "Green broadleaf"}, {"id": "round", "name": "Cottonwood", "group": "Green broadleaf"}, {"id": "poplar", "name": "Poplar", "group": "Green broadleaf"}, {"id": "acacia", "name": "Acacia", "group": "Green broadleaf"}, {"id": "birch", "name": "Birch", "group": "Green broadleaf"}, {"id": "linden", "name": "Linden", "group": "Green broadleaf"}, {"id": "hornbeam", "name": "Hornbeam", "group": "Green broadleaf"}, {"id": "elm", "name": "Elm", "group": "Green broadleaf"}, {"id": "aspen", "name": "Aspen", "group": "Green broadleaf"}, {"id": "magnolia", "name": "Magnolia", "group": "Green broadleaf"}, {"id": "lilac", "name": "Lilac", "group": "Green broadleaf"}, {"id": "sweetgum", "name": "Sweetgum", "group": "Green broadleaf"}, {"id": "olive", "name": "Olive", "group": "Green broadleaf"}, {"id": "willow", "name": "Willow strands", "group": "Green broadleaf"}, {"id": "ivy", "name": "Ivy", "group": "Green broadleaf"}, {"id": "maple_fall", "name": "Maple, autumn", "group": "Autumn"}, {"id": "maple_mix", "name": "Maple, autumn mix", "group": "Autumn"}, {"id": "maple_yellow", "name": "Maple, yellow", "group": "Autumn"}, {"id": "oak_fall", "name": "Oak, autumn", "group": "Autumn"}, {"id": "redoak_fall", "name": "Red oak, autumn", "group": "Autumn"}, {"id": "beech_yellow", "name": "Beech, yellow", "group": "Autumn"}, {"id": "beech_orange", "name": "Beech, orange", "group": "Autumn"}, {"id": "beech_brown", "name": "Beech, brown", "group": "Autumn"}, {"id": "copper_beech", "name": "Copper beech", "group": "Autumn"}, {"id": "elm_fall", "name": "Elm, autumn", "group": "Autumn"}, {"id": "needle", "name": "Spruce needles", "group": "Needles"}, {"id": "fir", "name": "Fir twigs", "group": "Needles"}, {"id": "longpine", "name": "Long-needle pine", "group": "Needles"}, {"id": "tropical", "name": "Tropical (pachira)", "group": "Tropical and desert"}, {"id": "island", "name": "Island tree", "group": "Tropical and desert"}, {"id": "mesquite", "name": "Mesquite (fern-leaf)", "group": "Tropical and desert"}, {"id": "frond", "name": "Palm frond (drawn)", "group": "Tropical and desert"}];
+const BARKS=[{"id": "bark001", "name": "Forest brown", "group": "ambientCG"}, {"id": "bark002", "name": "Dark smooth", "group": "ambientCG"}, {"id": "bark003", "name": "Dark smooth 2", "group": "ambientCG"}, {"id": "bark004", "name": "Light smooth", "group": "ambientCG"}, {"id": "bark005", "name": "Pale smooth", "group": "ambientCG"}, {"id": "bark006", "name": "Dark brown", "group": "ambientCG"}, {"id": "bark007", "name": "Light rough", "group": "ambientCG"}, {"id": "bark008", "name": "Mossy brown", "group": "ambientCG"}, {"id": "bark009", "name": "Smooth grey", "group": "ambientCG"}, {"id": "bark010", "name": "Rough green", "group": "ambientCG"}, {"id": "bark011", "name": "Grey moss", "group": "ambientCG"}, {"id": "bark012", "name": "Oak", "group": "ambientCG"}, {"id": "bark013", "name": "Green moss", "group": "ambientCG"}, {"id": "bark014", "name": "Fir", "group": "ambientCG"}, {"id": "bark015", "name": "Layered old", "group": "ambientCG"}, {"id": "bark016", "name": "Mossy", "group": "ambientCG"}, {"id": "bark_bluegum", "name": "Bark bluegum", "group": "Poly Haven"}, {"id": "bark_brown_01", "name": "Bark brown 01", "group": "Poly Haven"}, {"id": "bark_brown_02", "name": "Bark brown 02", "group": "Poly Haven"}, {"id": "bark_platanus", "name": "Bark platanus", "group": "Poly Haven"}, {"id": "bark_willow_02", "name": "Bark willow 02", "group": "Poly Haven"}, {"id": "bark_willow", "name": "Bark willow", "group": "Poly Haven"}, {"id": "chinese_cedar_bark", "name": "Chinese cedar bark", "group": "Poly Haven"}, {"id": "chinese_hackberry_bark", "name": "Chinese hackberry bark", "group": "Poly Haven"}, {"id": "eucalyptus_bark", "name": "Eucalyptus bark", "group": "Poly Haven"}, {"id": "japanese_camphor_bark", "name": "Japanese camphor bark", "group": "Poly Haven"}, {"id": "japanese_cedar_bark", "name": "Japanese cedar bark", "group": "Poly Haven"}, {"id": "japanese_hackberry_bark", "name": "Japanese hackberry bark", "group": "Poly Haven"}, {"id": "japanese_sycamore", "name": "Japanese sycamore", "group": "Poly Haven"}, {"id": "japanese_zelkova_bark", "name": "Japanese zelkova bark", "group": "Poly Haven"}, {"id": "jolcham_oak_bark_01", "name": "Jolcham oak bark 01", "group": "Poly Haven"}, {"id": "knotted_pine_bark", "name": "Knotted pine bark", "group": "Poly Haven"}, {"id": "metasequoia_bark", "name": "Metasequoia bark", "group": "Poly Haven"}, {"id": "palm_bark", "name": "Palm bark", "group": "Poly Haven"}, {"id": "palm_tree_bark", "name": "Palm tree bark", "group": "Poly Haven"}, {"id": "pine_bark", "name": "Pine bark", "group": "Poly Haven"}, {"id": "sakura_bark", "name": "Sakura bark", "group": "Poly Haven"}, {"id": "tree_bark_03", "name": "Tree bark 03", "group": "Poly Haven"}, {"id": "trident_maple_bark", "name": "Trident maple bark", "group": "Poly Haven"}, {"id": "birch", "name": "Birch (white)", "group": "Generated"}, {"id": "cactus", "name": "Cactus skin", "group": "Generated"}, {"id": "palmrings", "name": "Palm rings (generated)", "group": "Generated"}];
+const BIOMES={parkland:['oak','maple','linden','birch','sycamore','willow','cypress'],plains:['poplar','oak','aspen','willow','acacia'],mountain:['spruce','fir','pine','aspen','birch'],desert:['acacia','mesquite','olive','palm','cactus'],islands:['palm','tropical','island','cypress']};
+const SHAPE=[['height','Height',3,35,.5,'m'],['girth','Trunk radius',.06,.9,.01,'m'],['lean','Lean',0,.6,.01],['gnarl','Gnarl',0,1,.01],['crown','Crown starts at',0,.8,.01,'%'],['leader','Trunk runs to',.3,1,.01,'%'],['branches','Branches',3,40,1],['angle','Branch angle',10,115,1,'°'],['length','Branch length',.06,.8,.01,'×H'],['droop','Droop',-.4,1,.01],['sub','Sub-branches',0,10,1],['shape','Canopy: cone → round → umbrella',0,1,.01],['density','Leaf density',.2,2.5,.05],['leafSize','Leaf card size',.4,3,.05,'m'],['weep','Weeping',0,1,.01]];
+const COLOUR=[['hue','Leaf hue',-.15,.15,.005],['bright','Leaf brightness',.5,1.6,.01],['autumn','Autumn',0,1,.01],['barkB','Bark brightness',.4,1.6,.01]];
+const LABELS={conifer:{branches:'Branch whorls',sub:'Branches per whorl',length:'Branch length'},palm:{branches:'Fronds',length:'Frond length',angle:'Frond spread'},cactus:{branches:'Arms',length:'Arm length',crown:'Arms start at'}};
+const HIDE={conifer:['leader','weep'],palm:['leader','sub','crown','shape','density','leafSize','weep'],cactus:['leader','sub','shape','density','leafSize','weep','angle','droop','gnarl']};
+
+// ---------- RNG ----------
+function rng(seed){let a=(seed*2654435761)>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+// ---------- skeleton ----------
+function sample(b,t){const n=b.pts.length-1,f=Math.min(n-1e-6,Math.max(0,t*n)),i=Math.floor(f),k=f-i;
+ return{pos:b.pts[i].clone().lerp(b.pts[i+1],k),rad:b.rad[i]+(b.rad[i+1]-b.rad[i])*k,dir:b.pts[i+1].clone().sub(b.pts[i]).normalize()}}
+function perp(d){return Math.abs(d.y)<.95?new V3().crossVectors(d,UP).normalize():new V3(1,0,0)}
+function spin(d,az,ang){const p=perp(d).applyAxisAngle(d,az);return d.clone().multiplyScalar(Math.cos(ang)).addScaledVector(p,Math.sin(ang)).normalize()}
+function envelope(s,t){const cone=1-.85*t,round=.3+.7*Math.sin(Math.PI*(.15+.85*t)),umb=.45+.55*Math.pow(t,.6);return s<.5?cone+(round-cone)*s*2:round+(umb-round)*(s-.5)*2}
+
+function grow(p,seed){
+ const R=rng(seed+1),r=(a,b)=>a+(b-a)*R(),H=p.height;
+ const S={branches:[],cards:[],fronds:[],kind:p.kind};
+ const la=r(0,6.283),lean=new V3(Math.cos(la),0,Math.sin(la)),wob=r(0,9);
+ const limb=(start,dir,len,r0,level,segs,trop)=>{
+  const pts=[start.clone()],rad=[r0];let d=dir.clone(),pos=start.clone();
+  for(let i=1;i<=segs;i++){const t=i/segs;
+   d.addScaledVector(UP,trop/segs);d.x+=r(-1,1)*p.gnarl*.35;d.y+=r(-1,1)*p.gnarl*.2;d.z+=r(-1,1)*p.gnarl*.35;d.normalize();
+   pos=pos.clone().addScaledVector(d,len/segs);pts.push(pos);rad.push(Math.max(.006,r0*(1-.82*t)))}
+  const b={pts,rad,level,len};S.branches.push(b);return b};
+ // trunk
+ const tLen=H*(p.kind==='broad'?p.leader:p.kind==='conifer'?.97:1),tSegs=p.kind==='palm'||p.kind==='cactus'?16:12;
+ {const pts=[],rad=[];let pos=new V3();
+  for(let i=0;i<=tSegs;i++){const t=i/tSegs;pts.push(pos.clone());
+   let rr=p.kind==='cactus'?p.girth*(1+.12*Math.exp(-t*10))*(t>.88?Math.max(.12,Math.sqrt(1-((t-.88)/.12)**2)):1):p.kind==='palm'?p.girth*(1+.55*Math.exp(-t*14))*(1-.15*t):p.girth*(1+.5*Math.exp(-t*12))*(p.kind==='conifer'?(1-.95*t):(1-.55*t));
+   rad.push(Math.max(.02,rr));
+   const d=UP.clone().addScaledVector(lean,p.kind==='palm'?p.lean*2.2*(1-t):p.lean);
+   d.x+=Math.sin(t*5+wob)*p.gnarl*.18;d.z+=Math.cos(t*4.3+wob*1.7)*p.gnarl*.18;
+   pos=pos.clone().addScaledVector(d.normalize(),tLen/tSegs)}
+  S.branches.push({pts,rad,level:0,len:tLen})}
+ const trunk=S.branches[0],top=trunk.pts[trunk.pts.length-1];
+ if(p.kind==='broad'){
+  const n=Math.round(p.branches),L1=[];
+  for(let k=0;k<n;k++){const tc=n<2?.5:k/(n-1);
+   const h=(p.crown+(p.leader-p.crown)*tc+r(-.03,.03))/p.leader;
+   const at=sample(trunk,Math.min(.97,Math.max(.04,h)));
+   const len=p.length*H*envelope(p.shape,tc)*r(.75,1.15);
+   const d=spin(at.dir,k*2.39996+r(-.4,.4),p.angle*D2R*(1-.3*tc)*r(.85,1.15));
+   L1.push(limb(at.pos,d,len,Math.min(at.rad*.85,at.rad*.4+len*.03),1,6,(.3-p.droop)*1.3))}
+  if(p.leader<.93){const m=3+Math.round(R()*2);
+   for(let k=0;k<m;k++){const d=spin(trunk.pts[tSegs].clone().sub(trunk.pts[tSegs-1]).normalize(),k*6.283/m+r(-.3,.3),r(25,45)*D2R*(1+p.shape*.8));
+    const len=p.length*H*r(.7,.95)*(.6+.5*p.shape);L1.push(limb(top,d,len,trunk.rad[tSegs]*.75,1,6,(.35-p.droop)*1.2))}}
+  const term=[];
+  for(const b of L1){term.push(b);const m=Math.round(p.sub*Math.min(1.5,Math.max(.4,b.len/(H*.25))));
+   for(let j=0;j<m;j++){const t=r(.25,.95),at=sample(b,t);let d=spin(at.dir,r(0,6.283),r(30,55)*D2R);if(d.y<-.25)d.y=-d.y*.5,d.normalize();
+    term.push(limb(at.pos,d,b.len*((1-t)*r(.45,.8)+.18)*(1+p.weep*1.3),at.rad*.6,2,p.weep>.3?5:3,(.25-p.droop)-p.weep*4.5))}}
+  const cc=new V3(0,H*(p.crown+1)/2,0);
+  for(const b of term){const cnt=Math.round(p.density*b.len/(p.leafSize*.55))+1;
+   for(let c=0;c<cnt;c++){const at=sample(b,r(b.level===1?.55:.3,1));
+    const out=at.pos.clone().sub(cc).normalize();
+    const up=at.dir.clone().multiplyScalar(.6).addScaledVector(out,.6).add(new V3(r(-.5,.5),r(-.2,.6),r(-.5,.5))).normalize().lerp(new V3(r(-.15,.15),-1,r(-.15,.15)),p.weep).normalize();
+    const side=new V3(r(-1,1),r(-1,1),r(-1,1)).cross(up).normalize();
+    S.cards.push({pos:at.pos,up,side,size:p.leafSize*r(.75,1.2),v:R()})}}
+ } else if(p.kind==='conifer'){
+  const n=Math.round(p.branches),per=Math.max(2,Math.round(p.sub));
+  for(let w=0;w<n;w++){const tc=n<2?.5:w/(n-1),h=p.crown+(.97-p.crown)*tc+r(-.01,.01);
+   const at=sample(trunk,h);const env=envelope(p.shape*.9,tc)*(1-.75*Math.pow(tc,3));
+   for(let k=0;k<per;k++){const len=(p.length*H*env+.25)*r(.8,1.1);
+    const d=spin(UP,k*6.283/per+w*1.1+r(-.3,.3),p.angle*D2R*(1-.25*tc)*r(.9,1.1));
+    const b=limb(at.pos,d,len,Math.max(.012,at.rad*.35),1,4,(.15-p.droop)*1.5);
+    const cnt=Math.round(p.density*b.len/(p.leafSize*.45))+1;
+    for(let c=0;c<cnt;c++){const t=.12+.88*(c+R()*.6)/cnt,a=sample(b,Math.min(1,t));
+     const up=a.dir.clone().addScaledVector(UP,.12).normalize();
+     const side=new V3().crossVectors(up,UP).normalize().applyAxisAngle(up,r(-.45,.45));
+     const sz=Math.min(p.leafSize,b.len*.55+.45)*r(.8,1.1);
+     S.cards.push({pos:a.pos.clone().addScaledVector(up,-sz*.15),up,side,size:sz,v:R()});
+     if(R()<.5)S.cards.push({pos:a.pos.clone().addScaledVector(up,-sz*.15),up,side:side.clone().applyAxisAngle(up,1.1),size:sz*.85,v:R()})}}}
+  for(let k=0;k<3;k++){const ang=k*Math.PI/3;S.cards.push({pos:trunk.pts[tSegs-2].clone(),up:UP.clone(),side:new V3(Math.cos(ang),0,Math.sin(ang)),size:p.leafSize*.9,v:R()})}
+ } else if(p.kind==='cactus'){
+  const n=Math.round(p.branches);
+  for(let k=0;k<n;k++){const at=sample(trunk,Math.min(.8,p.crown+r(0,.3))),az=k*2.39996+r(-.5,.5),out=new V3(Math.cos(az),0,Math.sin(az));
+   const r0=p.girth*r(.6,.8),rr=p.girth*r(1.3,1.9),st=at.pos.clone().addScaledVector(out,at.rad*.4),pts=[],rad=[];
+   for(let i=0;i<=5;i++){const th=i/5*Math.PI/2;pts.push(st.clone().addScaledVector(UP,rr*(1-Math.cos(th))).addScaledVector(out,rr*Math.sin(th)));rad.push(r0)}
+   const L=p.length*H*r(.6,1.1),top=pts[pts.length-1];
+   for(let i=1;i<=6;i++){const t=i/6;pts.push(top.clone().addScaledVector(UP,L*t).addScaledVector(out,Math.sin(t*3+k)*p.gnarl*.2));rad.push(t>.75?r0*Math.max(.15,Math.sqrt(1-((t-.75)/.25)**2)):r0)}
+   S.branches.push({pts,rad,level:1,len:L})}
+ } else {
+  const n=Math.round(p.branches);
+  for(let k=0;k<n;k++){const f=k/(n-1||1),dead=f>.86;
+   const el=(18+(p.angle+30)*Math.pow(f,.8)+r(-8,8))*D2R,az=k*2.39996+r(-.2,.2);
+   let d=new V3(Math.sin(el)*Math.cos(az),Math.cos(el),Math.sin(el)*Math.sin(az));
+   const len=p.length*H*r(.85,1.1)*(f<.12?.7:1),segs=8,pts=[top.clone()];let pos=top.clone();
+   for(let i=1;i<=segs;i++){d.addScaledVector(UP,-p.droop*(dead?3.2:2.2)/segs).normalize();pos=pos.clone().addScaledVector(d,len/segs);pts.push(pos)}
+   S.fronds.push({pts,width:len*.5,dead,v:R()})}
+ }
+ return S;
+}
+
+// ---------- geometry ----------
+function tube(pts,rad,rs,A,tw){
+ const base=A.P.length/3,T=new V3(),B=new V3();let nrm=null,v=0;
+ const uRep=Math.max(1,Math.round(2*Math.PI*rad[0]/tw));
+ for(let i=0;i<pts.length;i++){
+  T.subVectors(pts[Math.min(pts.length-1,i+1)],pts[Math.max(0,i-1)]).normalize();
+  if(!nrm)nrm=perp(T).clone();else nrm.addScaledVector(T,-nrm.dot(T)).normalize();
+  B.crossVectors(T,nrm);if(i>0)v+=pts[i].distanceTo(pts[i-1])/tw;
+  for(let j=0;j<=rs;j++){const a=j/rs*6.2832,c=Math.cos(a),s=Math.sin(a);
+   const nx=nrm.x*c+B.x*s,ny=nrm.y*c+B.y*s,nz=nrm.z*c+B.z*s;
+   A.P.push(pts[i].x+nx*rad[i],pts[i].y+ny*rad[i],pts[i].z+nz*rad[i]);A.N.push(nx,ny,nz);A.U.push(j/rs*uRep,v)}}
+ for(let i=0;i<pts.length-1;i++)for(let j=0;j<rs;j++){const a=base+i*(rs+1)+j,b=a+rs+1;A.I.push(a,a+1,b,a+1,b+1,b)}
+}
+function geom(A,col){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(A.P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(A.N,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(A.U,2));if(col)g.setAttribute('color',new THREE.Float32BufferAttribute(A.C,3));g.setIndex(A.I);g.computeBoundingSphere();return g}
+function buildBark(S,lod){
+ const A={P:[],N:[],U:[],I:[]},RS=S.kind==='cactus'?(lod?[8,6]:[14,10]):lod?[6,4,3]:[S.kind==='palm'?12:10,6,4];
+ for(const b of S.branches){if(lod&&b.level>=2)continue;
+  let pts=b.pts,rad=b.rad;if(lod&&pts.length>4){const k=pts.map((_,i)=>i).filter(i=>i%2===0||i===pts.length-1);pts=k.map(i=>b.pts[i]);rad=k.map(i=>b.rad[i])}
+  tube(pts,rad,RS[b.level],A,S.kind==='palm'?.9:S.kind==='cactus'?.8:1.3)}
+ return geom(A)}
+function leafColor(v,shade,p){const a=p.autumn*(.5+.5*Math.abs(Math.sin(v*40)));const c=new THREE.Color(1,1,1);
+ if(a>0){const t=new THREE.Color().setRGB(1,v<.5?.62:.92,v<.5?.5:.55);c.lerp(t,a)}
+ const k=shade*(.85+.3*((v*7.3)%1));return c.multiplyScalar(k)}
+function buildLeaves(S,lod,p){
+ const A={P:[],N:[],U:[],I:[],C:[]};
+ if(S.kind==='palm'){
+  const cen=S.fronds.length?S.fronds[0].pts[0]:new V3();
+  for(const f of S.fronds){const step=lod?2:1,base=A.P.length/3;let rows=0;
+   for(let i=0;i<f.pts.length;i+=step){const a=f.pts[Math.max(0,i-1)],b=f.pts[Math.min(f.pts.length-1,i+1)];
+    const t=b.clone().sub(a).normalize(),side=perp(t),nr=new V3().crossVectors(side,t).normalize(),w=f.width,fold=w*.16,P=f.pts[i];
+    const out=P.clone().sub(cen).setY(0).normalize(),n=nr.clone().addScaledVector(out,.5).normalize(),vv=i/(f.pts.length-1);
+    for(const [k,u] of [[-1,0],[0,.5],[1,1]]){const q=P.clone().addScaledVector(side,k*w/2).addScaledVector(nr,k?-fold:0);A.P.push(q.x,q.y,q.z);A.N.push(n.x,n.y,n.z);A.U.push(u,vv);
+     const c=f.dead?new THREE.Color(.95,.7,.42):leafColor(f.v,1,p);A.C.push(c.r,c.g,c.b)}rows++}
+   for(let r=0;r<rows-1;r++){const L=base+r*3,C=L+1,Rr=L+2,L2=L+3,C2=L+4,R2=L+5;A.I.push(L,C,C2,L,C2,L2,C,Rr,R2,C,R2,C2)}}
+  return geom(A,true)}
+ if(!S.cards.length)return geom(A,true);
+ const cards=lod?S.cards.filter((_,i)=>i%2===0):S.cards,grow=lod?1.38:1;
+ const bb=new THREE.Box3();for(const c of S.cards)bb.expandByPoint(c.pos);const cen=bb.getCenter(new V3()),ext=bb.getSize(new V3()).multiplyScalar(.5).addScalar(.01);
+ for(const c of cards){const s=c.size*grow,base=A.P.length/3;
+  const rel=new V3((c.pos.x-cen.x)/ext.x,(c.pos.y-cen.y)/ext.y,(c.pos.z-cen.z)/ext.z);
+  const depth=Math.min(1,rel.length()),out=(S.kind==='conifer'?new V3(c.pos.x-cen.x,Math.hypot(c.pos.x-cen.x,c.pos.z-cen.z)*.6+.15,c.pos.z-cen.z):c.pos.clone().sub(cen)).normalize();
+  const fn=new V3().crossVectors(c.side,c.up).normalize(),n=out.clone().multiplyScalar(.85).addScaledVector(fn,fn.dot(out)>=0?.25:-.25).normalize();
+  const shade=S.kind==='conifer'?(.85+.15*depth)*(.9+.1*(rel.y+1)/2):(.66+.34*depth)*(.86+.14*(rel.y+1)/2),col=leafColor(c.v,shade,p);
+  const q=[[-.5,0,0,0],[.5,0,1,0],[.5,1,1,1],[-.5,1,0,1]];
+  for(const [x,y,u,v] of q){const P=c.pos.clone().addScaledVector(c.side,x*s).addScaledVector(c.up,y*s);A.P.push(P.x,P.y,P.z);A.N.push(n.x,n.y,n.z);A.U.push(u,v);A.C.push(col.r,col.g,col.b)}
+  A.I.push(base,base+1,base+2,base,base+2,base+3)}
+ return geom(A,true)}
+
+
+function recolor(L,hue,bright,autumn){const key=[hue,bright,autumn].join();if(L.key===key)return;L.key=key;
+ const th=(hue-autumn*.13)*Math.PI*2,c=Math.cos(th),s=Math.sin(th),b=bright*1.18;
+ const m=[.299+.701*c+.168*s,.587-.587*c+.330*s,.114-.114*c-.497*s,.299-.299*c-.328*s,.587+.413*c+.035*s,.114-.114*c+.292*s,.299-.3*c+1.25*s,.587-.588*c-1.05*s,.114+.886*c-.203*s].map(x=>x*b);
+ const S=L.src.data,o=new ImageData(L.src.width,L.src.height),D=o.data;
+ for(let i=0;i<S.length;i+=4){const r=S[i],g=S[i+1],bb=S[i+2];D[i]=m[0]*r+m[1]*g+m[2]*bb;D[i+1]=m[3]*r+m[4]*g+m[5]*bb;D[i+2]=m[6]*r+m[7]*g+m[8]*bb;D[i+3]=S[i+3]}
+ L.out.getContext('2d').putImageData(o,0,0);L.tex.needsUpdate=true}
+
+
+function patchLeaf(m){m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal = normalize( vNormal );')};return m}
+
+export { SPECIES, BIOMES, grow, buildBark, buildLeaves, recolor, patchLeaf, geom, rng }

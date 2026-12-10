@@ -16,6 +16,21 @@ export const QUALITY_TIERS: { id: QualityTier; name: string; blurb: string; pixe
   { id: 'potato', name: 'Potato', blurb: 'Bare minimum: no shadows, no grass blades, 30 fps.', pixelRatio: 0.75, antialias: false },
 ]
 
+/**
+ * What the course build (SimScene) draws per tier: how many shapes of each species/rock type it
+ * generates (the plan always picks from VARIANTS; fewer built shapes are reused), how far out edge
+ * and feature trees are full detail / lite, impostor tile size, and whether deep woods get real
+ * trees near the camera at all.
+ */
+export interface CourseArt { variants: number; full: number; lite: number; tile: number; woodsLite: boolean; density: number; rockDetail: number }
+export const COURSE_ART: Record<QualityTier, CourseArt> = {
+  ultra: { variants: 10, full: 300, lite: 900, tile: 512, woodsLite: true, density: 2.5, rockDetail: 24 },
+  high: { variants: 8, full: 120, lite: 450, tile: 384, woodsLite: true, density: 2, rockDetail: 18 },
+  medium: { variants: 6, full: 60, lite: 220, tile: 256, woodsLite: false, density: 1.5, rockDetail: 14 },
+  low: { variants: 4, full: 25, lite: 110, tile: 192, woodsLite: false, density: 1.1, rockDetail: 10 },
+  potato: { variants: 2, full: 0, lite: 45, tile: 128, woodsLite: false, density: 0.7, rockDetail: 8 },
+}
+
 export function getQuality(): QualityTier {
   const k = localStorage.getItem(QUALITY_KEY)
   return QUALITY_TIERS.some((t) => t.id === k) ? (k as QualityTier) : 'medium'

@@ -40,6 +40,14 @@ export interface HoleView {
   /** Per tree: x, y, canopy radius, height, canopy base, species index (+ 10 for a feature tree). */
   trees: Float32Array
   species: string[]
+  /** Obstacle plan (shared/course/obstaclePlan.ts): per tree, its role (TreeRole) and variant. */
+  treeRole: Uint8Array
+  treeVariant: Uint8Array
+  /** Per rock: x, y, half length, half width, angle (radians, grid xy), variant. Types in rockTypes. */
+  rocks: Float32Array
+  rockTypes: string[]
+  /** The layout seed: variant shapes come from it, so every player sees the same course. */
+  layoutSeed: number
   tee: Vec2
   teeDirection: Vec2
   pin: Vec2
@@ -62,6 +70,7 @@ export interface HoleView {
     elevation: Float32Array
     /** Scenery trees, same layout as `trees`, in surround coordinates. */
     trees: Float32Array
+    treeVariant: Uint8Array
   }
 }
 

@@ -481,6 +481,19 @@ Core workflows the app supports:
   both in step). Labs reload on a tier change and draw ONLY while their
   section shows (`{sasActive}` message from `LabFrame`): hidden labs drawing
   at full speed was what slowed the app.
+  **Obstacle plan + course art** (Dec 10 2026, Brendan approved): the layout
+  says WHAT goes WHERE, the generators say what it LOOKS like.
+  `src/shared/course/obstaclePlan.ts` gives every tree a role (feature / edge
+  = within 12 yd of open ground / deep woods / scenery fill) and a variant,
+  every rock blob a type from the biome's rock types (long blobs → ledge-like)
+  and a variant, all from the layout seed; it never changes the layout,
+  fingerprint or collision. `lib/sim/courseArt.ts` grows a few shapes per
+  species / rock type per course with the LABS' OWN CODE (`lib/sim/kit/
+  treeGen.js` + `rockGen.js`, generated: after changing a lab's generator run
+  `node tools/sim-labs/build-kits.mjs`), bakes one impostor atlas per
+  species, and instances them: full near, lite further, impostors for woods
+  and scenery (distances per tier in `COURSE_ART`). Shapes are cached per
+  course.
   **Course section** (`CourseSection` in `components/sim/SimView.tsx`) is the course preview:
   code box, New course (biome/mode/9-18), New day (same layout, new
   conditions), Map (`lib/sim/drawHole.ts`) or 3D (`SimScene.ts`, plain

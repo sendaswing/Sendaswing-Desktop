@@ -7,6 +7,7 @@ import { designCode, parseDesignCode, planCourse } from '../../../../shared/cour
 import type { CoursePlan, GeneratedHole } from '../../../../shared/course/design'
 import { buildSurround } from '../../../../shared/course/surround'
 import { SPECIES } from '../../../../shared/course/trees'
+import { planFill, planRocks, planTrees } from '../../../../shared/course/obstaclePlan'
 import type { GenTuning } from '../../../../shared/course/tuning'
 import { ARCHETYPE_NAMES } from '../../../../shared/course/types'
 import type { PlacedTree } from '../../../../shared/course/types'
@@ -61,6 +62,11 @@ ctx.onmessage = (e) => {
     const sur = entry.surround.s
     const trees = packTrees(h.placedTrees, species, 0, 0)
     const surTrees = packTrees(sur.trees, species, 0, 0)
+    const plan = planTrees(h.placedTrees, h.grid, h.seed)
+    const fill = planFill(sur.trees, h.seed)
+    const planned = planRocks(h.rocks, h.biome, h.seed)
+    const rocks = new Float32Array(planned.length * 6)
+    planned.forEach((r, k) => rocks.set([r.x, r.y, r.ra, r.rb, r.angle, r.variant], k * 6))
     const surface = h.grid.surface.slice()
     const elevation = h.grid.elevation.slice()
     const view: HoleView = {
@@ -68,6 +74,7 @@ ctx.onmessage = (e) => {
       archetype: ARCHETYPE_NAMES[h.archetype], fairwayStyle: h.fairwayStyle, island: h.island, attempts: g.attempts, fallback: g.fallback,
       rejected: [...new Set(g.rejected)], ms: entry.ms,
       width: h.grid.width, height: h.grid.height, surface, elevation, trees, species,
+      treeRole: plan.role, treeVariant: plan.variant, rocks, rockTypes: planned.map((r) => r.type), layoutSeed: h.seed,
       tee: h.tee, teeDirection: h.teeDirection, pin: h.pin, path: h.path, pinCandidates: h.pinCandidates, doglegs: h.doglegs, features: h.features, notes: h.notes,
       elevationChange: h.elevationChange,
       conditions: {
@@ -76,9 +83,9 @@ ctx.onmessage = (e) => {
         grassMm: h.conditions.grassHeightMm, roughMm: h.conditions.roughHeightMm, moisture: h.conditions.moisture,
         greenFirmness: h.conditions.profile?.greenFirmness ?? 0, fairwayFirmness: h.conditions.profile?.fairwayFirmness ?? 0,
       },
-      surround: { width: sur.width, height: sur.height, hole: sur.hole, surface: sur.surface.slice(), elevation: sur.elevation.slice(), trees: surTrees },
+      surround: { width: sur.width, height: sur.height, hole: sur.hole, surface: sur.surface.slice(), elevation: sur.elevation.slice(), trees: surTrees, treeVariant: fill.variant },
     }
-    ctx.postMessage({ id: req.id, kind: 'hole', hole: view }, [surface.buffer, elevation.buffer, trees.buffer, view.surround.surface.buffer, view.surround.elevation.buffer, surTrees.buffer])
+    ctx.postMessage({ id: req.id, kind: 'hole', hole: view }, [surface.buffer, elevation.buffer, trees.buffer, view.surround.surface.buffer, view.surround.elevation.buffer, surTrees.buffer, plan.role.buffer, plan.variant.buffer, rocks.buffer, fill.variant.buffer])
   } catch (err) {
     ctx.postMessage({ id: req.id, kind: 'error', message: (err as Error).message })
   }
