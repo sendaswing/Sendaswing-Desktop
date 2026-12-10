@@ -494,6 +494,14 @@ Core workflows the app supports:
   species, and instances them: full near, lite further, impostors for woods
   and scenery (distances per tier in `COURSE_ART`). Shapes are cached per
   course.
+  **Course ground** (Dec 10 2026, Brendan): `lib/sim/courseGround.ts` puts
+  the Ground lab's turf on the 3D course (CC0 photo textures + normal maps
+  per surface, mowing stripes along the line of play, green cross cut,
+  raked bunkers with a lip, bunkers and lake beds carved down, shader water,
+  blade grass round the camera on rough/fescue/fringe). Shaders, slot
+  presets and texture loader come from the lab itself (`kit/groundGen.js`,
+  made by the same `build-kits.mjs`: rerun after changing the Ground lab).
+  Texture size, blade density/radius and mesh step per tier in `COURSE_ART`.
   **Course section** (`CourseSection` in `components/sim/SimView.tsx`) is the course preview:
   code box, New course (biome/mode/9-18), New day (same layout, new
   conditions), Map (`lib/sim/drawHole.ts`) or 3D (`SimScene.ts`, plain
