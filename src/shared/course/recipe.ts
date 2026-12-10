@@ -6,13 +6,13 @@
  */
 import { getBiome } from './biomes'
 import { rollConditions } from './conditions'
-import { parseDesignCode } from './design'
+import { applyConditions, designConditions, parseDesignCode } from './design'
 import { generateHole } from './generator'
 import { holeOptions } from './hole'
 import type { Hole, HoleOptions } from './hole'
 import { holeFingerprint } from './identity'
 import { csRound } from './jsmath'
-import { ARCHETYPE_NAMES, BiomeId, DESIGN_GENERATION, HoleArchetype, LATEST_GENERATION } from './types'
+import { ARCHETYPE_NAMES, BiomeId, CLEAN_GENERATION, DESIGN_GENERATION, HoleArchetype, LATEST_GENERATION } from './types'
 import type { ConditionProfile, DesignSettings } from './types'
 
 export const RECIPE_FORMAT = 1
@@ -59,7 +59,11 @@ export const recipePar = (r: CourseRecipe): number => r.holes.reduce((s, h) => s
 export const recipeYards = (r: CourseRecipe): number => r.holes.reduce((s, h) => s + h.yards, 0)
 
 export const resolveRecipeConditions = (r: CourseRecipe): ConditionProfile =>
-  r.conditions ? { ...r.conditions } : rollConditions(r.conditionsSeed, r.biome)
+  r.conditions
+    ? { ...r.conditions }
+    : r.design !== null && r.generation >= CLEAN_GENERATION
+      ? designConditions(r.design)
+      : rollConditions(r.conditionsSeed, r.biome)
 
 export function recipeOptions(r: CourseRecipe, h: HoleRecipe, profile: ConditionProfile): HoleOptions {
   const o = holeOptions(r.biome, h.par, h.number, r.generation)
@@ -77,6 +81,7 @@ export function recipeOptions(r: CourseRecipe, h: HoleRecipe, profile: Condition
 export function buildRecipeHole(r: CourseRecipe, index: number, profile: ConditionProfile = resolveRecipeConditions(r)): Hole {
   const h = r.holes[index]
   const hole = generateHole(h.seed, recipeOptions(r, h, profile))
+  if (r.design !== null && r.generation >= CLEAN_GENERATION) applyConditions(hole, r.design, profile, h.number - 1)
   hole.number = h.number
   hole.name = h.name
   if (h.pin >= 0 && h.pin < hole.pinCandidates.length) hole.pin = hole.pinCandidates[h.pin]
@@ -226,9 +231,9 @@ export function parseRecipe(text: string): CourseRecipe {
   }
   if (r.generation <= 0) r.generation = LATEST_GENERATION
   if (
-    r.generation > DESIGN_GENERATION ||
-    (r.design === null && (r.generation === DESIGN_GENERATION || r.biome === BiomeId.Islands || r.biome === BiomeId.Desert)) ||
-    (r.design !== null && (r.generation !== DESIGN_GENERATION || r.design.biome !== r.biome))
+    r.generation > CLEAN_GENERATION ||
+    (r.design === null && (r.generation >= DESIGN_GENERATION || r.biome === BiomeId.Islands || r.biome === BiomeId.Desert)) ||
+    (r.design !== null && (r.generation !== r.design.generation || r.design.biome !== r.biome))
   )
     throw new Error('Unsupported course generator or mismatched design.')
   if (overrides.size > 0) {

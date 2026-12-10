@@ -97,3 +97,22 @@ export function cellFirmness(c: ConditionProfile, s: Surface): number {
 
 export const describeFirmness = (f: number): string => (f >= 0.82 ? 'very firm' : f >= 0.68 ? 'firm' : f >= 0.45 ? 'normal' : 'soft')
 
+
+/** Generation 6: the biome's default day (a Normal day, mid green speed). Layouts are built and checked on this. */
+export function defaultConditions(biome: BiomeId): ConditionProfile {
+  const b = forBiome(biome)
+  return {
+    name: 'Normal',
+    roll: 0,
+    greenFirmness: clamp01(b.greenFirmness),
+    fairwayFirmness: clamp01(b.fairwayFirmness),
+    fairwaySpeed: b.fairwaySpeed,
+    spinGrip: b.spinGrip,
+    stimp: csRound((b.stimp.min + b.stimp.max)) / 2,
+    roughResistance: 1,
+    preset: b.preset,
+  }
+}
+
+/** Generation 6: the fastest green this biome rolls (the layout check holds greens to it). */
+export const fastestStimp = (biome: BiomeId): number => forBiome(biome).stimp.max

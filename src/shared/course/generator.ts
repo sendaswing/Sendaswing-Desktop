@@ -1,5 +1,6 @@
 /**
- * The procedural hole generator (HoleGenerator.cs + HoleGenerator5.cs), generations 1–5.
+ * The procedural hole generator (HoleGenerator.cs + HoleGenerator5.cs), generations 1–5, plus
+ * Sendaswing's generation 6 (layout apart from conditions, more doglegs, real trees: see trees.ts).
  *
  * Hole grammar: pick a par and a yardage for the biome, lay out the line of play (straight,
  * one dogleg or two), paint the terrain grid around it (rough corridor → trees / native →
@@ -10,7 +11,7 @@
  */
 import { getBiome, yardsFor } from './biomes'
 import type { Biome, Range } from './biomes'
-import { cellFirmness, rollConditions } from './conditions'
+import { cellFirmness, defaultConditions, rollConditions } from './conditions'
 import { add, distance, distanceToPolyline, dot, fromAngle, headingAt, pathLength, pointAlong, projectOnPath, rightOf, scale, sub } from './geometry'
 import type { Vec2 } from './geometry'
 import * as Gen3 from './gen3'
@@ -22,9 +23,10 @@ import { field, hashSeed, noise1 } from './noise'
 import { Rng } from './rng'
 import { DEG, Fairway2, blobValue, chance, ellipseRadius, forBlobCells, forBoxCells, intRange, lobesValue, pushClear, rangeOf, between, signOf } from './shapes'
 import { SURFACE_INFO, TerrainGrid, elevationAt, slopeAt } from './terrain'
+import { placeTrees } from './trees'
 import {
-  BiomeId, Blob, Bunker, BunkerKind, CourseAmount, CourseLength, CourseSetup, CourseTerrain, DESIGN_GENERATION, HoleArchetype, PondPlacement, Stakes, Surface,
-  WaterKind, adjust, waterFeature,
+  BiomeId, Blob, Bunker, BunkerKind, CourseAmount, CourseLength, CourseSetup, CourseTerrain, CLEAN_GENERATION, HoleArchetype, PondPlacement, Stakes, Surface,
+  WaterKind, adjust, isDesignGeneration, waterFeature,
 } from './types'
 import type { DesignSettings, Dogleg, HoleConditions, WaterFeature } from './types'
 
@@ -35,15 +37,18 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
   const rng = new Rng(seed)
   const generation = resolvedGeneration(options)
   const design = options.design
-  if (generation < 1 || generation > DESIGN_GENERATION) throw new Error(`Unsupported hole generator ${generation}.`)
-  if ((generation === DESIGN_GENERATION) !== (design !== null) || (design !== null && options.biome !== design.biome))
-    throw new Error('Generation 5 requires matching course design settings.')
+  if (generation < 1 || generation > CLEAN_GENERATION) throw new Error(`Unsupported hole generator ${generation}.`)
+  if (isDesignGeneration(generation) !== (design !== null) || (design !== null && (options.biome !== design.biome || design.generation !== generation)))
+    throw new Error('Generations 5 and 6 require matching course design settings.')
   const v2 = generation >= 2
   const rng2 = new Rng(hashSeed(seed, 4242))
   const v3 = generation >= 3
   const rng3 = new Rng(hashSeed(seed, 4343))
   const v4 = generation >= 4
   const rng4 = new Rng(hashSeed(seed, 4444))
+  // Generation 6: the layout never reads the day's conditions.
+  const v6 = generation >= CLEAN_GENERATION
+  const rng6 = new Rng(hashSeed(seed, 4646))
   let arch = v3 ? options.archetype : HoleArchetype.Standard
   const island = v3 && options.island && par === 3 && !options.safe
   if (island) arch = HoleArchetype.Island
@@ -53,7 +58,7 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
 
   // 1. Line of play
   const yards = jsRound(rangeOf(rng, yardsFor(biome, par)))
-  const { segments, turns } = layoutSegments(rng, biome, par, yards)
+  const { segments, turns } = v6 ? layoutSegments6(rng6, biome, par, yards) : layoutSegments(rng, biome, par, yards)
 
   let heading = -90 * DEG + (rng.next() * 2 - 1) * 6 * DEG
   const teeDirection = fromAngle(heading)
@@ -155,11 +160,13 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
     Gen3.compose(
       {
         rng: rng3, biome, par, yards, path, tee, teeDirection, green, lobes, forward: finalHeading, fairwayStart, fairway: fw2,
-        archetype: arch, island, seed, obSide, profile: options.conditions, longApproach, safe: options.safe, notes,
+        archetype: arch, island, seed, obSide, profile: v6 ? null : options.conditions, longApproach, safe: options.safe, notes,
       },
       bunkers, water, rocks, g3!,
     )
   }
+
+  if (v6 && par !== 3 && !options.safe && fw2 !== null) bunkers.push(...cornerBunkers(rng6, path, fw2, arch, seed))
 
   let internalBunker: Bunker | null = null
   const islands = design?.biome === BiomeId.Islands ? islandTargets(seed, par, yards, path, green, design.water) : null
@@ -381,7 +388,7 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
 
   // 7. Firmness
   const firmness = rangeOf(rng, biome.firmness)
-  const profile = v3 ? (options.conditions ?? rollConditions(seed, biome.id)) : null
+  const profile = v6 ? defaultConditions(biome.id) : v3 ? (options.conditions ?? rollConditions(seed, biome.id)) : null
   for (let i = 0; i < S.length; i++) grid.firmness[i] = profile !== null ? cellFirmness(profile, S[i] as Surface) : firmness * SURFACE_INFO[S[i]].firmness
 
   // 8. Pin and conditions
@@ -393,7 +400,7 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
     pinCandidates = Gen3.pinCandidates(rng3, grid, lobes, green, pinReach, island || islands !== null ? 9 : 0)
     if (pinCandidates.length > 0) pin = pinCandidates[rng3.int(0, pinCandidates.length - 1)]
   }
-  if (design !== null && design.pins !== CourseSetup.Default && pinCandidates!.length > 0) {
+  if (design !== null && !v6 && design.pins !== CourseSetup.Default && pinCandidates!.length > 0) {
     const dir = design.pins === CourseSetup.Low ? 1 : -1
     let best = pinCandidates![0]
     let bestKey = distance(best, greenCenter) * dir
@@ -427,6 +434,8 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
     conditions.fairwaySpeed = profile.fairwaySpeed
     conditions.spinGrip = profile.spinGrip
   }
+
+  const trees = v6 && !options.noTrees ? placeTrees(seed, biome.id, grid, design!.trees) : null
 
   return {
     seed,
@@ -463,9 +472,16 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
     shoreRocks: g3?.shoreRocks ?? 0,
     fallback: options.safe,
     notes,
-    placedTrees: [],
-    treeHeights: null,
+    placedTrees: trees?.trees ?? [],
+    treeHeights: trees?.cells ?? null,
   }
+}
+
+/** Generation 6: plant the trees on a hole made with noTrees (the same trees generateHole would plant). */
+export function plantTrees(hole: Hole, design: DesignSettings): void {
+  const trees = placeTrees(hole.seed, hole.biome, hole.grid, design.trees)
+  hole.placedTrees = trees.trees
+  hole.treeHeights = trees.cells
 }
 
 // ------------------------------------------------------------------ layout pieces
@@ -510,6 +526,63 @@ function layoutSegments(rng: Rng, biome: Biome, par: number, yards: number): { s
   segments.push(one, yards - one)
   turns.push(signOf(rng) * angle())
   return { segments, turns }
+}
+
+/**
+ * Generation 6 line of play: more doglegs, double doglegs on most long par 5s and some long par 4s
+ * (an S-bend or a sweeping hole). Its own random stream.
+ */
+function layoutSegments6(rng: Rng, biome: Biome, par: number, yards: number): { segments: number[]; turns: number[] } {
+  const angle = (): number => rangeOf(rng, biome.doglegAngle)
+  const plains = biome.id === BiomeId.Plains
+  if (par === 3) return { segments: [yards], turns: [] }
+  const doglegChance = Math.min(0.9, (par === 4 ? biome.doglegPar4 : biome.doglegPar5) + 0.15)
+  const turned = chance(rng, doglegChance)
+  const doubleChance = par === 4 ? (yards >= 420 ? (plains ? 0.15 : 0.3) : 0) : yards >= 500 ? Math.min(0.75, biome.doglegPar5Second + 0.25) : 0
+  if (turned && chance(rng, doubleChance)) {
+    // First turn where a good drive finishes, the second one shot later, at least 90 yd to the green.
+    const s1 = par === 4 ? between(rng, 215, 250) : between(rng, 235, 270)
+    let s2 = par === 4 ? between(rng, 95, 130) : between(rng, 180, 230)
+    let s3 = yards - s1 - s2
+    if (s3 < 90) {
+      s2 -= 90 - s3
+      s3 = 90
+    }
+    const scaleTurn = par === 4 ? 0.8 : 1
+    const t1 = signOf(rng) * angle() * scaleTurn
+    const t2 = (chance(rng, 0.4) ? sign(t1) : -sign(t1)) * angle() * scaleTurn
+    return { segments: [s1, s2, s3], turns: [t1, t2] }
+  }
+  if (!turned) return { segments: [yards], turns: [] }
+  const first = par === 4 ? clamp(between(rng, 225, 275), yards * 0.5, yards - 110) : chance(rng, 0.5) ? between(rng, 240, 275) : yards - between(rng, 130, 190)
+  return { segments: [first, yards - first], turns: [signOf(rng) * angle()] }
+}
+
+/**
+ * Generation 6 shortcuts: at each turn, a bunker on the inside of the corner (the short, risky line
+ * over it; the fairway outside it is the safe line). Every turn on a DoglegShortcut hole, half the
+ * turns elsewhere.
+ */
+function cornerBunkers(rng: Rng, path: Vec2[], fw: Fairway2, arch: HoleArchetype, seed: number): Bunker[] {
+  const out: Bunker[] = []
+  let walked = 0
+  for (let i = 0; i < path.length - 2; i++) {
+    walked += distance(path[i], path[i + 1])
+    const h0 = sub(path[i + 1], path[i])
+    const h1 = sub(path[i + 2], path[i + 1])
+    const turn = h0.x * h1.y - h0.y * h1.x
+    const take = arch === HoleArchetype.DoglegShortcut || chance(rng, 0.5)
+    const s = walked - between(rng, 8, 28)
+    const r = between(rng, 3.5, 5.5)
+    const stretch = between(rng, 1.6, 2.4)
+    // A DoglegShortcut hole already has its first corner bunker (generation 3 compose).
+    if (!take || Math.abs(turn) < 1e-9 || (arch === HoleArchetype.DoglegShortcut && i === 0)) continue
+    const inside = turn > 0 ? 1 : -1
+    const half = fw.halfWidth(s)
+    const center = add(pointAlong(path, s), scale(rightOf(headingAt(path, s)), inside * (half + r * 0.4) + fw.drift(s)))
+    out.push(new Bunker({ kind: BunkerKind.Fairway, center, ra: r * stretch, rb: r, angle: Math.atan2(h0.y, h0.x), wobble: 0.22, seed: hashSeed(seed, 6540 + i), depth: 3 }))
+  }
+  return out
 }
 
 function placeGreensideBunkers(rng: Rng, biome: Biome, green: Blob, forward: Vec2, seed: number): Bunker[] {

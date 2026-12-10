@@ -77,13 +77,26 @@ export type CourseSetup = (typeof CourseSetup)[keyof typeof CourseSetup]
 export const CourseIslands = { Default: 0, Off: 1, Featured: 2 } as const
 export type CourseIslands = (typeof CourseIslands)[keyof typeof CourseIslands]
 
-/** The design-menu generator's number. */
+/** The design-menu generator's number (SAS1 codes, Birdies' last generator, frozen). */
 export const DESIGN_GENERATION = 5
+/**
+ * Sendaswing's own generator (SAS2 codes, Dec 2026): the layout comes only from the layout seed and
+ * the layout settings; conditions (firmness, speeds, wind, grass, rough, moisture, pins) sit on top
+ * and never change a yard of the course. Also more doglegs, corner shortcuts, real tree objects.
+ */
+export const CLEAN_GENERATION = 6
+/** Generations built from design settings. */
+export const isDesignGeneration = (g: number): boolean => g >= DESIGN_GENERATION
 /** Latest generator when no design is given (generation 4). */
 export const LATEST_GENERATION = 4
 
 export interface DesignSettings {
+  /** 5 = SAS1 (Birdies), 6 = SAS2 (layout and conditions apart). */
+  generation: number
+  /** The layout seed. */
   seed: number
+  /** Generation 6: the conditions seed; 0 = the biome's default day. Not used by generation 5. */
+  conditionsSeed: number
   mode: CourseMode
   biome: BiomeId
   count: number
@@ -202,8 +215,14 @@ export interface HoleConditions {
 
 export interface PlacedTree {
   center: Vec2
+  /** Top of the canopy above the ground, yards. */
   height: number
+  /** Canopy radius, yards. */
   radius: number
+  /** Generation 6: species key (ties the tree to its art), canopy base and trunk radius (yards). */
+  species?: string
+  base?: number
+  trunk?: number
 }
 
 export interface TreeAt {

@@ -14,6 +14,7 @@ import type { CoursePlan } from './design'
 import { holeFingerprint } from './identity'
 import { ARCHETYPE_NAMES } from './types'
 import { runRecipeChecks } from './recipeChecks'
+import { runGeneration6Checks } from './checks6'
 
 interface Fixture {
   code: string
@@ -84,6 +85,7 @@ for (const f of picked) {
 console.log(`course generator: ${passed} of ${picked.length} recorded holes identical to Birdies (${((Date.now() - started) / 1000).toFixed(0)} s), ${codes.length} codes round-trip`)
 
 failures += runRecipeChecks(DATA, all)
+failures += runGeneration6Checks()
 
 if (failures > 0) {
   console.log(`course checks: ${failures} failed`)

@@ -64,6 +64,14 @@ export function holeFingerprint(hole: Hole): string {
       point(tree.center)
       num(tree.radius)
       num(tree.height)
+      // Generation 6 trees carry their species, canopy base and trunk too.
+      if (hole.generation >= 6) {
+        w.string(tree.species ?? '')
+        num(tree.base ?? 0)
+        num(tree.trunk ?? 0)
+      }
     }
+    // Generation 6: which pin the day uses is a condition, so it's part of the key.
+    if (hole.generation >= 6) point(hole.pin)
   })
 }

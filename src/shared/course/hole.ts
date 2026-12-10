@@ -74,6 +74,8 @@ export interface HoleOptions {
   design: DesignSettings | null
   greenFamily: number
   interiorSandRoll: boolean
+  /** Generation 6, internal: leave the trees out (the retry loop plants them once a layout passes). */
+  noTrees?: boolean
 }
 
 export function holeOptions(biome: BiomeId, par: number, number = 1, generation = 0): HoleOptions {
@@ -91,6 +93,8 @@ export function treeOver(hole: Hole, p: Vec2): TreeAt | null {
   if (i < 0 || hole.grid.surface[i] !== Surface.Trees) return null
   const placed = hole.treeHeights?.get(i)
   if (placed) return placed
+  // Generation 6: only real trees have a canopy; a tree-area cell outside every canopy is open above.
+  if (hole.generation >= 6) return null
   const biome = getBiome(hole.biome)
   const h = hashSeed(hole.seed, 501, i) / 4294967296
   if (hole.generation >= 2) {

@@ -6,6 +6,7 @@
  * Then the green (size, pin slope, steepness), the tee, and generation 3's extra checks.
  */
 import { getBiome } from './biomes'
+import { fastestStimp } from './conditions'
 import { add, distance, dot, headingAt, normalize, pointAlong, rightOf, scale, sub } from './geometry'
 import type { Vec2 } from './geometry'
 import { greenLocal, greenSlope } from './green'
@@ -126,6 +127,8 @@ export function validateHole(hole: Hole): Validation {
   if (pinSlope > 3.5) reasons.push(`pin on a ${F1(pinSlope)}% slope`)
   let steepLimit = getBiome(hole.biome).greenStyle === GreenStyle.Tiered ? 8 : hole.generation >= 3 && hole.biome === BiomeId.Parkland ? 6.5 : 6
   if (hole.generation === DESIGN_GENERATION) steepLimit *= Math.min(1, 11.5 / hole.conditions.stimp)
+  // Generation 6: held to the biome's fastest green, whatever today's speed, so the day never changes the layout.
+  if (hole.generation > DESIGN_GENERATION) steepLimit *= Math.min(1, 11.5 / fastestStimp(hole.biome))
   if (greenSlope90 > steepLimit) reasons.push(`putting surface too steep (${F1(greenSlope90)}%)`)
 
   const teeArea = areaStatsAt(grid, hole.tee, 3)
@@ -198,7 +201,7 @@ export function landingUsable(hole: Hole): { usable: number; why: string } {
       if (Number.isNaN(lo)) lo = o
       hi = o
     }
-  if (Number.isNaN(lo) || hi - lo < 6) return { usable: hole.generation === DESIGN_GENERATION ? 0 : 1, why: 'fairway pinched here' }
+  if (Number.isNaN(lo) || hi - lo < 6) return { usable: hole.generation >= DESIGN_GENERATION ? 0 : 1, why: 'fairway pinched here' }
   const ground = new HoleGround(hole)
   const heading = headingAt(hole.path, s)
   let ok = 0

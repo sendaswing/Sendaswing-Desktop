@@ -1,113 +1,34 @@
 /**
- * Course design settings and SAS1 share codes (CourseDesign.cs), and the course builder
+ * Course conditions and the course builder (CourseDesign.cs; the codes live in codes.ts)
  * (CourseBuilder.cs): pars, archetypes, and the retry loop that keeps only holes the
  * validation bot passes.
  */
 import { getBiome } from './biomes'
-import { rollConditions } from './conditions'
-import { generateHole } from './generator'
+import { cellFirmness, defaultConditions, rollConditions } from './conditions'
+import { generateHole, plantTrees } from './generator'
 import { holeOptions, resolvedGeneration } from './hole'
 import type { Hole, HoleOptions } from './hole'
-import { clamp } from './jsmath'
+import { clamp, jsRound } from './jsmath'
+import { distance } from './geometry'
+import { rangeOf } from './shapes'
 import { hashSeed } from './noise'
 import { Rng } from './rng'
 import {
-  BiomeId, CourseAmount, CourseCharacter, CourseIslands, CourseLength, CourseMode, CourseSetup, CourseTerrain, DESIGN_GENERATION, HoleArchetype, adjust,
+  BiomeId, CLEAN_GENERATION, Surface, CourseCharacter, CourseIslands, CourseMode, CourseSetup, DESIGN_GENERATION, HoleArchetype, adjust,
 } from './types'
 import type { ConditionProfile, DesignSettings } from './types'
 import { landingUsable, validateHole } from './validate'
 import type { Validation } from './validate'
+import { modeName } from './codes'
 
-export const SAS1_PREFIX = 'SAS1-'
+export * from './codes'
 
-/** Biomes the design menu offers (Tropical lives on as Islands). */
-export const DESIGN_BIOMES: readonly BiomeId[] = [BiomeId.Parkland, BiomeId.Mountain, BiomeId.Plains, BiomeId.Islands, BiomeId.Desert]
-
-export type DesignInput = Pick<DesignSettings, 'seed' | 'mode' | 'biome' | 'count'> & Partial<Omit<DesignSettings, 'seed' | 'mode' | 'biome' | 'count'>>
-
-/** Build validated design settings (the CourseDesign constructor). Throws on unsupported settings. */
-export function makeDesign(input: DesignInput): DesignSettings {
-  const mode = input.mode
-  const d: DesignSettings = {
-    seed: input.seed >>> 0,
-    mode,
-    biome: input.biome,
-    count: input.count,
-    length: input.length ?? CourseLength.Balanced,
-    character: input.character ?? (mode === CourseMode.Championship ? CourseCharacter.Demanding : CourseCharacter.Balanced),
-    terrain: input.terrain ?? CourseTerrain.Default,
-    water: input.water ?? CourseAmount.Default,
-    sand: input.sand ?? CourseAmount.Default,
-    trees: input.trees ?? CourseAmount.Default,
-    islands: input.islands ?? CourseIslands.Default,
-    firmness: input.firmness ?? CourseSetup.Default,
-    speed: input.speed ?? CourseSetup.Default,
-    wind: input.wind ?? CourseSetup.Default,
-    pins: input.pins ?? (mode === CourseMode.Championship ? CourseSetup.High : CourseSetup.Default),
-    grass: input.grass ?? CourseSetup.Default,
-    rough: input.rough ?? CourseSetup.Default,
-    moisture: input.moisture ?? CourseSetup.Default,
-  }
-  const out = (v: number, max: number): boolean => !(Number.isInteger(v) && v >= 0 && v <= max)
-  if (
-    (d.count !== 9 && d.count !== 18) || !DESIGN_BIOMES.includes(d.biome) ||
-    out(d.mode, 2) || out(d.length, 2) || out(d.character, 3) || out(d.terrain, 3) || out(d.water, 3) || out(d.sand, 3) || out(d.trees, 3) ||
-    out(d.islands, 2) || out(d.firmness, 2) || out(d.speed, 2) || out(d.wind, 2) || out(d.pins, 2) || out(d.grass, 2) || out(d.rough, 2) || out(d.moisture, 2)
-  )
-    throw new Error('Unsupported course design settings.')
-  if (d.water === CourseAmount.None && (d.biome === BiomeId.Islands || d.islands === CourseIslands.Featured)) throw new Error('Islands require water.')
-  if (d.biome === BiomeId.Islands && d.islands !== CourseIslands.Default) throw new Error('Islands courses always use island routing.')
-  if (d.water === CourseAmount.None) d.islands = CourseIslands.Off
-  return d
-}
-
-/** A random design biome for a seed (CourseDesign.ResolveRandom). */
-export function resolveRandomBiome(seed: number, water: CourseAmount = CourseAmount.Default, islands: CourseIslands = CourseIslands.Default): BiomeId {
-  const eligible = DESIGN_BIOMES.filter((b) => b !== BiomeId.Islands || (water !== CourseAmount.None && islands === CourseIslands.Default))
-  return eligible[hashSeed(seed, 5101) % eligible.length]
-}
-
-export const designPar = (d: DesignSettings): number => d.count * (d.mode === CourseMode.ParThree ? 3 : 4)
-export const modeName = (d: DesignSettings): string => (d.mode === CourseMode.ParThree ? 'Par 3' : d.mode === CourseMode.Championship ? 'Championship' : 'Normal')
-
-const hex8 = (n: number): string => (n >>> 0).toString(16).toUpperCase().padStart(8, '0')
-
-function checksum(payload: string): string {
-  let hash = 2166136261
-  for (let i = 0; i < payload.length; i++) hash = Math.imul((hash ^ payload.charCodeAt(i)) >>> 0, 16777619) >>> 0
-  return hex8(hash)
-}
-
-/** The SAS1 share code for a design. */
-export function designCode(d: DesignSettings): string {
-  const settings = [
-    d.mode, d.biome, d.count === 9 ? 0 : 1, d.length, d.character, d.terrain, d.water, d.sand, d.trees, d.islands, d.firmness, d.speed, d.wind, d.pins, d.grass, d.rough, d.moisture,
-  ]
-  const payload = hex8(d.seed) + settings.map((v) => String.fromCharCode(48 + v)).join('')
-  return SAS1_PREFIX + payload + '-' + checksum(payload)
-}
-
-/** Read a SAS1 share code. Throws with a message a player can read. */
-export function parseDesignCode(code: string): DesignSettings {
-  code = (code ?? '').trim().toUpperCase()
-  if (!code.startsWith(SAS1_PREFIX)) throw new Error('Unsupported course seed version. Enter a SAS1 course seed.')
-  const parts = code.split('-')
-  if (parts.length !== 3 || parts[1].length !== 25 || parts[2] !== checksum(parts[1]) || !/^[0-9A-F]{8}$/.test(parts[1].substring(0, 8)))
-    throw new Error('Damaged course seed. Copy the full code and try again.')
-  const seed = parseInt(parts[1].substring(0, 8), 16)
-  const s = [...parts[1].substring(8)].map((c) => c.charCodeAt(0) - 48)
-  if (s.some((v) => v < 0 || v > 9) || s[2] > 1) throw new Error('Invalid settings in course seed.')
-  return makeDesign({
-    seed, mode: s[0] as CourseMode, biome: s[1] as BiomeId, count: s[2] === 0 ? 9 : 18, length: s[3] as CourseLength, character: s[4] as CourseCharacter,
-    terrain: s[5] as CourseTerrain, water: s[6] as CourseAmount, sand: s[7] as CourseAmount, trees: s[8] as CourseAmount, islands: s[9] as CourseIslands,
-    firmness: s[10] as CourseSetup, speed: s[11] as CourseSetup, wind: s[12] as CourseSetup, pins: s[13] as CourseSetup, grass: s[14] as CourseSetup,
-    rough: s[15] as CourseSetup, moisture: s[16] as CourseSetup,
-  })
-}
 
 /** The round's conditions for a design: rolled from the seed, then the setup knobs. */
 export function designConditions(d: DesignSettings): ConditionProfile {
-  const profile = rollConditions(d.seed, d.biome)
+  // Generation 5 rolls the day from the layout seed; generation 6 from its own conditions seed (0 = the default day).
+  const profile =
+    d.generation === DESIGN_GENERATION ? rollConditions(d.seed, d.biome) : d.conditionsSeed === 0 ? defaultConditions(d.biome) : rollConditions(d.conditionsSeed, d.biome)
   const moisture = adjust(d.moisture, 0.08)
   const firmness = adjust(d.firmness, 0.13) - moisture
   profile.greenFirmness = clamp(profile.greenFirmness + firmness, 0.15, 0.97)
@@ -145,6 +66,8 @@ export function generateValidHole(seed: number, options: HoleOptions, maxAttempt
       opt.island = false
       opt.archetype = HoleArchetype.Standard
     }
+    // Generation 6 plants its trees only on the layout that passes (the validator doesn't read them).
+    if (opt.generation >= CLEAN_GENERATION) opt.noTrees = true
     const hole = generateHole(hashSeed(seed, attempt), opt)
     const validation = validateHole(hole)
     last = { hole, validation, attempts: attempt + 1, rejected, fallback: opt.safe }
@@ -153,9 +76,13 @@ export function generateValidHole(seed: number, options: HoleOptions, maxAttempt
       if (hole.par > 3 && landingUsable(hole).usable < 0.8) validation.reasons.push('championship landing area needs four usable lines')
       validation.ok = validation.reasons.length === 0
     }
-    if (validation.ok) return last
+    if (validation.ok) {
+      if (opt.noTrees) plantTrees(hole, opt.design!)
+      return last
+    }
     rejected.push(...validation.reasons)
   }
+  if (last!.hole.generation >= CLEAN_GENERATION) plantTrees(last!.hole, options.design!)
   return last!
 }
 
@@ -247,7 +174,7 @@ export function planCourse(d: DesignSettings): CoursePlan {
   const firstGreen = hashSeed(d.seed, 5104) % 6
   const greenStep = (hashSeed(d.seed, 5105) & 1) === 0 ? 1 : 5
   const optionsFor = (i: number): { seed: number; options: HoleOptions } => {
-    const options = holeOptions(d.biome, pars[i], i + 1, DESIGN_GENERATION)
+    const options = holeOptions(d.biome, pars[i], i + 1, d.generation)
     options.design = d
     options.conditions = { ...profile }
     options.archetype = arch[i]
@@ -267,6 +194,7 @@ export function planCourse(d: DesignSettings): CoursePlan {
     make(i: number): GeneratedHole {
       const { seed, options } = optionsFor(i)
       const result = generateValidHole(seed, options)
+      if (d.generation >= CLEAN_GENERATION) applyConditions(result.hole, d, profile, i)
       if (!result.validation.ok || (options.island && d.islands === CourseIslands.Featured && !result.hole.island))
         throw new Error(
           result.validation.ok
@@ -275,5 +203,36 @@ export function planCourse(d: DesignSettings): CoursePlan {
         )
       return result
     },
+  }
+}
+
+/**
+ * Generation 6: put the day's conditions on a finished layout. Only the conditions change: the
+ * cells' firmness, green speed, wind, grain, grass and the pin the day uses (from the layout's own
+ * pin spots). Wind and grain per hole come from the layout seed + the conditions seed.
+ */
+export function applyConditions(hole: Hole, d: DesignSettings, profile: ConditionProfile, index: number): void {
+  const biome = getBiome(d.biome)
+  const rng = new Rng(hashSeed(d.seed, d.conditionsSeed, 6100, index))
+  const grid = hole.grid
+  for (let i = 0; i < grid.length; i++) grid.firmness[i] = cellFirmness(profile, grid.surface[i] as Surface)
+  const c = hole.conditions
+  c.profile = { ...profile }
+  c.stimp = profile.stimp
+  c.firmness = jsRound((profile.fairwayFirmness / 0.9) * 100) / 100
+  c.fairwaySpeed = profile.fairwaySpeed
+  c.spinGrip = profile.spinGrip
+  c.windMph = Math.max(0, jsRound(rangeOf(rng, biome.windMph)) + adjust(d.wind, 5))
+  c.windFromDeg = rng.int(0, 359)
+  const grain = rng.int(0, 359)
+  c.grainDeg = biome.grain ? grain : null
+  c.grassHeightMm = 12 + adjust(d.grass, 5)
+  c.roughHeightMm = 50 + adjust(d.rough, 18)
+  c.moisture = 0.25 + adjust(d.moisture, 0.2)
+  if (d.pins !== CourseSetup.Default && hole.pinCandidates.length > 0) {
+    const dir = d.pins === CourseSetup.Low ? 1 : -1
+    let best = hole.pinCandidates[0]
+    for (const p of hole.pinCandidates) if (distance(p, hole.green.center) * dir < distance(best, hole.green.center) * dir) best = p
+    hole.pin = best
   }
 }
