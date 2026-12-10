@@ -153,7 +153,7 @@ const LABELS={cluster:{length:'Largest piece'},outcrop:{length:'Main block'},col
 const HIDE={blob:['count','spread','sides'],cluster:['sides'],outcrop:['sides'],columns:['width','round','irreg','facets','cut','freq','ridge','strata','bands','taper','undercut','flatTop','pits','erosion','detail']};
 const COURSE_ROWS=[['count','Rocks',50,3000,25,''],['near','Full mesh within',5,150,1,'m'],['mid','Low LOD within',10,400,5,'m']];
 
-const COURSE=SAS.capRows(COURSE_ROWS,SAS.Q.rocks.course);SAS.capRows(SHAPE,SAS.Q.rocks.shape);
+const COURSE=SAS.capRows(COURSE_ROWS,SAS.Q.rocks.course);SAS.capRows(SHAPE,SAS.TIERS.ultra.rocks.shape);/* shape sliders reach Ultra: saved rocks keep full detail, the preview is trimmed to the tier */
 let state={biome:'parkland',species:'boulder',seed:1,p:{...SPECIES.boulder},mode:'full',course:{count:300,near:35,mid:110}};
 try{const s=JSON.parse(localStorage.getItem('rockgen.v1')||'null');if(s&&SPECIES[s.species])state={...state,...s,p:{...SPECIES[s.species],...s.p},course:{...state.course,...s.course}}}catch(e){}
 const save=()=>{try{localStorage.setItem('rockgen.v1',JSON.stringify(state))}catch(e){}};
@@ -340,8 +340,8 @@ let cur=null;const rockRoot=new THREE.Group();scene.add(rockRoot);
 const tris=g=>g.index?g.index.count/3:g.attributes.position.count/3;
 const disposeRock=r=>{if(!r)return;for(const k in r.g)r.g[k].dispose();r.hulls.forEach(h=>h.dispose())};
 async function rebuild(){
- SAS.clampObj(state.p,SAS.Q.rocks.shape);SAS.clampObj(state.course,SAS.Q.rocks.course);
- const p=state.p;$('busy').textContent='Building…';$('busy').classList.remove('hide');
+ SAS.clampObj(state.course,SAS.Q.rocks.course);
+ const p=SAS.clampObj({...state.p},SAS.Q.rocks.shape);$('busy').textContent='Building…';$('busy').classList.remove('hide');
  const [rt,ct]=await Promise.all([tex('rock',p.tex),p.cover?tex('cover',p.cover):null]);
  rockMat.map=rt.c;rockMat.normalMap=rt.n;rockMat.roughness=p.rough;rockMat.needsUpdate=true;
  if(ct){covMat.map=ct.c;covMat.normalMap=ct.n;covMat.needsUpdate=true}SAS.trimTex(texCache,[rt.c,ct&&ct.c]);
@@ -376,7 +376,7 @@ const scatterG=new THREE.Group();scene.add(scatterG);scatterG.visible=false;
 let variants=[],inst=[],spots=[],cstats=[0,0,0],lodTick=0;
 function scatter(){
  scatterG.clear();inst.flat().forEach(m=>m.dispose());inst=[];
- if(!variants.length)variants=[1,2,3].map(k=>makeRock(state.p,(state.seed|0)+k*7919));
+ if(!variants.length)variants=[1,2,3].map(k=>makeRock(SAS.clampObj({...state.p},SAS.Q.rocks.shape),(state.seed|0)+k*7919));
  const all=[cur,...variants],N=state.course.count,R=rng(99);spots=[];
  while(spots.length<N){const u=R();let x,z;
   if(u<.45){x=(R()<.5?-1:1)*(22+R()*26);z=60+R()*130}

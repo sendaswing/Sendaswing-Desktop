@@ -515,18 +515,27 @@ Core workflows the app supports:
   is LOCKED and self-contained; editing anything = a new code. SAS1/SAS2
   unchanged; **SAS3** (`shared/course/courseCode.ts`, `courseCode` /
   `parseCourseCode`) = the SAS2 part + base-32 extra: exact day values,
-  grass (only what differs from defaults) and the build profile's tree
-  (max 12) and rock (max 8) types as lab preset + changed numbers. Nothing
-  set by hand = plain SAS2. Key lists in courseCode.ts are APPEND ONLY.
-  The generator only ever sees the SAS2 part (`designPart`); the look
-  never touches layout, collision or fingerprints. Checks:
+  grass (only what differs from defaults), the build profile's tree
+  (max 12) and rock (max 8) types as lab preset + changed numbers, and
+  generator TUNING that differs from `DEFAULT_TUNING` (fairway width,
+  green size, doglegs …: this one DOES change the layout, so the worker
+  gets `withTuning(code.tuning)`). Nothing set by hand = plain SAS2. Key
+  lists in courseCode.ts are APPEND ONLY. The look never touches layout,
+  collision or fingerprints. Gen 6 knobs `fairwayWidth` / `greenSize`
+  (× 1 = unchanged, no extra draws) are the design menu's easy sliders. Checks:
   `courseCodeChecks.ts` (run by checks.ts). Test → Course keeps the code
-  in localStorage `sas-sim-code`; every slider makes a new code.
+  in localStorage `sas-sim-code`; every slider (tuning too) makes a new code.
   **Build library / profiles**: Trees and Rocks labs have Save tree / Save
   rock (`sim-labs/buildLibrary.js` → localStorage `sas-build-library`);
   named build profiles (`lib/sim/buildLibrary.ts`, `sas-build-profiles`)
-  are picked in **Sim → Quickplay → Design a course** (`DesignMenu.tsx`:
-  Simple / Advanced, Make course → code, Preview opens Test → Course). A
+  are picked in **Sim → Quickplay → Design a course** (`DesignMenu.tsx`,
+  Brendan's 2nd pass: ONE menu in sections Course / Conditions / Grass /
+  Your own trees and rocks (optional, with the Trees and Rocks labs
+  embedded); each section = a few easy sliders + a "More" fold with every
+  setting; Make course → code, Preview opens Test → Course). Saved tree /
+  rock types keep full Ultra detail (the labs' shape sliders reach Ultra,
+  only the preview is trimmed); `courseArt.ts` trims density / branches /
+  sub / rock detail to each PC's tier (`COURSE_ART`). A
   profile is COPIED into the code, so later edits never change a made
   course. Each type stands in for one course species / rock type or for
   any (`for`); `courseArt.ts` picks one per tree by its variant. The Test

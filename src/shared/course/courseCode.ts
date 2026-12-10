@@ -7,7 +7,9 @@
  * SAS3 adds, after the same SAS2 part:
  *   - the day set by hand (dayOverrides.ts: wind, temperature, green speed, firmness …),
  *   - the look: grass settings, and the build profile's tree and rock types as generator
- *     parameters (the labs' own numbers, only those that differ from the type's preset).
+ *     parameters (the labs' own numbers, only those that differ from the type's preset),
+ *   - the generator tuning set by hand (fairway width, green size, doglegs …; Dec 10 2026), which
+ *     DOES change the layout: the code carries it, so the course is still the same for everyone.
  * Nothing is a mesh or a picture, so the code stays short; with nothing set by hand the code is
  * plain SAS2, so SAS2 codes keep working as they are.
  *
@@ -21,6 +23,8 @@ import { SAS2_PREFIX, codeChecksum, designCode, parseDesignCode } from './codes'
 import type { DesignSettings } from './types'
 import { DAY_KNOBS } from './dayOverrides'
 import type { DayOverrides } from './dayOverrides'
+import { tuningDiff } from './tuning'
+import type { GenTuning } from './tuning'
 
 export const SAS3_PREFIX = 'SAS3-'
 /** Most tree and rock types one course (one build profile) can carry. */
@@ -50,6 +54,8 @@ export interface FullCourse {
   design: DesignSettings
   day: DayOverrides
   look: CourseLook
+  /** Generator tuning that differs from the defaults (fairway width, green size, doglegs …). It shapes the layout. */
+  tuning?: Partial<GenTuning>
 }
 
 export const emptyLook = (): CourseLook => ({ ground: {}, trees: [], rocks: [] })
@@ -57,6 +63,8 @@ export const emptyLook = (): CourseLook => ({ ground: {}, trees: [], rocks: [] }
 export const TREE_KEYS = ['colHulls', 'lean', 'gnarl', 'crown', 'leader', 'branches', 'angle', 'length', 'droop', 'sub', 'shape', 'density', 'leafSize', 'weep', 'hue', 'bright', 'autumn', 'barkB', 'name', 'kind', 'leaf', 'bark', 'height', 'girth']
 export const ROCK_KEYS = ['kind', 'length', 'height', 'width', 'round', 'irreg', 'facets', 'cut', 'noise', 'freq', 'ridge', 'grain', 'strata', 'bands', 'taper', 'undercut', 'flatTop', 'pits', 'erosion', 'tilt', 'embed', 'count', 'spread', 'sides', 'detail', 'tex', 'cover', 'coverAmt', 'texScale', 'bright', 'warm', 'ao', 'rough', 'name']
 export const GROUND_KEYS = ['pattern', 'stripeW', 'stripeK', 'greenW', 'blades', 'density', 'radius', 'bladeScale', 'sway', 'sharp', 'warp', 'normalK', 'bunkerDepth', 'waterDepth', 'tex0', 'tex1', 'tex2', 'tex3', 'tex4', 'tex5', 'tex6', 'tex7', 'tex8', 'tex9', 'tex10']
+/** Append only (tuning.ts keys in the order they were added). */
+export const TUNING_KEYS = ['doglegScale', 'doubleDoglegPar5', 'doubleDoglegPar4', 'hairpinChance', 'hairpinWater', 'cornerBunker', 'styleClassic', 'styleLanding', 'styleTarget', 'styleWide', 'landingMin', 'landingMax', 'neckMin', 'neckMax', 'sideLake', 'featuresPerHole', 'featureBigTree', 'featureGrove', 'featureRocks', 'featureSwamp', 'bigTreeScale', 'treeSpacing', 'islandWidthMin', 'islandWidthMax', 'islandShortcut', 'isletsPerHole', 'islandTeeLift', 'sideIslandShare', 'sandyAreas', 'beachAmount', 'palmAmount', 'fairwayWidth', 'greenSize']
 const DAY_KEYS = DAY_KNOBS.map((k) => k.key as string)
 const FORMAT = 1
 
@@ -207,7 +215,8 @@ const lookEmpty = (l: CourseLook): boolean => Object.keys(l.ground).length === 0
 /** The code for a full course: SAS2 when nothing is set by hand, else SAS3. SAS1 designs stay SAS1. */
 export function courseCode(c: FullCourse): string {
   const base = designCode(c.design)
-  if (!base.startsWith(SAS2_PREFIX) || (dayEmpty(c.day) && lookEmpty(c.look))) return base
+  const tuning = tuningDiff(c.tuning ?? {}) as Bag
+  if (!base.startsWith(SAS2_PREFIX) || (dayEmpty(c.day) && lookEmpty(c.look) && Object.keys(tuning).length === 0)) return base
   const o = new Out()
   o.u(FORMAT)
   const day = Object.entries(c.day).filter(([k, v]) => DAY_KEYS.includes(k) && typeof v === 'number' && Number.isFinite(v)) as [string, number][]
@@ -219,6 +228,8 @@ export function courseCode(c: FullCourse): string {
   putBag(o, c.look.ground, GROUND_KEYS)
   putTypes(o, c.look.trees, TREE_KEYS, MAX_TREE_TYPES)
   putTypes(o, c.look.rocks, ROCK_KEYS, MAX_ROCK_TYPES)
+  // Codes with no tuning end here (as the first SAS3 codes did).
+  if (Object.keys(tuning).length > 0) putBag(o, tuning, TUNING_KEYS)
   const head = base.split('-')[1]
   const extra = toB32(o.b)
   return SAS3_PREFIX + head + '-' + extra + '-' + codeChecksum(head + extra)
@@ -245,12 +256,14 @@ export function parseCourseCode(code: string): FullCourse {
     const ground = getBag(r, GROUND_KEYS)
     const trees = getTypes(r, TREE_KEYS, MAX_TREE_TYPES)
     const rocks = getTypes(r, ROCK_KEYS, MAX_ROCK_TYPES)
-    return { design, day, look: { ground, trees, rocks } }
+    const out: FullCourse = { design, day, look: { ground, trees, rocks } }
+    if (!r.done) out.tuning = getBag(r, TUNING_KEYS) as Partial<GenTuning>
+    return out
   } catch (e) {
     if ((e as Error).message === 'newer') throw new Error('This course code was made by a newer Sendaswing. Update to open it.')
     throw new Error('Damaged course code. Copy the full code and try again.')
   }
 }
 
-/** The SAS1 / SAS2 part: what the course generator itself needs (layout + day seed + settings). */
+/** The SAS1 / SAS2 part: layout + day seed + settings. The generator also needs the code's tuning. */
 export const designPart = (code: string): string => designCode(parseCourseCode(code).design)

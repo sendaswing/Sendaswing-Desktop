@@ -7,7 +7,7 @@ import { DESIGN_BIOMES, designCode, makeDesign } from '../../../../shared/course
 import { getBiome } from '../../../../shared/course/biomes'
 import { CourseMode } from '../../../../shared/course/types'
 import type { BiomeId, DesignSettings } from '../../../../shared/course/types'
-import { DEFAULT_TUNING, TUNING_KNOBS, isDefaultTuning } from '../../../../shared/course/tuning'
+import { DEFAULT_TUNING, TUNING_KNOBS, isDefaultTuning, tuningDiff, withTuning } from '../../../../shared/course/tuning'
 import type { GenTuning } from '../../../../shared/course/tuning'
 import { loadCourse, loadHole } from '../../lib/sim/courseClient'
 import type { CourseInfo, HoleView } from '../../lib/sim/courseTypes'
@@ -31,8 +31,8 @@ import type { GroundSettings, GroundTexture } from '../../lib/sim/groundSettings
  * Free; C cycles them). The picture always fills the view: the hole keeps its height and the sides
  * are out-of-play scenery (shared/course/surround.ts). The right panel has the hole's facts and a
  * deliberately plain tuning panel: every course setting, every day setting, both seeds, and the
- * generator's tuning numbers (shared/course/tuning.ts). Tuning other than the defaults is a preview:
- * the code doesn't carry it. Holes are built in a worker (lib/sim/courseWorker.ts), one at a time.
+ * generator's tuning numbers (shared/course/tuning.ts). All of it lives in the course code (SAS3 carries
+ * tuning that differs from the defaults). Holes are built in a worker (lib/sim/courseWorker.ts), one at a time.
  */
 
 const MODES: { mode: CourseMode; label: string }[] = [
@@ -61,7 +61,6 @@ export const DAY_SETTINGS: { key: keyof DesignSettings; label: string; options: 
   { key: 'moisture', label: 'Moisture', options: ['Default', 'Drier', 'Wetter'] },
 ]
 
-const TUNING_KEY = 'sas-sim-tuning'
 /** The course on screen (a full code); the Sim tab's design menu leaves its new code here too. */
 export const SIM_CODE_KEY = 'sas-sim-code'
 
@@ -93,14 +92,6 @@ function newCode(biome: BiomeId, mode: CourseMode, count: number): string {
   return designCode(makeDesign({ seed: randomSeed(), biome, mode, count }))
 }
 
-function loadTuning(): GenTuning {
-  try {
-    const saved = JSON.parse(localStorage.getItem(TUNING_KEY) ?? 'null') as Partial<GenTuning> | null
-    return { ...DEFAULT_TUNING, ...(saved ?? {}) }
-  } catch {
-    return { ...DEFAULT_TUNING }
-  }
-}
 
 function CourseSection({ active }: { active: boolean }) {
   const [biome, setBiome] = useState<BiomeId>(DESIGN_BIOMES[0])
@@ -158,7 +149,11 @@ function CourseSection({ active }: { active: boolean }) {
     if (saved && saved !== code && readCode(saved)) setCode(saved)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active])
-  const [tuning, setTuning] = useState<GenTuning>(loadTuning)
+  // Tuning is part of the code too (fairway width, green size, doglegs …).
+  const tuningKey = JSON.stringify(tuningDiff(full?.tuning ?? {}))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const tuning: GenTuning = useMemo(() => withTuning(full?.tuning), [tuningKey])
+  const setTuning = useCallback((t: GenTuning) => edit((f) => ({ ...f, tuning: tuningDiff(t) })), [edit])
   // What the holes are built with (the sliders apply a moment after they stop moving).
   const [applied, setApplied] = useState<GenTuning>(tuning)
   const [aspect, setAspect] = useState(16 / 9)
@@ -171,7 +166,6 @@ function CourseSection({ active }: { active: boolean }) {
   const tuningArg = custom ? applied : null
 
   useEffect(() => {
-    localStorage.setItem(TUNING_KEY, JSON.stringify(tuning))
     const t = setTimeout(() => setApplied(tuning), 450)
     return () => clearTimeout(t)
   }, [tuning])
@@ -320,7 +314,7 @@ function CourseSection({ active }: { active: boolean }) {
         <Btn onClick={() => setShowFeatures((v) => !v)} title="Label the in-play features on the map" active={showFeatures}>
           <Sparkles size={14} />
         </Btn>
-        {custom && <span className="text-[11px] px-2 py-1 rounded bg-amber-500/20 text-amber-200 border border-amber-400/30">Custom tuning (preview)</span>}
+        {custom && <span className="text-[11px] px-2 py-1 rounded bg-amber-500/20 text-amber-200 border border-amber-400/30" title="Carried in the course code">Custom tuning</span>}
       </div>
 
       {error && <div className="px-4 py-2 text-xs text-red-300 bg-red-900/30 border-b border-red-500/20">{error}</div>}
@@ -501,7 +495,7 @@ function TuningPanel({
       {rolled && <DaySliders rolled={rolled} day={day} setDay={setDay} />}
       <div className="flex items-center justify-between">
         <div className="text-[11px] uppercase tracking-[0.14em] text-gold-500/80">Generator tuning</div>
-        <Btn onClick={() => setTuning({ ...DEFAULT_TUNING })} title="Back to the numbers course codes use">
+        <Btn onClick={() => setTuning({ ...DEFAULT_TUNING })} title="Back to the default numbers">
           <RotateCcw size={12} /> Defaults
         </Btn>
       </div>
@@ -917,7 +911,7 @@ export function SimWorkbench() {
 
 // A lab draws only while its section is showing: hidden labs used to keep rendering at full
 // speed behind the others, which slowed the whole app (Brendan, Dec 10 2026).
-function LabFrame({ page, title, active }: { page: string; title: string; active: boolean }) {
+export function LabFrame({ page, title, active }: { page: string; title: string; active: boolean }) {
   const src = new URL(page, document.baseURI).href
   const ref = useRef<HTMLIFrameElement>(null)
   const tell = useCallback(() => ref.current?.contentWindow?.postMessage({ sasActive: active }, '*'), [active])

@@ -58,6 +58,10 @@ export interface GenTuning {
   beachAmount: number
   /** Islands: palm clumps on the island edges and islets (0 = none). */
   palmAmount: number
+  /** Fairway width × this, every style (Dec 10 2026, design menu). */
+  fairwayWidth: number
+  /** Green size × this (Dec 10 2026, design menu). */
+  greenSize: number
 }
 
 export const DEFAULT_TUNING: GenTuning = {
@@ -92,6 +96,8 @@ export const DEFAULT_TUNING: GenTuning = {
   islandTeeLift: 14,
   beachAmount: 0.65,
   palmAmount: 0.5,
+  fairwayWidth: 1,
+  greenSize: 1,
 }
 
 export interface TuningKnob {
@@ -105,6 +111,8 @@ export interface TuningKnob {
 
 /** What the tuning panel shows, in order. */
 export const TUNING_KNOBS: readonly TuningKnob[] = [
+  { key: 'fairwayWidth', group: 'Hole shape', label: 'Fairway width (×)', min: 0.5, max: 1.8, step: 0.05 },
+  { key: 'greenSize', group: 'Hole shape', label: 'Green size (×)', min: 0.6, max: 1.6, step: 0.05 },
   { key: 'doglegScale', group: 'Doglegs', label: 'Dogleg amount (× biome)', min: 0, max: 2, step: 0.05 },
   { key: 'doubleDoglegPar5', group: 'Doglegs', label: 'Double dogleg, long par 5', min: 0, max: 1, step: 0.01 },
   { key: 'doubleDoglegPar4', group: 'Doglegs', label: 'Double dogleg, long par 4', min: 0, max: 1, step: 0.01 },
@@ -139,3 +147,16 @@ export const TUNING_KNOBS: readonly TuningKnob[] = [
 ]
 
 export const isDefaultTuning = (t: GenTuning): boolean => (Object.keys(DEFAULT_TUNING) as (keyof GenTuning)[]).every((k) => t[k] === DEFAULT_TUNING[k])
+
+/** Only the numbers that differ from the defaults (what a course code carries). */
+export function tuningDiff(t: Partial<GenTuning>): Partial<GenTuning> {
+  const out: Partial<GenTuning> = {}
+  for (const k of Object.keys(DEFAULT_TUNING) as (keyof GenTuning)[]) {
+    const v = t[k]
+    if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v - DEFAULT_TUNING[k]) > 1e-9) out[k] = v
+  }
+  return out
+}
+
+/** The defaults with a code's tuning laid on top. */
+export const withTuning = (t: Partial<GenTuning> | undefined): GenTuning => ({ ...DEFAULT_TUNING, ...tuningDiff(t ?? {}) })

@@ -1,41 +1,58 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Check, Copy, Dices, Eye, Save, Trash2, Wand2 } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Copy, Dices, Eye, RotateCcw, Save, Trash2, Wand2 } from 'lucide-react'
 import { useUiStore } from '../../store/uiStore'
 import { DESIGN_BIOMES, makeDesign } from '../../../../shared/course/codes'
-import { BIOME_NAMES, CourseMode } from '../../../../shared/course/types'
-import type { BiomeId, DesignSettings } from '../../../../shared/course/types'
+import { BIOME_NAMES, BiomeId, CourseMode } from '../../../../shared/course/types'
+import type { DesignSettings } from '../../../../shared/course/types'
 import { SPECIES } from '../../../../shared/course/trees'
 import { ROCK_TYPES } from '../../../../shared/course/obstaclePlan'
-import { MAX_ROCK_TYPES, MAX_TREE_TYPES, courseCode, emptyLook, parseCourseCode } from '../../../../shared/course/courseCode'
-import type { Bag } from '../../../../shared/course/courseCode'
+import { MAX_ROCK_TYPES, MAX_TREE_TYPES, courseCode, parseCourseCode } from '../../../../shared/course/courseCode'
 import type { DayOverrides } from '../../../../shared/course/dayOverrides'
-import { groundFromBag, groundToBag } from '../../lib/sim/groundSettings'
+import { DEFAULT_TUNING, TUNING_KNOBS, tuningDiff } from '../../../../shared/course/tuning'
+import type { GenTuning } from '../../../../shared/course/tuning'
+import { COURSE_ART, getQuality } from '../../lib/sim/quality'
+import { DEFAULT_GROUND, PATTERNS, groundFromBag, groundToBag } from '../../lib/sim/groundSettings'
+import type { GroundSettings } from '../../lib/sim/groundSettings'
 import {
   LIBRARY_KEYS, deleteProfile, deleteType, newId, profileLook, readLibrary, readProfiles, saveProfile,
 } from '../../lib/sim/buildLibrary'
 import type { BuildLibrary, BuildProfile, ProfileType } from '../../lib/sim/buildLibrary'
-import {
-  Btn, COURSE_SETTINGS, ChoiceRow, DAY_SETTINGS, DaySliders, GrassPanel, SECTION_KEY, SIM_CODE_KEY, SeedRow, Section, hex, randomSeed, selectCls,
-} from './SimView'
+import { Btn, DaySliders, GrassPanel, LabFrame, SECTION_KEY, SIM_CODE_KEY, SeedRow, Section, randomSeed, selectCls } from './SimView'
 
 /**
- * Course design menu (Dec 10 2026, Brendan): Sim → Quickplay. Simple = biome, course and day
- * settings with the biome's own trees, rocks and grass. Advanced = also a build profile: up to 12
- * tree types and 8 rock types saved from the Trees and Rocks labs, plus grass settings. Make course
- * turns it all into ONE locked course code (courseCode.ts): the code carries the layout, the day,
- * the grass and the tree and rock types, so anyone with it gets the same course. Editing = load a
- * code, change it, make a new code. The Test tab keeps one section per generator for tweaking.
+ * Course design menu (Dec 10 2026, Brendan; second pass the same day). One menu in sections:
+ * Course, Conditions, Grass and (optional) Your own trees and rocks. Each section shows the few
+ * sliders most people want and folds the rest away under "More". Make course turns it all into ONE
+ * locked course code (courseCode.ts): layout, tuning, day, grass and tree/rock types, so anyone
+ * with the code gets the same course. Editing = load a code, change it, make a new code.
+ * The Test tab keeps one section per generator for tweaking each one on its own.
  */
+type Step = [number, string]
 const label = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1).replace(/([a-z])([A-Z])/g, '$1 $2')
+
+// Ordinal settings laid out low → high (the enum numbers aren't in that order).
+const LENGTH: Step[] = [[1, 'Shorter'], [0, 'Balanced'], [2, 'Longer']]
+const AMOUNT: Step[] = [[3, 'None'], [1, 'Less'], [0, 'Default'], [2, 'More']]
+const TERRAIN: Step[] = [[1, 'Gentle'], [0, 'Default'], [2, 'Rolling'], [3, 'Dramatic']]
+const ISLANDS: Step[] = [[1, 'Off'], [0, 'Default'], [2, 'Featured']]
+const setup = (low: string, high: string): Step[] => [[1, low], [0, 'Default'], [2, high]]
+const CHARACTER = ['Balanced', 'Open, running', 'Strategic', 'Demanding']
+const MODES = ['Normal', 'Par 3', 'Championship']
+// The tuning numbers that have their own easy slider.
+const EASY_TUNING: (keyof GenTuning)[] = ['fairwayWidth', 'greenSize', 'doglegScale']
+
+const emptyProfile = (): BuildProfile => ({ id: '', name: '', trees: [], rocks: [], ground: {} })
 
 export function DesignMenu({ onBack }: { onBack: () => void }) {
   const setRoute = useUiStore((s) => s.setRoute)
-  const [advanced, setAdvanced] = useState(false)
   const [design, setDesign] = useState<DesignSettings>(() => makeDesign({ seed: randomSeed(), conditionsSeed: randomSeed(), biome: DESIGN_BIOMES[0], mode: CourseMode.Normal, count: 18 }))
+  const [tuning, setTuning] = useState<GenTuning>({ ...DEFAULT_TUNING })
   const [day, setDay] = useState<DayOverrides>({})
+  const [ground, setGround] = useState<GroundSettings>(() => groundFromBag({}))
+  const [ownAssets, setOwnAssets] = useState(false)
   const [lib, setLib] = useState<BuildLibrary>(readLibrary)
   const [profiles, setProfiles] = useState<BuildProfile[]>(readProfiles)
-  const [profile, setProfile] = useState<BuildProfile>({ id: '', name: '', trees: [], rocks: [], ground: {} })
+  const [profile, setProfile] = useState<BuildProfile>(emptyProfile)
   const [loadText, setLoadText] = useState('')
   const [made, setMade] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -43,21 +60,22 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
 
   // The labs save into the same storage: keep the lists fresh.
   useEffect(() => {
+    const refresh = (): void => {
+      setLib(readLibrary())
+      setProfiles(readProfiles())
+    }
     const onStorage = (e: StorageEvent): void => {
-      if (e.key && LIBRARY_KEYS.includes(e.key)) {
-        setLib(readLibrary())
-        setProfiles(readProfiles())
-      }
+      if (e.key && LIBRARY_KEYS.includes(e.key)) refresh()
     }
     window.addEventListener('storage', onStorage)
-    const onFocus = (): void => setLib(readLibrary())
-    window.addEventListener('focus', onFocus)
+    window.addEventListener('focus', refresh)
     return () => {
       window.removeEventListener('storage', onStorage)
-      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('focus', refresh)
     }
   }, [])
 
+  const dirty = (): void => setMade(null)
   const change = (c: Partial<DesignSettings>): void => {
     try {
       setDesign(makeDesign({ ...design, ...c }))
@@ -65,25 +83,33 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
     } catch (e) {
       setError((e as Error).message)
     }
-    setMade(null)
+    dirty()
+  }
+  const tune = (c: Partial<GenTuning>): void => {
+    setTuning({ ...tuning, ...c })
+    dirty()
   }
 
-  const look = useMemo(() => (advanced ? profileLook(profile, lib) : emptyLook()), [advanced, profile, lib])
+  const look = useMemo(() => {
+    const g = groundToBag(ground)
+    return ownAssets ? profileLook({ ...profile, ground: g }, lib) : { ground: g, trees: [], rocks: [] }
+  }, [ownAssets, profile, lib, ground])
   const code = useMemo(() => {
     try {
-      return courseCode({ design, day, look })
+      return courseCode({ design, day, look, tuning: tuningDiff(tuning) })
     } catch {
       return null
     }
-  }, [design, day, look])
+  }, [design, day, look, tuning])
 
   const loadCode = (): void => {
     try {
       const f = parseCourseCode(loadText)
       setDesign(f.design)
       setDay(f.day)
-      const hasLook = f.look.trees.length > 0 || f.look.rocks.length > 0 || Object.keys(f.look.ground).length > 0
-      if (hasLook) {
+      setTuning({ ...DEFAULT_TUNING, ...tuningDiff(f.tuning ?? {}) })
+      setGround(groundFromBag(f.look.ground))
+      if (f.look.trees.length > 0 || f.look.rocks.length > 0) {
         // The code's own types go in as library entries, so they can be kept or swapped.
         const l = readLibrary()
         const add = (kind: 'trees' | 'rocks'): ProfileType[] =>
@@ -91,19 +117,18 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
             const found = l[kind].find((s) => s.base === t.base && JSON.stringify(s.p) === JSON.stringify(t.p))
             if (found) return { id: found.id, for: t.for }
             const id = newId()
-            const saved = { id, name: String(t.p.name ?? label(t.base)), base: t.base, p: t.p, saved: new Date().toISOString() }
-            l[kind].push(saved)
+            l[kind].push({ id, name: String(t.p.name ?? label(t.base)), base: t.base, p: t.p, saved: new Date().toISOString() })
             return { id, for: t.for }
           })
         const trees = add('trees')
         const rocks = add('rocks')
         localStorage.setItem('sas-build-library', JSON.stringify(l))
         setLib(readLibrary())
-        setProfile({ id: '', name: '', trees, rocks, ground: f.look.ground })
-        setAdvanced(true)
-      }
+        setProfile({ ...emptyProfile(), trees, rocks, ground: f.look.ground })
+        setOwnAssets(true)
+      } else setOwnAssets(false)
       setError(null)
-      setMade(null)
+      dirty()
     } catch (e) {
       setError((e as Error).message)
     }
@@ -121,100 +146,139 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
     setRoute('test')
   }
 
-  const speciesFor = SPECIES[design.biome] ?? []
-  const rocksFor = ROCK_TYPES[design.biome] ?? []
-  const toggle = (kind: 'trees' | 'rocks', id: string): void => {
-    const list = profile[kind]
-    const max = kind === 'trees' ? MAX_TREE_TYPES : MAX_ROCK_TYPES
-    const next = list.some((t) => t.id === id) ? list.filter((t) => t.id !== id) : list.length < max ? [...list, { id, for: '' }] : list
-    setProfile({ ...profile, [kind]: next })
-    setMade(null)
-  }
-  const setFor = (kind: 'trees' | 'rocks', id: string, v: string): void => {
-    setProfile({ ...profile, [kind]: profile[kind].map((t) => (t.id === id ? { ...t, for: v } : t)) })
-    setMade(null)
-  }
+  const islands = design.biome === BiomeId.Islands
+  const tuningGroups = [...new Set(TUNING_KNOBS.map((k) => k.group))].filter((g) => g !== 'Hole shape' && (g !== 'Islands' || islands))
+  const customTuning = Object.keys(tuningDiff(tuning)).length
+  const easyMoved = EASY_TUNING.filter((k) => tuning[k] !== DEFAULT_TUNING[k]).length
+  const handDay = Object.values(day).filter((v) => v !== undefined).length
+  const groundChanged = Object.keys(groundToBag(ground)).length
 
   return (
     <div className="h-full w-full overflow-auto bg-forest-950 text-white/85">
-      <div className="max-w-[1200px] mx-auto px-8 py-8 flex flex-col gap-6">
-        <header className="flex items-end justify-between gap-4 flex-wrap">
-          <div>
-            <button onClick={onBack} className="text-xs text-white/50 hover:text-white flex items-center gap-1 mb-2">
-              <ArrowLeft size={13} /> Game modes
-            </button>
-            <div className="text-[11px] uppercase tracking-[0.18em] text-gold-500/80">Quickplay</div>
-            <h1 className="text-3xl font-semibold text-gold-200 mt-1">Design a course</h1>
-            <p className="text-sm text-white/55 mt-1">Set it up, then make the course. Its code carries everything, so anyone with the code plays the same course on the same day.</p>
-          </div>
-          <div className="flex rounded-lg border border-gold-500/25 overflow-hidden text-sm">
-            {(['Simple', 'Advanced'] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => {
-                  setAdvanced(m === 'Advanced')
-                  setMade(null)
-                }}
-                className={`px-4 py-2 ${advanced === (m === 'Advanced') ? 'bg-gold-500/25 text-gold-100' : 'text-white/55 hover:text-white'}`}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
+      <div className="max-w-[1240px] mx-auto px-8 py-8 flex flex-col gap-6">
+        <header>
+          <button onClick={onBack} className="text-xs text-white/50 hover:text-white flex items-center gap-1 mb-2">
+            <ArrowLeft size={13} /> Game modes
+          </button>
+          <div className="text-[11px] uppercase tracking-[0.18em] text-gold-500/80">Quickplay</div>
+          <h1 className="text-3xl font-semibold text-gold-200 mt-1">Design a course</h1>
+          <p className="text-sm text-white/55 mt-1">Move the sliders you care about and leave the rest. Open "More" in any section for every setting. The code carries all of it, so anyone with the code plays the same course on the same day.</p>
         </header>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_1fr_320px] gap-5 text-xs">
-          {/* Course */}
-          <div className="flex flex-col gap-4 rounded-2xl bg-forest-900 border border-gold-500/15 p-5">
-            <Section title="Course">
-              <ChoiceRow label="Biome" options={DESIGN_BIOMES.map((b) => BIOME_NAMES[b])} value={DESIGN_BIOMES.indexOf(design.biome)} onChange={(i) => change({ biome: DESIGN_BIOMES[i] as BiomeId })} />
-              <ChoiceRow label="Mode" options={['Normal', 'Par 3', 'Championship']} value={design.mode} onChange={(v) => change({ mode: v as CourseMode })} />
-              <ChoiceRow label="Holes" options={['9 holes', '18 holes']} value={design.count === 9 ? 0 : 1} onChange={(v) => change({ count: v === 0 ? 9 : 18 })} />
-              {COURSE_SETTINGS.map((s) => (
-                <ChoiceRow key={s.key} label={s.label} options={s.options} value={design[s.key] as number} onChange={(v) => change({ [s.key]: v })} />
-              ))}
-            </Section>
-            <Section title="Seeds">
-              <SeedRow label="Layout" value={design.seed} onChange={(v) => change({ seed: v })} />
-              <SeedRow label="Day" value={design.conditionsSeed} onChange={(v) => change({ conditionsSeed: v })} />
-              <div className="flex gap-1">
-                <Btn onClick={() => change({ seed: randomSeed() })}><Dices size={12} /> New layout</Btn>
-                <Btn onClick={() => { change({ conditionsSeed: randomSeed() }); setDay({}) }}><Dices size={12} /> New day</Btn>
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5 text-xs items-start">
+          <div className="flex flex-col gap-5 min-w-0">
+            {/* ---------------- Course ---------------- */}
+            <Card title="Course" note="Biome, how long the holes are and how they're shaped.">
+              <Chips label="Biome" options={DESIGN_BIOMES.map((b) => BIOME_NAMES[b])} value={DESIGN_BIOMES.indexOf(design.biome)} onChange={(i) => change({ biome: DESIGN_BIOMES[i] as BiomeId })} />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
+                <Chips label="Holes" options={['9 holes', '18 holes']} value={design.count === 9 ? 0 : 1} onChange={(v) => change({ count: v === 0 ? 9 : 18 })} />
+                <Chips label="Mode" options={MODES} value={design.mode} onChange={(v) => change({ mode: v as CourseMode })} />
+                <StepSlider label="Hole length" steps={LENGTH} value={design.length} onChange={(v) => change({ length: v as DesignSettings['length'] })} />
+                <NumSlider label="Fairway width" min={0.5} max={1.8} step={0.05} value={tuning.fairwayWidth} def={1} ends={['Narrow', 'Wide']} show={(v) => `${Math.round(v * 100)}%`} onChange={(v) => tune({ fairwayWidth: v })} />
+                <NumSlider label="Green size" min={0.6} max={1.6} step={0.05} value={tuning.greenSize} def={1} ends={['Small', 'Big']} show={(v) => `${Math.round(v * 100)}%`} onChange={(v) => tune({ greenSize: v })} />
+                <NumSlider label="Doglegs" min={0} max={2} step={0.05} value={tuning.doglegScale} def={DEFAULT_TUNING.doglegScale} ends={['Straight', 'Lots']} show={(v) => (v === 0 ? 'none' : `${Math.round((v / DEFAULT_TUNING.doglegScale) * 100)}%`)} onChange={(v) => tune({ doglegScale: v })} />
               </div>
-            </Section>
-            <Section title="Start from a code">
+              <More label="More course settings" count={customTuning - easyMoved}>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
+                  <Chips label="Character" options={CHARACTER} value={design.character} onChange={(v) => change({ character: v as DesignSettings['character'] })} />
+                  <StepSlider label="Terrain" steps={TERRAIN} value={design.terrain} onChange={(v) => change({ terrain: v as DesignSettings['terrain'] })} />
+                  <StepSlider label="Water" steps={AMOUNT} value={design.water} onChange={(v) => change({ water: v as DesignSettings['water'] })} />
+                  <StepSlider label="Sand" steps={AMOUNT} value={design.sand} onChange={(v) => change({ sand: v as DesignSettings['sand'] })} />
+                  <StepSlider label="Trees" steps={AMOUNT} value={design.trees} onChange={(v) => change({ trees: v as DesignSettings['trees'] })} />
+                  <StepSlider label="Island greens" steps={ISLANDS} value={design.islands} onChange={(v) => change({ islands: v as DesignSettings['islands'] })} />
+                </div>
+                {tuningGroups.map((g) => (
+                  <Section key={g} title={g}>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
+                      {TUNING_KNOBS.filter((k) => k.group === g && !EASY_TUNING.includes(k.key)).map((k) => (
+                        <NumSlider key={k.key} label={k.label} min={k.min} max={k.max} step={k.step} value={tuning[k.key]} def={DEFAULT_TUNING[k.key]} onChange={(v) => tune({ [k.key]: v })} />
+                      ))}
+                    </div>
+                  </Section>
+                ))}
+                <Section title="Seeds">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
+                    <SeedRow label="Layout" value={design.seed} onChange={(v) => change({ seed: v })} />
+                    <SeedRow label="Day" value={design.conditionsSeed} onChange={(v) => change({ conditionsSeed: v })} />
+                  </div>
+                </Section>
+                <div>
+                  <Btn onClick={() => { setTuning({ ...DEFAULT_TUNING }); dirty() }}><RotateCcw size={12} /> Course sliders back to default</Btn>
+                </div>
+              </More>
               <div className="flex gap-1">
-                <input
-                  value={loadText}
-                  onChange={(e) => setLoadText(e.target.value)}
-                  placeholder="Paste a course code to change it"
-                  className="font-mono flex-1 min-w-0 px-2 py-1 rounded bg-forest-950 border border-gold-500/20 outline-none"
-                  data-no-global-hotkeys
+                <Btn onClick={() => change({ seed: randomSeed() })} title="Same settings, a different layout"><Dices size={12} /> New layout</Btn>
+              </div>
+            </Card>
+
+            {/* ---------------- Conditions ---------------- */}
+            <Card title="Conditions" note="How the course plays on the day: firm or soft, fast or slow, calm or windy.">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-3">
+                <StepSlider label="Firmness" steps={setup('Softer', 'Firmer')} value={design.firmness} onChange={(v) => change({ firmness: v as DesignSettings['firmness'] })} />
+                <StepSlider label="Green speed" steps={setup('Slower', 'Faster')} value={design.speed} onChange={(v) => change({ speed: v as DesignSettings['speed'] })} />
+                <StepSlider label="Wind" steps={setup('Calmer', 'Windier')} value={design.wind} onChange={(v) => change({ wind: v as DesignSettings['wind'] })} />
+              </div>
+              <More label="More conditions" count={handDay}>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
+                  <StepSlider label="Pins" steps={setup('Easier', 'Harder')} value={design.pins} onChange={(v) => change({ pins: v as DesignSettings['pins'] })} />
+                  <StepSlider label="Fairway grass" steps={setup('Shorter', 'Longer')} value={design.grass} onChange={(v) => change({ grass: v as DesignSettings['grass'] })} />
+                  <StepSlider label="Rough" steps={setup('Shorter', 'Longer')} value={design.rough} onChange={(v) => change({ rough: v as DesignSettings['rough'] })} />
+                  <StepSlider label="Moisture" steps={setup('Drier', 'Wetter')} value={design.moisture} onChange={(v) => change({ moisture: v as DesignSettings['moisture'] })} />
+                </div>
+                <DaySliders rolled={null} day={day} setDay={(d) => { setDay(d); dirty() }} />
+              </More>
+              <div className="flex gap-1">
+                <Btn onClick={() => { change({ conditionsSeed: randomSeed() }); setDay({}) }} title="Same course, a different day"><Dices size={12} /> New day</Btn>
+              </div>
+            </Card>
+
+            {/* ---------------- Grass ---------------- */}
+            <Card
+              title="Grass"
+              note="How the turf looks. Leave it on the default, or change the mowing and the blades."
+              right={groundChanged > 0 ? <Btn onClick={() => { setGround(groundFromBag({})); dirty() }}><RotateCcw size={12} /> Default grass</Btn> : <span className="text-white/40">Default grass</span>}
+            >
+              <GrassSimple ground={ground} setGround={(g) => { setGround(g); dirty() }} />
+              <More label="More grass settings" count={groundChanged}>
+                <GrassPanel ground={ground} setGround={(g) => { setGround(g); dirty() }} />
+              </More>
+            </Card>
+
+            {/* ---------------- Own trees and rocks ---------------- */}
+            <Card
+              title="Your own trees and rocks"
+              note={`Optional. Shape trees and rocks with their generators, save them, and pick up to ${MAX_TREE_TYPES} tree types and ${MAX_ROCK_TYPES} rock types for this course.`}
+              right={
+                <label className="flex items-center gap-2 text-white/70 cursor-pointer whitespace-nowrap">
+                  <input type="checkbox" checked={ownAssets} onChange={(e) => { setOwnAssets(e.target.checked); dirty() }} />
+                  Use my own
+                </label>
+              }
+            >
+              {ownAssets ? (
+                <OwnAssets
+                  biome={design.biome} lib={lib} setLib={setLib} profile={profile}
+                  setProfile={(p) => { setProfile(p); dirty() }}
+                  profiles={profiles} setProfiles={setProfiles}
+                  ground={ground} setGround={(g) => { setGround(g); dirty() }}
                 />
-                <Btn onClick={loadCode}>Load</Btn>
-              </div>
-            </Section>
+              ) : (
+                <div className="text-white/45">Off: the course uses the biome's own trees and rocks.</div>
+              )}
+            </Card>
           </div>
 
-          {/* Day */}
-          <div className="flex flex-col gap-4 rounded-2xl bg-forest-900 border border-gold-500/15 p-5">
-            <Section title="Day">
-              {DAY_SETTINGS.map((s) => (
-                <ChoiceRow key={s.key} label={s.label} options={s.options} value={design[s.key] as number} onChange={(v) => change({ [s.key]: v })} />
-              ))}
-            </Section>
-            <DaySliders rolled={null} day={day} setDay={(d) => { setDay(d); setMade(null) }} />
-          </div>
-
-          {/* Make */}
-          <div className="flex flex-col gap-4 rounded-2xl bg-forest-800 border border-gold-500/25 p-5 h-fit lg:sticky lg:top-4">
+          {/* ---------------- Make ---------------- */}
+          <div className="flex flex-col gap-4 rounded-2xl bg-forest-800 border border-gold-500/25 p-5 lg:sticky lg:top-4">
             <Section title="Your course">
               <div className="text-white/70 leading-relaxed">
                 {BIOME_NAMES[design.biome]}, {design.count} holes{design.mode === CourseMode.ParThree ? ', par 3' : design.mode === CourseMode.Championship ? ', championship' : ''}.{' '}
-                {advanced && (look.trees.length || look.rocks.length)
+                {ownAssets && (look.trees.length || look.rocks.length)
                   ? `${look.trees.length} tree type${look.trees.length === 1 ? '' : 's'} and ${look.rocks.length} rock type${look.rocks.length === 1 ? '' : 's'} of your own.`
                   : "The biome's own trees and rocks."}
-                {Object.keys(day).length > 0 && ` ${Object.keys(day).length} day value${Object.keys(day).length === 1 ? '' : 's'} set by hand.`}
+                {customTuning > 0 && ` ${customTuning} course slider${customTuning === 1 ? '' : 's'} moved.`}
+                {handDay > 0 && ` ${handDay} day value${handDay === 1 ? '' : 's'} set by hand.`}
+                {groundChanged > 0 && ' Custom grass.'}
               </div>
             </Section>
             <button
@@ -238,101 +302,281 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
                 <div className="text-white/35">Playing it comes with Quickplay; for now the preview opens it in Test → Course.</div>
               </div>
             )}
+            <Section title="Start from a code">
+              <div className="flex gap-1">
+                <input
+                  value={loadText}
+                  onChange={(e) => setLoadText(e.target.value)}
+                  placeholder="Paste a course code"
+                  className="font-mono flex-1 min-w-0 px-2 py-1 rounded bg-forest-950 border border-gold-500/20 outline-none"
+                  data-no-global-hotkeys
+                />
+                <Btn onClick={loadCode}>Load</Btn>
+              </div>
+              <div className="text-white/35">Loads every setting from the code. Change anything and Make course gives a new code.</div>
+            </Section>
           </div>
         </div>
+      </div>
+    </div>
+  )
+}
 
-        {advanced && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 text-xs">
-            {/* Profile */}
-            <div className="flex flex-col gap-4 rounded-2xl bg-forest-900 border border-gold-500/15 p-5">
-              <Section title="Build profile">
-                <div className="text-white/45 leading-relaxed">A saved set of tree types, rock types and grass. It's copied into the course code, so changing the profile later never changes a course already made.</div>
-                <select
-                  value={profile.id}
-                  onChange={(e) => {
-                    const p = profiles.find((x) => x.id === e.target.value)
-                    setProfile(p ? { ...p } : { id: '', name: '', trees: [], rocks: [], ground: {} })
-                    setMade(null)
-                  }}
-                  className={selectCls}
-                >
-                  <option value="">New profile</option>
-                  {profiles.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
-                <div className="flex gap-1">
-                  <input
-                    value={profile.name}
-                    onChange={(e) => setProfile({ ...profile, name: e.target.value.slice(0, 40) })}
-                    placeholder="Profile name"
-                    className="flex-1 min-w-0 px-2 py-1 rounded bg-forest-950 border border-gold-500/20 outline-none"
-                    data-no-global-hotkeys
-                  />
-                  <Btn
-                    onClick={() => {
-                      const p = { ...profile, id: profile.id || newId(), name: profile.name.trim() || 'My profile' }
-                      saveProfile(p)
-                      setProfile(p)
-                      setProfiles(readProfiles())
-                    }}
-                  >
-                    <Save size={12} /> Save
-                  </Btn>
-                  {profile.id && (
-                    <Btn
-                      title="Delete this profile (courses already made keep their look)"
-                      onClick={() => {
-                        deleteProfile(profile.id)
-                        setProfiles(readProfiles())
-                        setProfile({ id: '', name: '', trees: [], rocks: [], ground: {} })
-                      }}
-                    >
-                      <Trash2 size={12} />
-                    </Btn>
-                  )}
-                </div>
-              </Section>
-              <TypeList
-                title={`Tree types (${profile.trees.length} of ${MAX_TREE_TYPES})`}
-                empty="No tree types saved yet. Make one in Test → Trees and press Save tree."
-                saved={lib.trees} picked={profile.trees} max={MAX_TREE_TYPES}
-                forOptions={[['', 'Any tree'], ...speciesFor.map((s) => [s.key, s.name] as [string, string])]}
-                onToggle={(id) => toggle('trees', id)} onFor={(id, v) => setFor('trees', id, v)}
-                onDelete={(id) => { deleteType('trees', id); setLib(readLibrary()) }}
-              />
-              <TypeList
-                title={`Rock types (${profile.rocks.length} of ${MAX_ROCK_TYPES})`}
-                empty="No rock types saved yet. Make one in Test → Rocks and press Save rock."
-                saved={lib.rocks} picked={profile.rocks} max={MAX_ROCK_TYPES}
-                forOptions={[['', 'Any rock'], ...rocksFor.map((r) => [r, label(r)] as [string, string])]}
-                onToggle={(id) => toggle('rocks', id)} onFor={(id, v) => setFor('rocks', id, v)}
-                onDelete={(id) => { deleteType('rocks', id); setLib(readLibrary()) }}
-              />
-            </div>
-            {/* Grass */}
-            <div className="lg:col-span-2 flex flex-col gap-4 rounded-2xl bg-forest-900 border border-gold-500/15 p-5">
-              <div className="text-[11px] uppercase tracking-[0.14em] text-gold-500/80">Grass</div>
-              <GrassPanel
-                ground={groundFromBag(profile.ground)}
-                setGround={(g) => {
-                  setProfile({ ...profile, ground: groundToBag(g) as Bag })
-                  setMade(null)
-                }}
-              />
-            </div>
-          </div>
+// ------------------------------------------------------------------ pieces
+
+function Card({ title, note, right, children }: { title: string; note: string; right?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-4 rounded-2xl bg-forest-900 border border-gold-500/15 p-5">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-base font-semibold text-gold-100">{title}</h2>
+          <p className="text-white/45 mt-0.5">{note}</p>
+        </div>
+        {right}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function More({ label: l, count, children }: { label: string; count?: number; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="border-t border-gold-500/10 pt-3">
+      <button onClick={() => setOpen(!open)} className="flex items-center gap-1.5 text-gold-300/80 hover:text-gold-200">
+        <ChevronDown size={14} className={`transition-transform ${open ? '' : '-rotate-90'}`} />
+        {l}
+        {count ? <span className="ml-1 px-1.5 rounded-full bg-amber-500/20 text-amber-200 text-[10px]">{count} changed</span> : null}
+      </button>
+      {open && <div className="flex flex-col gap-4 mt-3">{children}</div>}
+    </div>
+  )
+}
+
+function Chips({ label: l, options, value, onChange }: { label: string; options: string[]; value: number; onChange: (v: number) => void }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-white/60">{l}</span>
+      <div className="flex flex-wrap gap-1">
+        {options.map((o, i) => (
+          <button
+            key={o}
+            onClick={() => onChange(i)}
+            className={`px-2.5 py-1 rounded-full border ${i === value ? 'bg-gold-500/25 border-gold-400/60 text-gold-100' : 'border-white/10 text-white/55 hover:text-white hover:border-white/25'}`}
+          >
+            {o}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** A slider over a few named steps (enum values laid out low → high). */
+function StepSlider({ label: l, steps, value, onChange }: { label: string; steps: Step[]; value: number; onChange: (v: number) => void }) {
+  const i = Math.max(0, steps.findIndex(([v]) => v === value))
+  const changed = steps[i][1] !== 'Default' && steps[i][1] !== 'Balanced'
+  return (
+    <label className="flex flex-col gap-0.5">
+      <span className="flex justify-between gap-2">
+        <span className={changed ? 'text-amber-200' : 'text-white/60'}>{l}</span>
+        <span className="text-white/85">{steps[i][1]}</span>
+      </span>
+      <input type="range" min={0} max={steps.length - 1} step={1} value={i} onChange={(e) => onChange(steps[Number(e.target.value)][0])} className="accent-[#e2bd6a]" />
+      <span className="flex justify-between text-[10px] text-white/30">
+        <span>{steps[0][1]}</span>
+        <span>{steps[steps.length - 1][1]}</span>
+      </span>
+    </label>
+  )
+}
+
+function NumSlider({
+  label: l, min, max, step, value, def, ends, show, onChange,
+}: {
+  label: string
+  min: number
+  max: number
+  step: number
+  value: number
+  def: number
+  ends?: [string, string]
+  show?: (v: number) => string
+  onChange: (v: number) => void
+}) {
+  const changed = Math.abs(value - def) > 1e-9
+  const text = show ? show(value) : step >= 1 ? String(value) : value.toFixed(step < 0.01 ? 3 : 2)
+  return (
+    <label className="flex flex-col gap-0.5">
+      <span className="flex justify-between gap-2">
+        <span className={changed ? 'text-amber-200' : 'text-white/60'}>{l}</span>
+        <span className="flex items-center gap-1.5">
+          {changed && (
+            <button onClick={(e) => { e.preventDefault(); onChange(def) }} title="Back to default" className="text-white/35 hover:text-white">
+              <RotateCcw size={10} />
+            </button>
+          )}
+          <span className="font-mono text-white/85">{text}</span>
+        </span>
+      </span>
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="accent-[#e2bd6a]" />
+      {ends && (
+        <span className="flex justify-between text-[10px] text-white/30">
+          <span>{ends[0]}</span>
+          <span>{ends[1]}</span>
+        </span>
+      )}
+    </label>
+  )
+}
+
+function GrassSimple({ ground, setGround }: { ground: GroundSettings; setGround: (g: GroundSettings) => void }) {
+  const tier = COURSE_ART[getQuality()]
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
+      <Chips label="Mowing pattern" options={PATTERNS} value={ground.pattern} onChange={(v) => setGround({ ...ground, pattern: v })} />
+      <NumSlider label="Stripe strength" min={0} max={0.4} step={0.01} value={ground.stripeK} def={DEFAULT_GROUND.stripeK} ends={['Faint', 'Bold']} show={(v) => `${Math.round(v * 250)}%`} onChange={(v) => setGround({ ...ground, stripeK: v })} />
+      <NumSlider label="Stripe width" min={2} max={12} step={0.5} value={ground.stripeW} def={DEFAULT_GROUND.stripeW} show={(v) => `${v} yd`} onChange={(v) => setGround({ ...ground, stripeW: v })} />
+      <div className="flex flex-col gap-1">
+        <label className="flex items-center gap-2 text-white/60">
+          <input type="checkbox" checked={ground.blades} onChange={(e) => setGround({ ...ground, blades: e.target.checked })} />
+          Grass blades near the camera{tier.blades === 0 && <span className="text-white/35"> (off on this PC's quality)</span>}
+        </label>
+        <NumSlider label="Blade height" min={0.3} max={2.5} step={0.05} value={ground.bladeScale} def={DEFAULT_GROUND.bladeScale} show={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setGround({ ...ground, bladeScale: v })} />
+      </div>
+    </div>
+  )
+}
+
+function OwnAssets({
+  biome, lib, setLib, profile, setProfile, profiles, setProfiles, ground, setGround,
+}: {
+  biome: BiomeId
+  lib: BuildLibrary
+  setLib: (l: BuildLibrary) => void
+  profile: BuildProfile
+  setProfile: (p: BuildProfile) => void
+  profiles: BuildProfile[]
+  setProfiles: (p: BuildProfile[]) => void
+  ground: GroundSettings
+  setGround: (g: GroundSettings) => void
+}) {
+  const [tab, setTab] = useState<'trees' | 'rocks'>('trees')
+  // Each generator loads the first time its tab is opened, then stays loaded (hidden) while the menu is open.
+  const [opened, setOpened] = useState<Record<string, boolean>>({ trees: true })
+  const speciesFor = SPECIES[biome] ?? []
+  const rocksFor = ROCK_TYPES[biome] ?? []
+  const toggle = (kind: 'trees' | 'rocks', id: string): void => {
+    const list = profile[kind]
+    const max = kind === 'trees' ? MAX_TREE_TYPES : MAX_ROCK_TYPES
+    const next = list.some((t) => t.id === id) ? list.filter((t) => t.id !== id) : list.length < max ? [...list, { id, for: '' }] : list
+    setProfile({ ...profile, [kind]: next })
+  }
+  const setFor = (kind: 'trees' | 'rocks', id: string, v: string): void => setProfile({ ...profile, [kind]: profile[kind].map((t) => (t.id === id ? { ...t, for: v } : t)) })
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Build profile */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-white/60">Build profile</span>
+        <select
+          value={profile.id}
+          onChange={(e) => {
+            const p = profiles.find((x) => x.id === e.target.value)
+            setProfile(p ? { ...p } : emptyProfile())
+            if (p) setGround(groundFromBag(p.ground))
+          }}
+          className={selectCls}
+        >
+          <option value="">New profile</option>
+          {profiles.map((p) => (
+            <option key={p.id} value={p.id}>{p.name}</option>
+          ))}
+        </select>
+        <input
+          value={profile.name}
+          onChange={(e) => setProfile({ ...profile, name: e.target.value.slice(0, 40) })}
+          placeholder="Profile name"
+          className="w-40 px-2 py-1 rounded bg-forest-950 border border-gold-500/20 outline-none"
+          data-no-global-hotkeys
+        />
+        <Btn
+          title="Save these tree types, rock types and the grass as a profile to use again"
+          onClick={() => {
+            const p = { ...profile, id: profile.id || newId(), name: profile.name.trim() || 'My profile', ground: groundToBag(ground) }
+            saveProfile(p)
+            setProfile(p)
+            setProfiles(readProfiles())
+          }}
+        >
+          <Save size={12} /> Save profile
+        </Btn>
+        {profile.id && (
+          <Btn
+            title="Delete this profile (courses already made keep their look)"
+            onClick={() => {
+              deleteProfile(profile.id)
+              setProfiles(readProfiles())
+              setProfile(emptyProfile())
+            }}
+          >
+            <Trash2 size={12} />
+          </Btn>
         )}
-        <div className="text-[11px] text-white/35">Course codes: {hex(design.seed)} is the layout seed; everything else rides in the code.</div>
+      </div>
+
+      <div className="flex rounded-lg border border-gold-500/25 overflow-hidden w-fit">
+        {(['trees', 'rocks'] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => { setTab(t); setOpened({ ...opened, [t]: true }) }}
+            className={`px-4 py-1.5 ${tab === t ? 'bg-gold-500/25 text-gold-100' : 'text-white/55 hover:text-white'}`}
+          >
+            {t === 'trees' ? `Trees (${profile.trees.length} of ${MAX_TREE_TYPES})` : `Rocks (${profile.rocks.length} of ${MAX_ROCK_TYPES})`}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-[1fr_280px] gap-4">
+        <div className="relative h-[560px] rounded-xl overflow-hidden border border-gold-500/15 bg-black">
+          {(['trees', 'rocks'] as const).map((t) =>
+            opened[t] ? (
+              <div key={t} className="absolute inset-0" style={{ visibility: tab === t ? 'visible' : 'hidden' }}>
+                <LabFrame page={`sim-labs/${t}/index.html`} title={t === 'trees' ? 'Tree generator' : 'Rock generator'} active={tab === t} />
+              </div>
+            ) : null,
+          )}
+        </div>
+        <div className="flex flex-col gap-2">
+          <div className="text-white/45 leading-relaxed">
+            Shape one in the generator, type a name under Build profile in its panel and press {tab === 'trees' ? 'Save tree' : 'Save rock'}. Then tick it here. Saved {tab} keep full detail; each PC trims them to its own quality.
+          </div>
+          {tab === 'trees' ? (
+            <TypeList
+              empty="No tree types saved yet."
+              saved={lib.trees} picked={profile.trees} max={MAX_TREE_TYPES}
+              forOptions={[['', 'Any tree'], ...speciesFor.map((s) => [s.key, s.name] as [string, string])]}
+              onToggle={(id) => toggle('trees', id)} onFor={(id, v) => setFor('trees', id, v)}
+              onDelete={(id) => { deleteType('trees', id); setLib(readLibrary()) }}
+            />
+          ) : (
+            <TypeList
+              empty="No rock types saved yet."
+              saved={lib.rocks} picked={profile.rocks} max={MAX_ROCK_TYPES}
+              forOptions={[['', 'Any rock'], ...rocksFor.map((r) => [r, label(r)] as [string, string])]}
+              onToggle={(id) => toggle('rocks', id)} onFor={(id, v) => setFor('rocks', id, v)}
+              onDelete={(id) => { deleteType('rocks', id); setLib(readLibrary()) }}
+            />
+          )}
+        </div>
       </div>
     </div>
   )
 }
 
 function TypeList({
-  title, empty, saved, picked, max, forOptions, onToggle, onFor, onDelete,
+  empty, saved, picked, max, forOptions, onToggle, onFor, onDelete,
 }: {
-  title: string
   empty: string
   saved: { id: string; name: string; base: string }[]
   picked: ProfileType[]
@@ -343,7 +587,7 @@ function TypeList({
   onDelete: (id: string) => void
 }) {
   return (
-    <Section title={title}>
+    <div className="flex flex-col gap-1.5">
       {saved.length === 0 && <div className="text-white/45">{empty}</div>}
       {saved.map((t) => {
         const p = picked.find((x) => x.id === t.id)
@@ -355,7 +599,7 @@ function TypeList({
               {t.name}
             </span>
             {p ? (
-              <select value={p.for} onChange={(e) => onFor(t.id, e.target.value)} className={`${selectCls} w-32`} title="Which trees on the course it draws">
+              <select value={p.for} onChange={(e) => onFor(t.id, e.target.value)} className={`${selectCls} w-28`} title="Which trees or rocks on the course it draws">
                 {forOptions.map(([k, n]) => (
                   <option key={k} value={k}>{n}</option>
                 ))}
@@ -368,6 +612,6 @@ function TypeList({
           </div>
         )
       })}
-    </Section>
+    </div>
   )
 }

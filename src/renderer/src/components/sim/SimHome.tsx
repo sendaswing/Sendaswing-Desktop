@@ -32,7 +32,7 @@ export function SimHome() {
     {
       id: 'quick', name: 'Quickplay', icon: <Flag size={22} />,
       line: 'Pick a course and play now.',
-      points: ['Design a course: Simple or Advanced', 'Your own trees, rocks and grass', 'One code carries the whole course'],
+      points: ['Design a course with easy sliders', 'Optional: your own trees and rocks', 'One code carries the whole course'],
       ready: false,
       action: { label: 'Design a course', go: () => setDesigning(true) },
       link: { label: 'Course preview in Test', go: openCourses },

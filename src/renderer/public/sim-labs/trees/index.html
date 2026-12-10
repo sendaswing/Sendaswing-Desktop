@@ -164,7 +164,7 @@ const LABELS={conifer:{branches:'Branch whorls',sub:'Branches per whorl',length:
 const HIDE={conifer:['leader','weep'],palm:['leader','sub','crown','shape','density','leafSize','weep'],cactus:['leader','sub','shape','density','leafSize','weep','angle','droop','gnarl']};
 const FOREST_ROWS=[['count','Trees',100,6000,50,''],['vars','Seed variants',1,6,1,''],['near','Full trees within',0,300,1,'my'],['mid','Lite trees within',0,600,5,'my'],['far','Draw distance (cut off)',50,1000,10,'my'],['edge','Edge rows depth',4,80,1,'my']];
 
-const FOREST=SAS.capRows(FOREST_ROWS,SAS.Q.trees.forest);SAS.capRows(SHAPE,SAS.Q.trees.shape);
+const FOREST=SAS.capRows(FOREST_ROWS,SAS.Q.trees.forest);SAS.capRows(SHAPE,SAS.TIERS.ultra.trees.shape);/* shape sliders reach Ultra: saved trees keep full detail, the preview is trimmed to the tier */
 let state={biome:'parkland',species:'oak',seed:1,p:{...SPECIES.oak},mode:'full',forest:{count:1500,vars:4,near:40,mid:120,far:700,edge:16}};
 try{const s=JSON.parse(localStorage.getItem('treegen.v2')||'null');if(s&&SPECIES[s.species])state={...state,...s,p:{...SPECIES[s.species],...s.p},forest:{...state.forest,...s.forest}}}catch(e){}
 const save=()=>{try{localStorage.setItem('treegen.v2',JSON.stringify(state))}catch(e){}};
@@ -411,8 +411,8 @@ function collisionMeta(col){return[
 let cur=null;const treeRoot=new THREE.Group();scene.add(treeRoot);
 const tris=g=>g.index?g.index.count/3:g.attributes.position.count/3;
 async function rebuild(){
- SAS.clampObj(state.p,SAS.Q.trees.shape);SAS.clampObj(state.forest,SAS.Q.trees.forest);
- const p=state.p,sp=SPECIES[state.species];
+ SAS.clampObj(state.forest,SAS.Q.trees.forest);
+ const p=SAS.clampObj({...state.p},SAS.Q.trees.shape),sp=SPECIES[state.species];
  const [bt,lb]=await Promise.all([barkTex(p.bark||sp.bark),leafBase(p.leaf||sp.leaf)]);
  recolor(lb,p.hue,p.bright,p.autumn);
  barkMat.map=bt.c;barkMat.normalMap=bt.n;barkMat.color.setScalar(p.barkB);barkMat.needsUpdate=true;SAS.trimTex(texCache,[bt.c]);
@@ -458,7 +458,8 @@ function scatter(){
  for(const v of variants)if(v.own){for(const k in v.g)v.g[k].dispose();v.imp.t.dispose();v.imp.mat.dispose();v.imp.depth.dispose()}
  const F=state.forest,N=F.count,V=Math.max(1,Math.round(F.vars)),R=rng(99);spots=[];
  variants=[{g:cur.g,impMat,impDepth,own:false}];
- for(let k=1;k<V;k++){const S=grow(state.p,(state.seed|0)+k*7919),g={b0:buildBark(S,0),l0:buildLeaves(S,0,state.p),b1:buildBark(S,1),l1:buildLeaves(S,1,state.p)};const imp=makeImp();g.imp=buildImpostor(g.b0,g.l0,imp);variants.push({g,impMat:imp.mat,impDepth:imp.depth,imp,own:true})}
+ const lp=SAS.clampObj({...state.p},SAS.Q.trees.shape);
+ for(let k=1;k<V;k++){const S=grow(lp,(state.seed|0)+k*7919),g={b0:buildBark(S,0),l0:buildLeaves(S,0,lp),b1:buildBark(S,1),l1:buildLeaves(S,1,lp)};const imp=makeImp();g.imp=buildImpostor(g.b0,g.l0,imp);variants.push({g,impMat:imp.mat,impDepth:imp.depth,imp,own:true})}
  while(spots.length<N){const x=(R()*2-1)*300,z=(R()*2-1)*300;const ew=34+R()*10;if(Math.abs(x)<ew)continue;spots.push({x,z,e:Math.abs(x)-34,r:R()*6.28,s:.75+R()*.5,c:.82+R()*.3,v:Math.floor(R()*V)})}
  const mk=(geo,mat,dep,n)=>{const m=new THREE.InstancedMesh(geo,mat,Math.max(1,n));m.frustumCulled=false;m.count=0;if(dep)m.customDepthMaterial=dep;m.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1,n)*3).fill(1),3);forest.add(m);return m};
  inst=variants.map((v,k)=>{const n=spots.filter(s=>s.v===k).length;return[mk(v.g.b0,barkMat,null,n),mk(v.g.l0,leafMat,leafDepth,n),mk(v.g.b1,barkMat,null,n),mk(v.g.l1,leafMat,leafDepth,n),mk(v.g.imp,v.impMat,v.impDepth,n)]});

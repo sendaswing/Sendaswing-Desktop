@@ -66,6 +66,8 @@ export const FAIRWAY_STYLE_NAMES = ['classic', 'landing zones', 'target fairways
 export class Fairway6 extends Fairway2 {
   override readonly maxHalf: number = 46
   readonly style: FairwayStyle
+  /** Fairway width × this (tuning.fairwayWidth; 1 = as designed). */
+  private readonly wScale: number
   /** Landing zone centres, yards from the tee, and each zone's width. */
   readonly zones: { at: number; width: number; len: number }[] = []
   private readonly neck: number
@@ -74,6 +76,8 @@ export class Fairway6 extends Fairway2 {
 
   constructor(rng2: Rng, biome: Biome, seed: number, rng: Rng, t: GenTuning, par: number, yards: number) {
     super(rng2, biome, seed)
+    this.wScale = Math.min(1.8, Math.max(0.5, t.fairwayWidth ?? 1))
+    if (this.wScale > 1) this.maxHalf = 46 * this.wScale
     const w = [t.styleClassic, t.styleLanding, t.styleTarget, t.styleWide].map((x) => Math.max(0, x))
     const total = w.reduce((a, b) => a + b, 0)
     let r = rng.next() * (total || 1)
@@ -96,6 +100,11 @@ export class Fairway6 extends Fairway2 {
   }
 
   override width(s: number): number {
+    const w = this.styledWidth(s)
+    return this.wScale === 1 ? w : w * this.wScale
+  }
+
+  private styledWidth(s: number): number {
     if (this.style === FairwayStyle.Classic) return super.width(s)
     if (this.style === FairwayStyle.Wide) return clamp(super.width(s) * this.wideMul, 30, 88)
     const wobble = 1 + 0.07 * noise1(s / 38, this.wobbleSeed)

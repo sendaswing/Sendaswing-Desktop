@@ -161,7 +161,10 @@ export class CourseArtKit {
     const look = TREE_LOOKS[species] ?? { lab: 'oak' }
     const preset = LAB_TREES[custom?.base ?? look.lab] ?? LAB_TREES.oak
     const p = custom ? { ...preset, ...custom.p } : { ...preset, leaf: look.leaf ?? preset.leaf, bark: look.bark ?? preset.bark }
+    // Saved types keep full (Ultra) detail; each PC trims them to its own tier here.
     p.density = Math.min(p.density, this.tier.density)
+    p.branches = Math.min(p.branches, this.tier.branches)
+    p.sub = Math.min(p.sub, this.tier.sub)
     const seed = this.seed
     const root = base() + 'trees/tex/'
     const [bc, bn] = await Promise.all([

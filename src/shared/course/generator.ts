@@ -92,6 +92,8 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
     greenR *= between(rng2, 1.08, 1.28)
     fw2 = v6 ? new Fairway6(rng2, biome, seed, rng6, tuning, par, yards) : new Fairway2(rng2, biome, seed)
   }
+  // Generation 6: green size × tuning.greenSize (1 = as designed, no extra draws).
+  if (v6 && (tuning.greenSize ?? 1) !== 1) greenR *= Math.min(1.6, Math.max(0.6, tuning.greenSize))
   if (v3) {
     if (arch === HoleArchetype.ShortStrategic || (par === 3 && yards < 150)) greenR *= 0.88
     if (biome.id === BiomeId.Mountain && par !== 3) fw2!.forceWide(Math.min(Gen3.teeLanding(rng3), yards - 130), between(rng3, 66, 80))

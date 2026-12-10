@@ -2,7 +2,10 @@
  * Checks for full course codes (courseCode.ts): round trips, SAS2 stays SAS2, damage is caught,
  * the look never changes the layout part. Run by checks.ts.
  */
-import { courseCode, designPart, emptyLook, parseCourseCode, MAX_TREE_TYPES } from './courseCode'
+import { courseCode, designPart, emptyLook, parseCourseCode, MAX_TREE_TYPES, TUNING_KEYS } from './courseCode'
+import { DEFAULT_TUNING, withTuning } from './tuning'
+import { planCourse } from './design'
+import { holeFingerprint } from './identity'
 import type { FullCourse } from './courseCode'
 import { designCode, makeDesign } from './codes'
 import { BiomeId, CourseMode } from './types'
@@ -49,6 +52,19 @@ export function runCourseCodeChecks(): number {
     threw = true
   }
   check(threw, 'a damaged SAS3 code is caught')
+
+  // Tuning rides in the code, every key has a place, and it reaches the generator.
+  check(Object.keys(DEFAULT_TUNING).every((k) => TUNING_KEYS.includes(k)), 'every tuning number has a code key')
+  const tuned: FullCourse = { design, day: {}, look: emptyLook(), tuning: { fairwayWidth: 1.4, greenSize: 0.8, doglegScale: 1.5 } }
+  const tc = courseCode(tuned)
+  const tback = parseCourseCode(tc)
+  check(tc.startsWith('SAS3-') && tback.tuning?.fairwayWidth === 1.4 && tback.tuning?.greenSize === 0.8 && tback.tuning?.doglegScale === 1.5, 'tuning survives a round trip')
+  check(courseCode({ ...tuned, tuning: { fairwayWidth: 1 } }) === sas2, 'default tuning = no tuning')
+  const plain = planCourse(design).make(0)
+  const wide = planCourse(design, withTuning(tback.tuning)).make(0)
+  check(holeFingerprint(plain.hole) !== holeFingerprint(wide.hole), 'tuning from a code changes the layout')
+  const again = planCourse(parseCourseCode(tc).design, withTuning(parseCourseCode(tc).tuning)).make(0)
+  check(holeFingerprint(again.hole) === holeFingerprint(wide.hole), 'the same code builds the same tuned hole')
 
   const many: FullCourse = { design, day: {}, look: { ground: {}, trees: Array.from({ length: 20 }, () => ({ base: 'pine', for: '', p: {} })), rocks: [] } }
   check(parseCourseCode(courseCode(many)).look.trees.length === MAX_TREE_TYPES, `tree types are capped at ${MAX_TREE_TYPES}`)
