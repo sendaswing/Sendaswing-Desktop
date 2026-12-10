@@ -172,6 +172,21 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
 
   let internalBunker: Bunker | null = null
   const islandPlan = design?.biome === BiomeId.Islands && v6 ? islandLayout6(seed, par, yards, path, green, design.water, tuning) : null
+  if (islandPlan !== null) {
+    // Nothing touches the edge of the map (Brendan, Dec 10): scattered islands that would run off
+    // it are left out (the tee, landing and green islands sit on the line of play, well inside).
+    const pad = 4
+    for (let k = islandPlan.blobs.length - 1; k >= 0; k--) {
+      const role = islandPlan.roles[k]
+      if (role !== IslandRole.Side && role !== IslandRole.Islet) continue
+      const b = islandPlan.blobs[k]
+      const r = Math.max(b.ra, b.rb) * (1 + b.wobble) + pad
+      if (b.center.x - r < 0 || b.center.y - r < 0 || b.center.x + r > width || b.center.y + r > height) {
+        islandPlan.blobs.splice(k, 1)
+        islandPlan.roles.splice(k, 1)
+      }
+    }
+  }
   const islands = design?.biome === BiomeId.Islands ? (islandPlan?.blobs ?? islandTargets(seed, par, yards, path, green, design.water)) : null
   // Generation 6 islands blend where lobes meet (a smooth minimum), so joins are rounded, not creased.
   const islandField = (p: Vec2): number => (islandPlan !== null ? islandSmooth(islandPlan.blobs, p) : Math.min(...islands!.map((t) => blobValue(t, p))))

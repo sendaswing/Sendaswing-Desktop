@@ -164,6 +164,10 @@ export function runGeneration6Checks(): number {
       check(r.validation.ok, `island hole ${i + 1} passes the bot`)
       for (const t of r.hole.placedTrees) if (at(t.center) === Surface.Water) wet++
       for (const f of r.hole.features) if (at(f.center) === Surface.Water) wet++
+      let edge = 0
+      for (let x = 0; x < g.width; x++) for (const y of [0, g.height - 1]) if (g.surface[y * g.width + x] !== Surface.Water) edge++
+      for (let y = 0; y < g.height; y++) for (const x of [0, g.width - 1]) if (g.surface[y * g.width + x] !== Surface.Water) edge++
+      check(edge === 0, `island hole ${i + 1}: nothing touches the edge of the map (${edge} cells)`)
       if (r.hole.par !== 3) {
         const mid = r.hole.path[0]
         landings += at(mid) !== Surface.Water ? 0 : 1
