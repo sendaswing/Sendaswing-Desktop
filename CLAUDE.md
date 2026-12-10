@@ -532,7 +532,16 @@ Core workflows the app supports:
   Brendan's 2nd pass: ONE menu in sections Course / Conditions / Grass /
   Your own trees and rocks (optional, with the Trees and Rocks labs
   embedded); each section = a few easy sliders + a "More" fold with every
-  setting; Make course → code, Preview opens Test → Course). Saved tree /
+  setting; Make course → code, Preview opens Test → Course). Round 3
+  (Brendan): full width; top section = course NAME (default from the
+  layout seed + biome, `shared/course/courseName.ts`, word lists APPEND
+  ONLY; only a changed name rides in the code), big 9/18 and Par 3 /
+  Normal / Championship buttons, biome (switching resets the settings to
+  that biome's defaults, after asking). The menu embeds the labs with
+  `?simple=1` (`simpleMode` in `sim-labs/buildLibrary.js`: 3D left,
+  sliders right, Build profile on top; Test keeps the full labs); saved
+  types sit above as cards (use / stands in for / Open = postMessage
+  `sasLoadType` into the lab). Saved tree /
   rock types keep full Ultra detail (the labs' shape sliders reach Ultra,
   only the preview is trimmed); `courseArt.ts` trims density / branches /
   sub / rock detail to each PC's tier (`COURSE_ART`). A

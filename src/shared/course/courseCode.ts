@@ -8,6 +8,7 @@
  *   - the day set by hand (dayOverrides.ts: wind, temperature, green speed, firmness …),
  *   - the look: grass settings, and the build profile's tree and rock types as generator
  *     parameters (the labs' own numbers, only those that differ from the type's preset),
+ *   - the course name, if it isn't the layout's default name (courseName.ts),
  *   - the generator tuning set by hand (fairway width, green size, doglegs …; Dec 10 2026), which
  *     DOES change the layout: the code carries it, so the course is still the same for everyone.
  * Nothing is a mesh or a picture, so the code stays short; with nothing set by hand the code is
@@ -24,6 +25,7 @@ import type { DesignSettings } from './types'
 import { DAY_KNOBS } from './dayOverrides'
 import type { DayOverrides } from './dayOverrides'
 import { tuningDiff } from './tuning'
+import { courseName } from './courseName'
 import type { GenTuning } from './tuning'
 
 export const SAS3_PREFIX = 'SAS3-'
@@ -56,6 +58,8 @@ export interface FullCourse {
   look: CourseLook
   /** Generator tuning that differs from the defaults (fairway width, green size, doglegs …). It shapes the layout. */
   tuning?: Partial<GenTuning>
+  /** The course name if the player changed it; left out = the layout's default (courseName.ts). */
+  name?: string
 }
 
 export const emptyLook = (): CourseLook => ({ ground: {}, trees: [], rocks: [] })
@@ -216,7 +220,10 @@ const lookEmpty = (l: CourseLook): boolean => Object.keys(l.ground).length === 0
 export function courseCode(c: FullCourse): string {
   const base = designCode(c.design)
   const tuning = tuningDiff(c.tuning ?? {}) as Bag
-  if (!base.startsWith(SAS2_PREFIX) || (dayEmpty(c.day) && lookEmpty(c.look) && Object.keys(tuning).length === 0)) return base
+  // A name equal to the layout's default name costs nothing: it is not written.
+  const name = (c.name ?? '').trim().slice(0, 40)
+  const ownName = name !== '' && name !== courseName(c.design.seed, c.design.biome) ? name : ''
+  if (!base.startsWith(SAS2_PREFIX) || (dayEmpty(c.day) && lookEmpty(c.look) && Object.keys(tuning).length === 0 && !ownName)) return base
   const o = new Out()
   o.u(FORMAT)
   const day = Object.entries(c.day).filter(([k, v]) => DAY_KEYS.includes(k) && typeof v === 'number' && Number.isFinite(v)) as [string, number][]
@@ -229,7 +236,8 @@ export function courseCode(c: FullCourse): string {
   putTypes(o, c.look.trees, TREE_KEYS, MAX_TREE_TYPES)
   putTypes(o, c.look.rocks, ROCK_KEYS, MAX_ROCK_TYPES)
   // Codes with no tuning end here (as the first SAS3 codes did).
-  if (Object.keys(tuning).length > 0) putBag(o, tuning, TUNING_KEYS)
+  if (Object.keys(tuning).length > 0 || ownName) putBag(o, tuning, TUNING_KEYS)
+  if (ownName) o.s(ownName)
   const head = base.split('-')[1]
   const extra = toB32(o.b)
   return SAS3_PREFIX + head + '-' + extra + '-' + codeChecksum(head + extra)
@@ -257,7 +265,11 @@ export function parseCourseCode(code: string): FullCourse {
     const trees = getTypes(r, TREE_KEYS, MAX_TREE_TYPES)
     const rocks = getTypes(r, ROCK_KEYS, MAX_ROCK_TYPES)
     const out: FullCourse = { design, day, look: { ground, trees, rocks } }
-    if (!r.done) out.tuning = getBag(r, TUNING_KEYS) as Partial<GenTuning>
+    if (!r.done) {
+      const t = getBag(r, TUNING_KEYS) as Partial<GenTuning>
+      if (Object.keys(t).length > 0) out.tuning = t
+    }
+    if (!r.done) out.name = r.s()
     return out
   } catch (e) {
     if ((e as Error).message === 'newer') throw new Error('This course code was made by a newer Sendaswing. Update to open it.')

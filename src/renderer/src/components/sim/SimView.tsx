@@ -1,3 +1,4 @@
+import { nameOf } from '../../../../shared/course/courseName'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Copy, Dices, Flag, Gauge, Layers, Loader2, Map as MapIcon, Mountain, RotateCcw, Sparkles, Sun, Trees } from 'lucide-react'
 import { PerformancePanel } from './PerformancePanel'
@@ -385,7 +386,7 @@ function CourseSection({ active }: { active: boolean }) {
           </div>
           <div className="flex-1 overflow-y-auto p-4 text-xs flex flex-col gap-4" data-no-global-hotkeys>
             {panel === 'facts' ? (
-              <Facts course={course} hole={hole} day={day} />
+              <Facts course={course} hole={hole} day={day} name={full ? nameOf(full) : ''} />
             ) : panel === 'tune' ? (
               design && (
                 <TuningPanel
@@ -403,13 +404,14 @@ function CourseSection({ active }: { active: boolean }) {
   )
 }
 
-function Facts({ course, hole, day }: { course: CourseInfo | null; hole: HoleView | undefined; day: DayOverrides }) {
+function Facts({ course, hole, day, name }: { course: CourseInfo | null; hole: HoleView | undefined; day: DayOverrides; name: string }) {
   const c = hole ? withDay(rolledDay(hole.conditions, hole.biome), day) : undefined
   const cc = course ? { ...course.conditions, ...pick(day, ['stimp', 'greenFirmness', 'fairwayFirmness', 'fairwaySpeed', 'spinGrip']) } : null
   return (
     <>
       {course && (
         <Section title="Course">
+          {name && <Row k="Name" v={name} />}
           <Row k="Generator" v={course.generation >= 6 ? 'Sendaswing (generation 6)' : 'Birdies (generation 5)'} />
           <Row k="Day" v={course.conditions.name + (Object.keys(day).length ? ' (set by hand)' : '')} />
           <Row k="Green speed" v={`Stimp ${cc!.stimp}`} />

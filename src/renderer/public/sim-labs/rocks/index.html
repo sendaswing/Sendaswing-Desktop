@@ -94,7 +94,7 @@ td{padding:5px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:ri
     <h2>Budget</h2>
     <table id="budget"></table>
     <h2>Build profile</h2>
-    <p class="note">Save this rock as a type for your own courses. Pick saved types in Sim → Quickplay → Advanced (up to 8 per course); the course code carries them.</p>
+    <p class="note">Save this rock as a type for your own courses. Pick saved types in Sim → Quickplay → Design a course (up to 8 per course); the course code carries them.</p>
     <div class="seed"><input id="bpName" type="text" maxlength="40" placeholder="Name" aria-label="Name for this rock type" style="width:auto;flex:1"><button class="btn" id="bpSave">Save rock</button></div>
     <p class="note" id="bpNote"></p>
     <h2>Collision</h2>
@@ -489,6 +489,9 @@ window.__rock={state,get cur(){return cur},renderer,rebuild,layout,makeRock};
     const b=document.getElementById('bpSave');b.textContent='Saved';setTimeout(()=>b.textContent='Save rock',1200);
   };
   window.addEventListener('storage',e=>{if(e.key==='sas-build-library')note()});
+  BL.simpleMode(['Course test','Collision','Budget','Export','How it compares']);
+  BL.onLoadType(t=>{if(!SPECIES[t.base])return;const b=Object.keys(BIOMES).find(k=>BIOMES[k].includes(t.base));if(b)state.biome=b;
+    state.species=t.base;state.p={...SPECIES[t.base],...t.p};document.getElementById('bpName').value=t.name||'';chips();syncSliders();syncSel();queue()});
 }
 }
 </script>

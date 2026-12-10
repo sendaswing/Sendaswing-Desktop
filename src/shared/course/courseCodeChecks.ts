@@ -6,6 +6,7 @@ import { courseCode, designPart, emptyLook, parseCourseCode, MAX_TREE_TYPES, TUN
 import { DEFAULT_TUNING, withTuning } from './tuning'
 import { planCourse } from './design'
 import { holeFingerprint } from './identity'
+import { courseName, nameOf } from './courseName'
 import type { FullCourse } from './courseCode'
 import { designCode, makeDesign } from './codes'
 import { BiomeId, CourseMode } from './types'
@@ -65,6 +66,14 @@ export function runCourseCodeChecks(): number {
   check(holeFingerprint(plain.hole) !== holeFingerprint(wide.hole), 'tuning from a code changes the layout')
   const again = planCourse(parseCourseCode(tc).design, withTuning(parseCourseCode(tc).tuning)).make(0)
   check(holeFingerprint(again.hole) === holeFingerprint(wide.hole), 'the same code builds the same tuned hole')
+
+  // Names: the default costs nothing; a typed name rides in the code.
+  check(courseCode({ design, day: {}, look: emptyLook(), name: courseName(design.seed, design.biome) }) === sas2, 'the default name keeps the SAS2 code')
+  const named = courseCode({ design, day: {}, look: emptyLook(), name: 'Brendan’s Back Nine' })
+  check(parseCourseCode(named).name === 'Brendan’s Back Nine' && nameOf(parseCourseCode(named)) === 'Brendan’s Back Nine', 'a typed name survives a round trip')
+  const both = parseCourseCode(courseCode({ ...tuned, name: 'Wide Open' }))
+  check(both.name === 'Wide Open' && both.tuning?.fairwayWidth === 1.4, 'name and tuning together')
+  check(nameOf({ design }) === courseName(design.seed, design.biome) && nameOf({ design }).length > 8, 'every layout has a default name')
 
   const many: FullCourse = { design, day: {}, look: { ground: {}, trees: Array.from({ length: 20 }, () => ({ base: 'pine', for: '', p: {} })), rocks: [] } }
   check(parseCourseCode(courseCode(many)).look.trees.length === MAX_TREE_TYPES, `tree types are capped at ${MAX_TREE_TYPES}`)
