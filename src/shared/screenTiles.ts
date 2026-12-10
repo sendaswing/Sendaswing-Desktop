@@ -129,8 +129,11 @@ export class DecimalMemory {
     const out: Partial<Record<TileKey, number>> = {}
     for (const [k, e] of this.seen) {
       const best = [...e.dots.entries()].sort((a, b) => b[1] - a[1])[0]
-      if (best) out[k] = best[0]
-      else if (e.plain >= 8) out[k] = 0 // never seen a point: this tile shows whole numbers
+      // A point must be the tile's usual format, not a one-off (Dec 10 2026, Granite: one dotted
+      // height read turned every later "53" ft into 5.3): seen at least twice and more often than
+      // whole numbers
+      if (best && best[1] >= 2 && best[1] > e.plain) out[k] = best[0]
+      else if (!best && e.plain >= 8) out[k] = 0 // never seen a point: this tile shows whole numbers
     }
     return out
   }
@@ -683,13 +686,14 @@ export function sameShot(a: LmMetrics, b: LmMetrics): boolean {
 }
 
 /** A screen read made fit to send: null = not a shot; carry dropped when it can't be real. */
-export function screenShotMetrics(m: LmMetrics): LmMetrics | null {
+export function screenShotMetrics(m: LmMetrics, onNote?: (note: string) => void): LmMetrics | null {
   if (m.ballSpeed === undefined || m.ballSpeed < MIN_SCREEN_BALL_SPEED) return null
   const out = { ...m }
   if (out.carry !== undefined && out.carry < MIN_CARRY_PER_MPH * m.ballSpeed) {
     delete out.carry
     delete out.total
   }
+  for (const n of crossCheck(out)) onNote?.(n)
   // No club data (GSPro connector boxes read 0.0 with club data off, Dec 5 2026): club speed 0 or
   // missing and every club number exactly 0 = "no data", not real zeros
   const clubVals = CLUB_KEYS.map((k) => out[k]).filter((v): v is number => v !== undefined)
@@ -699,6 +703,78 @@ export function screenShotMetrics(m: LmMetrics): LmMetrics | null {
   return out
 }
 const CLUB_KEYS = CLUB_METRIC_KEYS
+
+const rad = (deg: number): number => (deg * Math.PI) / 180
+const between = (v: number, lo: number, hi: number): boolean => v >= lo && v <= hi
+
+/**
+ * Numbers that are each "sane" alone but can't be true for THIS shot (Dec 10
+ * 2026, Granite Links session 1, GSPro connector): another tile read as side
+ * total, 83 yd curve on a 107 yd wedge, dynamic loft 4 on a 9 iron, spin loft
+ * −8 on a 7 iron, apex 2 ft on a PW. Each is checked against the ball's own
+ * launch / carry and left out when it can't fit (the Scorecard estimates it, *).
+ * An apex off by exactly 10× (a dropped or added point) is put right instead.
+ * Loose on purpose: only numbers that are clearly wrong go. Returns what was
+ * changed, for the log.
+ */
+export function crossCheck(m: LmMetrics): string[] {
+  const notes: string[] = []
+  const drop = (k: keyof LmMetrics, why: string): void => {
+    notes.push(`${k} ${m[k]} dropped (${why})`)
+    delete m[k]
+  }
+  const la = m.launchAngle
+  // Ball speed ÷ club speed must be a possible strike
+  if (m.ballSpeed !== undefined && m.clubSpeed !== undefined && m.clubSpeed > 0) {
+    const ratio = m.ballSpeed / m.clubSpeed
+    if (!between(ratio, 0.7, 1.6)) {
+      drop('clubSpeed', `ball ÷ club ${ratio.toFixed(2)}`)
+      if (m.smashFactor !== undefined) drop('smashFactor', 'club speed was wrong')
+    } else if (m.smashFactor !== undefined && Math.abs(m.smashFactor - ratio) > 0.06) {
+      notes.push(`smashFactor ${m.smashFactor} → ${ratio.toFixed(2)} (ball ÷ club)`)
+      m.smashFactor = Math.round(ratio * 100) / 100
+    }
+  }
+  if (la !== undefined && la > 3) {
+    // Launch is a share of dynamic loft (about 0.6–1.1 of it) and spin loft is near it too
+    if (m.dynamicLoft !== undefined && !between(m.dynamicLoft, la * 0.85 - 2, la * 1.7 + 4)) drop('dynamicLoft', `launch ${la}°`)
+    if (m.spinLoft !== undefined && !between(m.spinLoft, la * 0.5, la * 2 + 5)) drop('spinLoft', `launch ${la}°`)
+  }
+  if (m.spinLoft !== undefined && m.dynamicLoft !== undefined && m.attackAngle !== undefined &&
+      Math.abs(m.spinLoft - (m.dynamicLoft - m.attackAngle)) > 6) {
+    drop('spinLoft', `dynamic loft ${m.dynamicLoft} − attack ${m.attackAngle}`)
+  }
+  // Apex (ft) vs the carry and the two angles: a straight-line triangle, flattened (a real flight
+  // peaks at about 0.6 of it). Off by 10× = a decimal point; otherwise far off = misread.
+  if (m.height !== undefined && m.carry !== undefined && la !== undefined && la > 3 && m.carry > 20) {
+    const land = m.landingAngle !== undefined && m.landingAngle > 5 ? m.landingAngle : Math.min(70, la + 25)
+    const ta = Math.tan(rad(la))
+    const tb = Math.tan(rad(land))
+    const expect = m.carry * 3 * ((ta * tb) / (ta + tb)) * 0.6
+    const fits = (h: number): boolean => between(h, expect * 0.45, expect * 2.2)
+    if (!fits(m.height)) {
+      if (fits(m.height * 10)) { notes.push(`height ${m.height} → ${m.height * 10} (lost the point's place)`); m.height = Math.round(m.height * 100) / 10 }
+      else if (fits(m.height / 10)) { notes.push(`height ${m.height} → ${m.height / 10}`); m.height = Math.round(m.height) / 10 }
+      else drop('height', `about ${Math.round(expect)} ft expected`)
+    }
+  }
+  // Curve can't be most of the carry
+  if (m.curve !== undefined && m.carry !== undefined && Math.abs(m.curve) > m.carry * 0.18 + 3) drop('curve', `carry ${m.carry}`)
+  // Side at carry / at rest: start line + curve, give or take
+  const dist = m.total ?? m.carry
+  if (dist !== undefined && m.launchDirection !== undefined) {
+    const start = dist * Math.tan(rad(m.launchDirection))
+    const bend = m.curve ?? (m.spinAxis !== undefined ? dist * Math.sin(rad(m.spinAxis)) * 0.5 : 0)
+    const room = 6 + dist * (m.curve !== undefined || m.spinAxis !== undefined ? 0.08 : 0.15)
+    if (m.sideTotal !== undefined && Math.abs(m.sideTotal - (start + bend)) > room) drop('sideTotal', `start line + curve say ${Math.round(start + bend)}`)
+    if (m.offline !== undefined && m.carry !== undefined) {
+      const startC = m.carry * Math.tan(rad(m.launchDirection))
+      const bendC = m.curve ?? (m.spinAxis !== undefined ? m.carry * Math.sin(rad(m.spinAxis)) * 0.5 : 0)
+      if (Math.abs(m.offline - (startC + bendC)) > room) drop('offline', `start line + curve say ${Math.round(startC + bendC)}`)
+    }
+  }
+  return notes
+}
 
 /**
  * Group tile boxes (pixels) into regions to watch, as fractions of the screen,

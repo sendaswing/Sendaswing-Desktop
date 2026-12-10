@@ -728,7 +728,7 @@ export class ScreenScanner {
     if (key === this.lastKey) return
     this.lastKey = key
     // A putt, a ball being placed or a misread tile (under 20 mph): not a shot (Dec 5 2026)
-    const metrics = screenShotMetrics(read.metrics)
+    const metrics = screenShotMetrics(read.metrics, (note) => this.host.log(`[scan] ${note}`))
     if (!metrics) {
       this.host.log(`[scan] skipped a read at ${read.metrics.ballSpeed} mph (not a full swing)`)
       return
