@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Box, Copy, Dices, Flag, Gauge, Layers, Loader2, Map as MapIcon, Mountain, RotateCcw, Sparkles, Sun, Trees } from 'lucide-react'
 import { PerformancePanel } from './PerformancePanel'
+import { QUALITY_TIERS, getQuality, setQuality } from '../../lib/sim/quality'
+import type { QualityTier } from '../../lib/sim/quality'
 import { DESIGN_BIOMES, designCode, makeDesign, parseDesignCode } from '../../../../shared/course/codes'
 import { getBiome } from '../../../../shared/course/biomes'
 import { CourseMode } from '../../../../shared/course/types'
@@ -615,6 +617,11 @@ export function SimWorkbench() {
     localStorage.setItem(SECTION_KEY, id)
   }
   const current = SECTIONS.find((x) => x.id === section)!
+  const [quality, setQ] = useState<QualityTier>(getQuality)
+  const pickQuality = (t: QualityTier): void => {
+    setQuality(t) // the labs hear this through the storage event and reload themselves
+    setQ(t)
+  }
   return (
     <div className="h-full w-full flex flex-col bg-forest-950 text-white/85 overflow-hidden">
       <div className="flex items-center gap-1 px-3 pt-2 border-b border-gold-500/20 bg-forest-900">
@@ -633,13 +640,25 @@ export function SimWorkbench() {
           </button>
         ))}
         <span className="ml-auto text-xs text-white/40 pb-1.5 truncate">{current.blurb}</span>
+        <label className="flex items-center gap-1.5 pb-1.5 pl-3 text-xs text-white/60 shrink-0" title={QUALITY_TIERS.find((t) => t.id === quality)?.blurb}>
+          Quality
+          <select
+            value={quality}
+            onChange={(e) => pickQuality(e.target.value as QualityTier)}
+            className="bg-forest-800 border border-gold-500/25 rounded px-1.5 py-0.5 text-gold-100"
+          >
+            {QUALITY_TIERS.map((t) => (
+              <option key={t.id} value={t.id}>{t.name}</option>
+            ))}
+          </select>
+        </label>
       </div>
       <div className="relative flex-1 min-h-0">
         {SECTIONS.filter((x) => opened.has(x.id)).map((x) => (
           <div key={x.id} className="absolute inset-0" style={{ visibility: x.id === section ? 'visible' : 'hidden' }}>
-            {x.id === 'course' && <CourseSection active={section === 'course'} />}
+            {x.id === 'course' && <CourseSection key={quality} active={section === 'course'} />}
             {x.id === 'performance' && <PerformancePanel />}
-            {LAB_PAGES[x.id] && <LabFrame page={LAB_PAGES[x.id]!} title={x.label} />}
+            {LAB_PAGES[x.id] && <LabFrame page={LAB_PAGES[x.id]!} title={x.label} active={section === x.id} />}
           </div>
         ))}
       </div>
@@ -647,7 +666,12 @@ export function SimWorkbench() {
   )
 }
 
-function LabFrame({ page, title }: { page: string; title: string }) {
+// A lab draws only while its section is showing: hidden labs used to keep rendering at full
+// speed behind the others, which slowed the whole app (Brendan, Dec 10 2026).
+function LabFrame({ page, title, active }: { page: string; title: string; active: boolean }) {
   const src = new URL(page, document.baseURI).href
-  return <iframe src={src} title={title} className="absolute inset-0 w-full h-full border-0 bg-black" />
+  const ref = useRef<HTMLIFrameElement>(null)
+  const tell = useCallback(() => ref.current?.contentWindow?.postMessage({ sasActive: active }, '*'), [active])
+  useEffect(tell, [tell])
+  return <iframe ref={ref} src={src} title={title} onLoad={tell} className="absolute inset-0 w-full h-full border-0 bg-black" />
 }

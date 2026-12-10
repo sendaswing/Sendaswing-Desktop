@@ -119,6 +119,7 @@ td{padding:5px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:ri
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import * as SAS from '../quality.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {zipSync,strToU8} from 'three/addons/libs/fflate.module.js';
 import {ConvexGeometry} from 'three/addons/geometries/ConvexGeometry.js';
@@ -157,8 +158,9 @@ const SHAPE=[['height','Height',3,35,.5,'m'],['girth','Trunk radius',.06,.9,.01,
 const COLOUR=[['hue','Leaf hue',-.15,.15,.005],['bright','Leaf brightness',.5,1.6,.01],['autumn','Autumn',0,1,.01],['barkB','Bark brightness',.4,1.6,.01]];
 const LABELS={conifer:{branches:'Branch whorls',sub:'Branches per whorl',length:'Branch length'},palm:{branches:'Fronds',length:'Frond length',angle:'Frond spread'},cactus:{branches:'Arms',length:'Arm length',crown:'Arms start at'}};
 const HIDE={conifer:['leader','weep'],palm:['leader','sub','crown','shape','density','leafSize','weep'],cactus:['leader','sub','shape','density','leafSize','weep','angle','droop','gnarl']};
-const FOREST=[['count','Trees',100,6000,50,''],['vars','Seed variants',1,6,1,''],['near','Full trees within',0,300,1,'my'],['mid','Lite trees within',0,600,5,'my'],['far','Draw distance (cut off)',50,1000,10,'my'],['edge','Edge rows depth',4,80,1,'my']];
+const FOREST_ROWS=[['count','Trees',100,6000,50,''],['vars','Seed variants',1,6,1,''],['near','Full trees within',0,300,1,'my'],['mid','Lite trees within',0,600,5,'my'],['far','Draw distance (cut off)',50,1000,10,'my'],['edge','Edge rows depth',4,80,1,'my']];
 
+const FOREST=SAS.capRows(FOREST_ROWS,SAS.Q.trees.forest);SAS.capRows(SHAPE,SAS.Q.trees.shape);
 let state={biome:'parkland',species:'oak',seed:1,p:{...SPECIES.oak},mode:'full',forest:{count:1500,vars:4,near:40,mid:120,far:700,edge:16}};
 try{const s=JSON.parse(localStorage.getItem('treegen.v2')||'null');if(s&&SPECIES[s.species])state={...state,...s,p:{...SPECIES[s.species],...s.p},forest:{...state.forest,...s.forest}}}catch(e){}
 const save=()=>{try{localStorage.setItem('treegen.v2',JSON.stringify(state))}catch(e){}};
@@ -300,13 +302,13 @@ function buildLeaves(S,lod,p){
  return geom(A,true)}
 
 // ---------- three setup ----------
-const view=$('view'),renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:false});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setClearColor(0,0);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const view=$('view'),renderer=new THREE.WebGLRenderer({antialias:SAS.Q.antialias,alpha:true,preserveDrawingBuffer:false});
+renderer.setPixelRatio(SAS.pixelRatio());renderer.setClearColor(0,0);
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;view.prepend(renderer.domElement);
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(42,1,.1,3000);
 const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.495;
 const hemi=new THREE.HemisphereLight(0xd6e8ff,0x75875a,1.35),sun=new THREE.DirectionalLight(0xfff0d8,2.7);
-sun.position.set(30,50,22);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;scene.add(hemi,sun,sun.target);
+sun.position.set(30,50,22);sun.castShadow=true;sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;scene.add(hemi,sun,sun.target);SAS.setupShadows(THREE,renderer,sun);
 function grassTex(stripes){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle=stripes?'#6fa64a':'#5c8f3c';g.fillRect(0,0,256,256);
  if(stripes){g.fillStyle='rgba(255,255,255,.07)';g.fillRect(0,0,128,256)}
  for(let i=0;i<5000;i++){const l=40+Math.random()*30;g.fillStyle=`hsla(${88+Math.random()*20},45%,${l}%,.35)`;g.fillRect(Math.random()*256,Math.random()*256,2,2)}
@@ -323,9 +325,9 @@ forestGround.visible=false;scene.add(forestGround);
 // ---------- textures ----------
 const loader=new THREE.TextureLoader(),texCache={},leafCache={};
 const loadImg=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('Could not load '+src));i.src=src});
-async function barkTex(name){if(texCache[name])return texCache[name];
+async function barkTex(name){if(texCache[name])return SAS.touch(texCache,name);
  const [c,n]=await Promise.all([loader.loadAsync(`tex/bark_${name}_c.jpg`),loader.loadAsync(`tex/bark_${name}_n.jpg`)]);
- for(const t of [c,n]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;t.userData.mimeType='image/jpeg'}c.colorSpace=THREE.SRGBColorSpace;
+ for(const t of [c,n]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=SAS.Q.anisotropy;t.userData.mimeType='image/jpeg'}c.colorSpace=THREE.SRGBColorSpace;
  return texCache[name]={c,n}}
 async function leafBase(name){if(leafCache[name])return leafCache[name];if(!name)name='oak';const img=await loadImg(name==='frond'?'tex/leaf_frond.png':`tex/leaf_${name}.webp`);
  const cv=document.createElement('canvas');cv.width=img.width;cv.height=img.height;const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);
@@ -405,10 +407,11 @@ function collisionMeta(col){return[
 let cur=null;const treeRoot=new THREE.Group();scene.add(treeRoot);
 const tris=g=>g.index?g.index.count/3:g.attributes.position.count/3;
 async function rebuild(){
+ SAS.clampObj(state.p,SAS.Q.trees.shape);SAS.clampObj(state.forest,SAS.Q.trees.forest);
  const p=state.p,sp=SPECIES[state.species];
  const [bt,lb]=await Promise.all([barkTex(p.bark||sp.bark),leafBase(p.leaf||sp.leaf)]);
  recolor(lb,p.hue,p.bright,p.autumn);
- barkMat.map=bt.c;barkMat.normalMap=bt.n;barkMat.color.setScalar(p.barkB);barkMat.needsUpdate=true;
+ barkMat.map=bt.c;barkMat.normalMap=bt.n;barkMat.color.setScalar(p.barkB);barkMat.needsUpdate=true;SAS.trimTex(texCache,[bt.c]);
  leafMat.map=lb.tex;leafDepth.map=lb.tex;leafMat.needsUpdate=true;leafDepth.needsUpdate=true;
  const S=grow(p,state.seed|0);
  const g={b0:buildBark(S,0),l0:buildLeaves(S,0,p),b1:buildBark(S,1),l1:buildLeaves(S,1,p)};
@@ -559,7 +562,7 @@ $('copy').addEventListener('click',async()=>{const t=JSON.stringify({species:sta
 function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(view);resize();
 let tagT=0;
-renderer.setAnimationLoop(t=>{controls.update();if(lastT)ftimes.push(t-lastT);lastT=t;if(state.mode==='forest'&&t-perfT>500){perfT=t;updatePerf()}
+SAS.loop(renderer,t=>{controls.update();if(lastT)ftimes.push(t-lastT);lastT=t;if(state.mode==='forest'&&t-perfT>500){perfT=t;updatePerf()}
  if(fly){const u=Math.min(1,(t-fly.t0)/40000),z=-270+u*540;camera.position.set(Math.sin(u*9)*6,1.7,z);controls.target.set(0,1.8,z+60);if(u>=1){fly=null;controls.enabled=true}lodTick=99}
  if(state.mode==='forest'&&++lodTick>8){lodTick=0;updateForest();if(scene.fog){scene.fog.near=Math.max(60,state.forest.far*.45);scene.fog.far=state.forest.far*1.15+40}}
  renderer.render(scene,camera);frames++;if(t-fpsT>1000){fps=frames*1000/(t-fpsT);frames=0;fpsT=t;if(state.mode==='forest')updateTag()}});

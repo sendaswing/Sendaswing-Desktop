@@ -473,6 +473,14 @@ Core workflows the app supports:
   bundled by `node tools/sim-labs/build-gen.mjs`: rerun after generator
   changes. Performance = `PerformancePanel.tsx` (generator speed per biome,
   graphics card facts).
+  **Quality tiers** (Dec 10 2026, Brendan): Ultra / High / Medium (default) /
+  Low / Potato, picked in the workbench bar, saved in localStorage
+  `sas-sim-quality`. Caps (tree + rock detail, forest/rock counts, LOD
+  distances, grass density/radius, shadows, pixel ratio, fps, texture cache)
+  live in `sim-labs/quality.js`; `lib/sim/quality.ts` is the app side (keep
+  both in step). Labs reload on a tier change and draw ONLY while their
+  section shows (`{sasActive}` message from `LabFrame`): hidden labs drawing
+  at full speed was what slowed the app.
   **Course section** (`CourseSection` in `components/sim/SimView.tsx`) is the course preview:
   code box, New course (biome/mode/9-18), New day (same layout, new
   conditions), Map (`lib/sim/drawHole.ts`) or 3D (`SimScene.ts`, plain

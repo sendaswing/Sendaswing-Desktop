@@ -108,6 +108,7 @@ td{padding:5px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:ri
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import * as SAS from '../quality.js';
 
 const $=id=>document.getElementById(id);
 const cover=$('cover'),tag=$('tag');
@@ -141,8 +142,8 @@ const S={biome:0,look:'new',seed:1234,hole:0,cam:'tee',pattern:0,stripeW:6,strip
 
 /* ---------- renderer ---------- */
 const view=$('view');
-const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+const renderer=new THREE.WebGLRenderer({antialias:SAS.Q.antialias,powerPreference:'high-performance'});
+renderer.setPixelRatio(SAS.pixelRatio());
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
 view.prepend(renderer.domElement);
 const scene=new THREE.Scene();
@@ -332,7 +333,7 @@ const bladeMat=new THREE.ShaderMaterial({side:THREE.DoubleSide,
 let bladeMesh=null,bladeCount=0;
 function buildBlades(){
   if(bladeMesh){scene.remove(bladeMesh);bladeMesh.geometry.dispose();bladeMesh=null}
-  if(!S.blades)return;
+  if(!S.blades||!SAS.Q.ground.blades)return;
   const cell=1/Math.sqrt(S.density);const R=Math.ceil(S.radius/cell);
   const lat=[];for(let j=-R;j<=R;j++)for(let i=-R;i<=R;i++)if(i*i+j*j<=R*R)lat.push(i,j);
   const g=new THREE.InstancedBufferGeometry();
@@ -485,7 +486,7 @@ $('holeSel').onchange=()=>{S.hole=+$('holeSel').value;gen()};
 $('seed').onchange=()=>{S.seed=Math.max(1,parseInt($('seed').value)||1);gen()};
 $('newCourse').onclick=()=>{S.seed=1+Math.floor(Math.random()*99999);$('seed').value=S.seed;gen()};
 $('pattern').onchange=()=>{S.pattern=+$('pattern').value;uni()};
-function slider(box,key,label,min,max,step,fmt,after){const id='s_'+key;box.insertAdjacentHTML('beforeend',`<div class="row"><label for="${id}">${label}</label><output id="${id}o"></output><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${S[key]}"></div>`);
+function slider(box,key,label,min,max,step,fmt,after){const CAP=SAS.Q.ground;if(key==='step'){min=Math.max(min,CAP.stepMin);S.step=Math.max(S.step,min)}else if(CAP[key]!=null){max=Math.max(min,Math.min(max,CAP[key]));S[key]=Math.min(S[key],max)}const id='s_'+key;box.insertAdjacentHTML('beforeend',`<div class="row"><label for="${id}">${label}</label><output id="${id}o"></output><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${S[key]}"></div>`);
   const el=$(id),o=$(id+'o');const show=()=>o.textContent=fmt(S[key]);show();el.addEventListener('input',()=>{S[key]=+el.value;show();after()})}
 const yd=v=>v.toFixed(1)+' yd';
 slider($('mowCtl'),'stripeW','Fairway stripe width',2,12,.5,yd,uni);
@@ -501,6 +502,7 @@ slider($('terrCtl'),'normalK','Normal map strength',0,2.5,.05,v=>v.toFixed(2),un
 slider($('terrCtl'),'step','Mesh spacing',1,4,1,v=>v+' yd',()=>{if(H)buildHole();budget()});
 slider($('terrCtl'),'bunkerDepth','Bunker depth',0,1.2,.05,yd,()=>{if(H)buildHole()});
 slider($('terrCtl'),'waterDepth','Water depth at the middle',0,3,.1,yd,()=>{if(H)buildHole()});
+if(!SAS.Q.ground.blades){$('blades').checked=false;$('blades').disabled=true;$('blades').parentElement.title='Off on Potato quality'}
 $('blades').onchange=()=>{S.blades=$('blades').checked;buildBlades();budget()};
 $('trees').onchange=()=>{S.trees=$('trees').checked;if(H)buildHole()};
 function options(cur){const groups={};LIB.forEach(x=>(groups[x.group]??=[]).push(x));
@@ -534,7 +536,7 @@ async function gen(){
 function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(view);resize();
 const clock=new THREE.Clock();
-renderer.setAnimationLoop(()=>{
+SAS.loop(renderer,()=>{
   const dt=clock.getDelta();groundMat.uniforms.uTime.value+=dt;
   if(tween){const t=Math.min(1,(performance.now()-tween.t0)/800),e=t<.5?2*t*t:1-(-2*t+2)**2/2;camera.position.lerpVectors(tween.from,tween.to,e);controls.target.lerpVectors(tween.ft,tween.tt,e);if(t>=1)tween=null}
   controls.update();

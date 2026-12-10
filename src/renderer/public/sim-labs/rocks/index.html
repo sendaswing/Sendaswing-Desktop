@@ -107,6 +107,7 @@ td{padding:5px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:ri
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import * as SAS from '../quality.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {ConvexGeometry} from 'three/addons/geometries/ConvexGeometry.js';
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -146,8 +147,9 @@ const SHAPE=[['length','Length',.3,12,.05,'m'],['height','Height',.1,4,.01,'×L'
 const COLOUR=[['texScale','Texture tile size',.4,5,.05,'m'],['coverAmt','Cover amount',0,1,.01],['bright','Brightness',.5,1.6,.01],['warm','Cool → warm',-1,1,.01],['ao','Crevice shading',0,1,.01],['rough','Roughness',.4,1,.01]];
 const LABELS={cluster:{length:'Largest piece'},outcrop:{length:'Main block'},columns:{length:'Footprint',height:'Tallest column',count:'Columns',spread:'Edge drop-off',noise:'Broken tops'}};
 const HIDE={blob:['count','spread','sides'],cluster:['sides'],outcrop:['sides'],columns:['width','round','irreg','facets','cut','freq','ridge','strata','bands','taper','undercut','flatTop','pits','erosion','detail']};
-const COURSE=[['count','Rocks',50,3000,25,''],['near','Full mesh within',5,150,1,'m'],['mid','Low LOD within',10,400,5,'m']];
+const COURSE_ROWS=[['count','Rocks',50,3000,25,''],['near','Full mesh within',5,150,1,'m'],['mid','Low LOD within',10,400,5,'m']];
 
+const COURSE=SAS.capRows(COURSE_ROWS,SAS.Q.rocks.course);SAS.capRows(SHAPE,SAS.Q.rocks.shape);
 let state={biome:'parkland',species:'boulder',seed:1,p:{...SPECIES.boulder},mode:'full',course:{count:300,near:35,mid:110}};
 try{const s=JSON.parse(localStorage.getItem('rockgen.v1')||'null');if(s&&SPECIES[s.species])state={...state,...s,p:{...SPECIES[s.species],...s.p},course:{...state.course,...s.course}}}catch(e){}
 const save=()=>{try{localStorage.setItem('rockgen.v1',JSON.stringify(state))}catch(e){}};
@@ -291,13 +293,13 @@ function makeRock(p,seed){
  return{g:{l0:g0,l1:g1,l2:g2},hulls,parts:parts.length}}
 
 // ---------- three setup ----------
-const view=$('view'),renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setClearColor(0,0);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const view=$('view'),renderer=new THREE.WebGLRenderer({antialias:SAS.Q.antialias,alpha:true});
+renderer.setPixelRatio(SAS.pixelRatio());renderer.setClearColor(0,0);
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;view.prepend(renderer.domElement);
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(42,1,.05,3000);
 const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.495;
 const hemi=new THREE.HemisphereLight(0xd6e8ff,0x75875a,1.3),sun=new THREE.DirectionalLight(0xfff0d8,2.8);
-sun.position.set(-22,42,32);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;scene.add(hemi,sun,sun.target);
+sun.position.set(-22,42,32);sun.castShadow=true;sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;scene.add(hemi,sun,sun.target);SAS.setupShadows(THREE,renderer,sun);
 function grassTex(base,stripes){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,256,256);
  if(stripes){g.fillStyle='rgba(255,255,255,.07)';g.fillRect(0,0,128,256)}
  for(let i=0;i<5000;i++){const l=36+Math.random()*30;g.fillStyle=`hsla(${86+Math.random()*22},42%,${l}%,.33)`;g.fillRect(Math.random()*256,Math.random()*256,2,2)}
@@ -319,9 +321,9 @@ const course=new THREE.Group();course.visible=false;scene.add(course);
 
 // ---------- textures + materials ----------
 const loader=new THREE.TextureLoader(),texCache={};
-async function tex(prefix,id){const k=prefix+id;if(texCache[k])return texCache[k];
+async function tex(prefix,id){const k=prefix+id;if(texCache[k])return SAS.touch(texCache,k);
  const [c,n]=await Promise.all([loader.loadAsync(`tex/${prefix}_${id}_c.jpg`),loader.loadAsync(`tex/${prefix}_${id}_n.jpg`)]);
- for(const t of [c,n]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;t.userData.mimeType='image/jpeg'}c.colorSpace=THREE.SRGBColorSpace;return texCache[k]={c,n}}
+ for(const t of [c,n]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=SAS.Q.anisotropy;t.userData.mimeType='image/jpeg'}c.colorSpace=THREE.SRGBColorSpace;return texCache[k]={c,n}}
 const rockMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9,metalness:0,name:'rock'});
 const covMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,metalness:0,name:'cover'});
 const farMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,metalness:0,name:'far'});
@@ -334,10 +336,11 @@ let cur=null;const rockRoot=new THREE.Group();scene.add(rockRoot);
 const tris=g=>g.index?g.index.count/3:g.attributes.position.count/3;
 const disposeRock=r=>{if(!r)return;for(const k in r.g)r.g[k].dispose();r.hulls.forEach(h=>h.dispose())};
 async function rebuild(){
+ SAS.clampObj(state.p,SAS.Q.rocks.shape);SAS.clampObj(state.course,SAS.Q.rocks.course);
  const p=state.p;$('busy').textContent='Building…';$('busy').classList.remove('hide');
  const [rt,ct]=await Promise.all([tex('rock',p.tex),p.cover?tex('cover',p.cover):null]);
  rockMat.map=rt.c;rockMat.normalMap=rt.n;rockMat.roughness=p.rough;rockMat.needsUpdate=true;
- if(ct){covMat.map=ct.c;covMat.normalMap=ct.n;covMat.needsUpdate=true}
+ if(ct){covMat.map=ct.c;covMat.normalMap=ct.n;covMat.needsUpdate=true}SAS.trimTex(texCache,[rt.c,ct&&ct.c]);
  const r=makeRock(p,state.seed|0);disposeRock(cur);cur=r;variants.forEach(disposeRock);variants=[];
  layout();updateBudget();if(state.mode==='course')scatter();$('busy').classList.add('hide');
 }
@@ -465,7 +468,7 @@ $('copy').addEventListener('click',async()=>{const t=JSON.stringify({type:state.
 // ---------- loop ----------
 function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(view);resize();
-renderer.setAnimationLoop(t=>{controls.update();
+SAS.loop(renderer,t=>{controls.update();
  if(state.mode==='course'&&++lodTick>8){lodTick=0;updateCourse()}
  renderer.render(scene,camera);frames++;if(t-fpsT>1000){fps=frames*1000/(t-fpsT);frames=0;fpsT=t;if(state.mode==='course')updateTag()}});
 chips();syncSliders();syncSel();run();
