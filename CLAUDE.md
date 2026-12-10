@@ -511,7 +511,7 @@ Core workflows the app supports:
   yet), stimp, firmness, roll, spin grip, moisture, grass/rough, grain, laid
   over what the day seed rolled (`withDay`); localStorage `sas-sim-day`; New
   day clears them. Both are part of the course code (below).
-  **Course codes carry everything** (Dec 10 2026, Brendan, D-later): a code
+  **Course codes carry everything** (Dec 10 2026, Brendan): a code
   is LOCKED and self-contained; editing anything = a new code. SAS1/SAS2
   unchanged; **SAS3** (`shared/course/courseCode.ts`, `courseCode` /
   `parseCourseCode`) = the SAS2 part + base-32 extra: exact day values,
