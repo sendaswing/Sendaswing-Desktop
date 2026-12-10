@@ -16,7 +16,7 @@ import { LoginPickerHost } from './LoginPicker'
 import { useIdleLogout } from '../../hooks/useIdleLogout'
 import { ProfileView } from '../profile/ProfileView'
 import { ScorecardView } from '../scorecard/ScorecardView'
-import { SimView } from '../sim/SimView'
+import { SimHome } from '../sim/SimHome'
 import { TestView } from '../test/TestView'
 import { useImportQueueStore } from '../../store/importQueueStore'
 import { useScorecardStore } from '../../store/scorecardStore'
@@ -136,7 +136,7 @@ export function AppShell() {
           {route === 'analyze' && <AnalysisView />}
           {route === 'library' && <LibraryView onNavigate={setRoute} />}
           {route === 'scorecard' && <ScorecardView />}
-          {route === 'sim' && <SimView />}
+          {route === 'sim' && <SimHome />}
           {route === 'test' && <TestView />}
           {route === 'settings' && <SettingsView />}
           {sasMounted && (

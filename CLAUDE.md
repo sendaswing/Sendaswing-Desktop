@@ -459,8 +459,12 @@ Core workflows the app supports:
   islands or a short carry, par 5 big safe island vs small shortcut island,
   islets, beaches (sand at the shore is allowed on gen 6 Islands), palm
   clumps, raised tees (`islandTeeLift`); knobs in the Islands tuning group.
-  **Sim tab sections** (Dec 10 2026, Brendan): Course · Trees · Rocks · Ground ·
-  Performance (bar in `SimView`, last one in localStorage `sas-sim-section`;
+  **Sim tab** = `components/sim/SimHome.tsx` (Dec 10 2026, Brendan): a quick
+  game-mode page (Quickplay, Career, Online play, Dice golf; unbuilt ones say
+  Coming soon; Quickplay links to the course preview). **Test tab** = the Sim
+  workbench (`SimWorkbench` in `components/sim/SimView.tsx`, kept there for a
+  while): Course · Trees · Rocks · Ground ·
+  Performance (section bar, last one in localStorage `sas-sim-section`;
   each opens on first use, then stays loaded, hidden). Trees/Rocks/Ground are
   the prototype labs as self-contained pages in `src/renderer/public/sim-labs/`
   (own panels and saved settings, local three.js in `sim-labs/vendor/three`,

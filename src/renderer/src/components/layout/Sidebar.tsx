@@ -25,7 +25,7 @@ const NAV_ITEMS: Array<{ route: AppRoute; icon: string | null; label: string }> 
   { route: 'library', icon: navLibrary, label: 'Library' },
   // Shot scoring (components/scorecard/ScorecardView.tsx)
   { route: 'scorecard', icon: navScorecard, label: 'Scorecard' },
-  // Course simulator (components/sim/SimView.tsx): course generator preview for now (Sim Stage 2).
+  // Course simulator (components/sim/SimHome.tsx): game-mode page; the workbench is in Test.
   // No art icon yet: drawn like the Stream button (solid disc, symbol cut out)
   { route: 'sim', icon: null, label: 'Sim' },
   // TEMPORARY test bench (Dec 4 2026): flight engine, 3D range, course generator ports land here first

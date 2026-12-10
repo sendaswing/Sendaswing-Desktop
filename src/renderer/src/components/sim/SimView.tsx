@@ -579,7 +579,7 @@ function Row({ k, v }: { k: string; v: string }) {
 
 // ------------------------------------------------------------------ sections
 
-type SimSection = 'course' | 'trees' | 'rocks' | 'ground' | 'performance'
+export type SimSection = 'course' | 'trees' | 'rocks' | 'ground' | 'performance'
 
 const SECTIONS: { id: SimSection; label: string; icon: React.ReactNode; blurb: string }[] = [
   { id: 'course', label: 'Course', icon: <Flag size={15} />, blurb: 'Course generator: codes, holes, map and 3D, cameras, tuning' },
@@ -596,14 +596,14 @@ const LAB_PAGES: Partial<Record<SimSection, string>> = {
   ground: 'sim-labs/ground/index.html',
 }
 
-const SECTION_KEY = 'sas-sim-section'
+export const SECTION_KEY = 'sas-sim-section'
 
 /**
- * Sim tab (Dec 10 2026, Brendan: "move everything that's developed into an organized UI on the Sim
- * tab"): one bar of sections. Each section opens on first use and then stays loaded (hidden, not
+ * Sim workbench (Dec 10 2026), shown in the Test tab: one bar of sections. Brendan: keep this
+ * structure in Test for a while; the Sim tab itself is the game-mode landing page (SimHome.tsx). Each section opens on first use and then stays loaded (hidden, not
  * closed), so switching back keeps where you were.
  */
-export function SimView() {
+export function SimWorkbench() {
   const [section, setSection] = useState<SimSection>(() => {
     const saved = localStorage.getItem(SECTION_KEY) as SimSection | null
     return saved && SECTIONS.some((x) => x.id === saved) ? saved : 'course'
