@@ -502,6 +502,15 @@ Core workflows the app supports:
   presets and texture loader come from the lab itself (`kit/groundGen.js`,
   made by the same `build-kits.mjs`: rerun after changing the Ground lab).
   Texture size, blade density/radius and mesh step per tier in `COURSE_ART`.
+  **Test → Course sliders** (Dec 10 2026, Brendan): the right panel has
+  Hole & day / Tuning / **Grass**. Grass = the Ground lab's knobs (mowing
+  pattern, stripes, blades, edges, depths, a photo texture per surface),
+  `lib/sim/groundSettings.ts`, localStorage `sas-sim-ground`, blade caps
+  from the tier. Tuning → **Day, exact** = `shared/course/dayOverrides.ts`:
+  wind speed/direction, temperature (new, biome default, nothing uses it
+  yet), stimp, firmness, roll, spin grip, moisture, grass/rough, grain, laid
+  over what the day seed rolled (`withDay`); localStorage `sas-sim-day`; New
+  day clears them. Both are previews: course codes don't carry them yet.
   **Course section** (`CourseSection` in `components/sim/SimView.tsx`) is the course preview:
   code box, New course (biome/mode/9-18), New day (same layout, new
   conditions), Map (`lib/sim/drawHole.ts`) or 3D (`SimScene.ts`, plain

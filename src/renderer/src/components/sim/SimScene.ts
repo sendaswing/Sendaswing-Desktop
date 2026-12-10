@@ -11,6 +11,7 @@
 import { qualitySpec } from '../../lib/sim/quality'
 import { CourseArtKit, Forest, buildRocks } from '../../lib/sim/courseArt'
 import { CourseGround } from '../../lib/sim/courseGround'
+import type { GroundSettings } from '../../lib/sim/groundSettings'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { HoleView } from '../../lib/sim/courseTypes'
@@ -41,6 +42,7 @@ export class SimScene {
   private forest: Forest | null = null
   private ground: CourseGround
   private t0 = performance.now()
+  private trees = true
   private build = 0
   /** Called when the trees and rocks for the current hole are in (or failed). */
   onArt: ((state: 'building' | 'ready' | string) => void) | null = null
@@ -95,6 +97,7 @@ export class SimScene {
 
   setHole(h: HoleView, trees: boolean): void {
     const token = ++this.build
+    this.trees = trees
     // The forest and rocks use the kit's shared shapes: take them out before disposing the rest.
     if (this.forest) {
       this.world.remove(this.forest.group)
@@ -141,6 +144,18 @@ export class SimScene {
       console.error('[SimScene] art', err)
       if (alive()) this.onArt?.((err as Error).message || 'Could not build the trees and rocks')
     }
+  }
+
+  /** Grass sliders (Test tab). Bunker / lake depth reshapes the ground, so everything is re-seated. */
+  setGround(g: GroundSettings): void {
+    if (this.ground.apply(g) && this.hole) this.setHole(this.hole, this.trees)
+    this.invalidate()
+  }
+
+  /** The day's wind speed (blade sway). */
+  setWind(mph: number): void {
+    this.ground.setWind(mph)
+    this.invalidate()
   }
 
   setCamera(preset: SimCamera, animate = true): void {

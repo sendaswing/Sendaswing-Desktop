@@ -14,9 +14,9 @@ import { createGroundKit } from './kit/groundGen'
 import type { GroundKit } from './kit/groundGen'
 import type { CourseArt } from './quality'
 import type { HoleView } from './courseTypes'
+import { DEFAULT_GROUND } from './groundSettings'
+import type { GroundSettings } from './groundSettings'
 
-const BUNKER_DEPTH = 0.45
-const WATER_DEPTH = 1.4
 const WATER = 8
 
 /** Course biome id → the Ground lab's biome preset (Tropical uses Islands). */
@@ -31,24 +31,61 @@ export class CourseGround {
   private H = 1
   private blades: THREE.Mesh | null = null
   private biome = -1
+  private settings: GroundSettings = { ...DEFAULT_GROUND, textures: {} }
+  private windMph = 10
+  private hole: HoleView | null = null
+  private bladeKey = ''
   /** Called when a texture finishes loading (the view draws on demand). */
   onChange: (() => void) | null = null
 
   constructor(private tier: CourseArt) {
     this.kit = createGroundKit(tier.groundTex, tier.normalTex, new URL('sim-labs/ground/tex/', document.baseURI).href)
+    this.kit.groundMat.uniforms.uFogR.value.set(600, 2200)
+    this.apply(this.settings)
+  }
+
+  /**
+   * The Test tab's grass sliders. Most are shader numbers (instant); blades rebuild when their
+   * count changes. Returns true when the ground's shape changed (bunker / lake depth): the caller
+   * then calls build() again and re-seats trees and markers.
+   */
+  apply(g: GroundSettings): boolean {
+    const old = this.settings
+    this.settings = { ...g, textures: { ...g.textures } }
     const u = this.kit.groundMat.uniforms
-    u.uPattern.value = 0
-    u.uStripeW.value = 6
-    u.uStripeK.value = 0.16
-    u.uGreenW.value = 1.2
-    u.uSharp.value = 5
-    u.uWarp.value = 0.6
-    u.uNormK.value = 1
-    u.uFogR.value.set(600, 2200)
-    const b = this.kit.bladeMat.uniforms
-    b.uWind.value = 0.6
-    b.uScale.value = 1
-    if (tier.blades > 0) this.buildBlades()
+    u.uPattern.value = g.pattern
+    u.uStripeW.value = g.stripeW
+    u.uStripeK.value = g.stripeK
+    u.uGreenW.value = g.greenW
+    u.uSharp.value = g.sharp
+    u.uWarp.value = g.warp
+    u.uNormK.value = g.normalK
+    this.kit.bladeMat.uniforms.uScale.value = g.bladeScale
+    this.setWind(this.windMph)
+    const density = Math.min(g.density, this.tier.blades)
+    const radius = Math.min(g.radius, this.tier.bladeRadius)
+    const key = g.blades && density > 0 && radius > 0 ? `${density}|${radius}` : ''
+    if (key !== this.bladeKey) {
+      this.bladeKey = key
+      if (this.blades) {
+        this.group.remove(this.blades)
+        this.blades.geometry.dispose()
+        this.blades = null
+      }
+      if (key) {
+        this.buildBlades(density, radius)
+        if (this.hole) this.group.add(this.blades!)
+      }
+    }
+    if (JSON.stringify(old.textures) !== JSON.stringify(g.textures) && this.biome >= 0) this.loadTextures()
+    // A depth change needs build() again (the caller does it, so trees re-seat too).
+    return old.bunkerDepth !== g.bunkerDepth || old.waterDepth !== g.waterDepth
+  }
+
+  /** Blade sway follows the day's wind (the sway slider is the amount at 10 mph). */
+  setWind(mph: number): void {
+    this.windMph = mph
+    this.kit.bladeMat.uniforms.uWind.value = this.settings.sway * Math.max(0.15, Math.min(3, mph / 10))
   }
 
   /** Biome look: textures per surface, tints, blade heights, sky and water colours. */
@@ -64,8 +101,8 @@ export class CourseGround {
       k.bladeMat.uniforms.uH.value[i] = s.h
       k.bladeMat.uniforms.uD.value[i] = s.d
       ;(u.uFlat.value[i] as THREE.Color).setRGB(...(k.APP[i].map((v) => (v / 255) ** 2.2) as [number, number, number]))
-      k.setLayer(i, s.t).then(() => this.onChange?.(), (e) => console.warn('[CourseGround]', e))
     })
+    this.loadTextures()
     u.uMode.value = 0
     this.sky.top.setHex(b.sky[0]).convertSRGBToLinear()
     this.sky.hor.setHex(b.sky[1]).convertSRGBToLinear()
@@ -78,9 +115,20 @@ export class CourseGround {
     ;(w.uShal.value as THREE.Color).setHex(b.water[1]).convertSRGBToLinear()
   }
 
+  /** Each slot's texture: the one picked in the Test tab, else the biome's own. */
+  private loadTextures(): void {
+    const k = this.kit
+    const b = k.BIOMES.find((x) => x.id === (LAB_BIOME[this.biome] ?? 0)) ?? k.BIOMES[0]
+    b.slots.forEach((s, i) => {
+      const id = this.settings.textures[i] ?? s.t
+      k.setLayer(i, id).then(() => this.onChange?.(), (e) => console.warn('[CourseGround]', e))
+    })
+  }
+
   /** The whole surround (hole + scenery) as one turf mesh, water and blade masks. */
   build(h: HoleView): void {
     this.clearMeshes()
+    this.hole = h
     this.setBiome(h.biome)
     const k = this.kit
     const S = h.surround
@@ -155,7 +203,7 @@ export class CourseGround {
     const bun = k.softField(surf, W, H, 7, 1)
     const wat = k.softField(surf, W, H, WATER, 2)
     const elev = new Float32Array(W * H)
-    for (let i = 0; i < W * H; i++) elev[i] = el[i] / 3 - BUNKER_DEPTH * Math.min(1, bun[i] * 1.6) - WATER_DEPTH * Math.min(1, wat[i] * 1.3)
+    for (let i = 0; i < W * H; i++) elev[i] = el[i] / 3 - this.settings.bunkerDepth * Math.min(1, bun[i] * 1.6) - this.settings.waterDepth * Math.min(1, wat[i] * 1.3)
     this.elev = elev
     const bu = k.bladeMat.uniforms
     ;(bu.uElev.value as THREE.Texture | null)?.dispose()
@@ -223,9 +271,9 @@ export class CourseGround {
     if (this.blades) this.group.add(this.blades)
   }
 
-  private buildBlades(): void {
-    const cell = 1 / Math.sqrt(this.tier.blades)
-    const R = Math.ceil(this.tier.bladeRadius / cell)
+  private buildBlades(density: number, radius: number): void {
+    const cell = 1 / Math.sqrt(density)
+    const R = Math.ceil(radius / cell)
     const lat: number[] = []
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (i * i + j * j <= R * R) lat.push(i, j)
     const g = new THREE.InstancedBufferGeometry()
@@ -235,7 +283,7 @@ export class CourseGround {
     g.instanceCount = lat.length / 2
     const u = this.kit.bladeMat.uniforms
     u.uCell.value = cell
-    u.uRad.value = this.tier.bladeRadius
+    u.uRad.value = radius
     this.blades = new THREE.Mesh(g, this.kit.bladeMat)
     this.blades.frustumCulled = false
   }

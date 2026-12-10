@@ -15,6 +15,11 @@ import { drawHole } from '../../lib/sim/drawHole'
 import { SIM_CAMERAS } from './simCameras'
 import type { SimCamera } from './simCameras'
 import type { SimScene } from './SimScene'
+import { DAY_KNOBS, rolledDay, withDay } from '../../../../shared/course/dayOverrides'
+import type { DayConditions, DayKey, DayOverrides } from '../../../../shared/course/dayOverrides'
+import { COURSE_ART } from '../../lib/sim/quality'
+import { DEFAULT_GROUND, GROUND_KNOBS, GROUND_SLOTS, PATTERNS, groundLibrary, loadGround, saveGround } from '../../lib/sim/groundSettings'
+import type { GroundSettings, GroundTexture } from '../../lib/sim/groundSettings'
 
 /**
  * Sim tab — course generator preview (Sim Stage 2, Dec 2026).
@@ -55,6 +60,15 @@ const DAY_SETTINGS: { key: keyof DesignSettings; label: string; options: string[
 ]
 
 const TUNING_KEY = 'sas-sim-tuning'
+const DAY_KEY = 'sas-sim-day'
+
+function loadDay(): DayOverrides {
+  try {
+    return (JSON.parse(localStorage.getItem(DAY_KEY) ?? 'null') as DayOverrides | null) ?? {}
+  } catch {
+    return {}
+  }
+}
 const randomSeed = (): number => (crypto.getRandomValues(new Uint32Array(1))[0] || 1) >>> 0
 const hex = (n: number): string => (n >>> 0).toString(16).toUpperCase().padStart(8, '0')
 const roundAspect = (a: number): number => Math.round(a * 20) / 20
@@ -86,7 +100,11 @@ function CourseSection({ active }: { active: boolean }) {
   const [showFeatures, setShowFeatures] = useState(true)
   const [view, setView] = useState<'map' | '3d'>('map')
   const [camera, setCamera] = useState<SimCamera>('overhead')
-  const [panel, setPanel] = useState<'facts' | 'tune'>('facts')
+  const [panel, setPanel] = useState<'facts' | 'tune' | 'grass'>('facts')
+  const [day, setDay] = useState<DayOverrides>(loadDay)
+  const [ground, setGround] = useState<GroundSettings>(loadGround)
+  useEffect(() => localStorage.setItem(DAY_KEY, JSON.stringify(day)), [day])
+  useEffect(() => saveGround(ground), [ground])
   const [tuning, setTuning] = useState<GenTuning>(loadTuning)
   // What the holes are built with (the sliders apply a moment after they stop moving).
   const [applied, setApplied] = useState<GenTuning>(tuning)
@@ -195,6 +213,8 @@ function CourseSection({ active }: { active: boolean }) {
         return
       }
       setCode(designCode({ ...d, conditionsSeed: randomSeed() }))
+      // A new day shows what the new seed rolled, so the exact day sliders go back to "rolled".
+      setDay({})
     } catch (e) {
       setError((e as Error).message)
     }
@@ -305,7 +325,7 @@ function CourseSection({ active }: { active: boolean }) {
             </div>
           )}
           {hole && view === 'map' && <HoleMap hole={hole} trees={showTrees} features={showFeatures} />}
-          {hole && view === '3d' && <Hole3D hole={hole} trees={showTrees} camera={camera} />}
+          {hole && view === '3d' && <Hole3D hole={hole} trees={showTrees} camera={camera} ground={ground} windMph={withDay(rolledDay(hole.conditions, hole.biome), day).windMph} />}
           {hole && view === '3d' && (
             <div className="absolute top-3 left-3 flex gap-1 bg-black/45 rounded p-1">
               {SIM_CAMERAS.map((c) => (
@@ -325,21 +345,28 @@ function CourseSection({ active }: { active: boolean }) {
         {/* Facts / tuning */}
         <div className="w-[300px] shrink-0 border-l border-gold-500/10 flex flex-col min-h-0">
           <div className="flex border-b border-gold-500/10 shrink-0">
-            {(['facts', 'tune'] as const).map((p) => (
+            {(['facts', 'tune', 'grass'] as const).map((p) => (
               <button
                 key={p}
                 onClick={() => setPanel(p)}
                 className={`flex-1 text-xs py-2 ${panel === p ? 'text-gold-200 border-b-2 border-gold-400' : 'text-white/50 hover:text-white/80'}`}
               >
-                {p === 'facts' ? 'Hole & day' : 'Tuning'}
+                {p === 'facts' ? 'Hole & day' : p === 'tune' ? 'Tuning' : 'Grass'}
               </button>
             ))}
           </div>
           <div className="flex-1 overflow-y-auto p-4 text-xs flex flex-col gap-4" data-no-global-hotkeys>
             {panel === 'facts' ? (
-              <Facts course={course} hole={hole} />
+              <Facts course={course} hole={hole} day={day} />
+            ) : panel === 'tune' ? (
+              design && (
+                <TuningPanel
+                  design={design} setDesign={setDesign} tuning={tuning} setTuning={setTuning} newDay={newDay}
+                  rolled={hole ? rolledDay(hole.conditions, hole.biome) : null} day={day} setDay={setDay}
+                />
+              )
             ) : (
-              design && <TuningPanel design={design} setDesign={setDesign} tuning={tuning} setTuning={setTuning} newDay={newDay} />
+              <GrassPanel ground={ground} setGround={setGround} />
             )}
           </div>
         </div>
@@ -348,19 +375,20 @@ function CourseSection({ active }: { active: boolean }) {
   )
 }
 
-function Facts({ course, hole }: { course: CourseInfo | null; hole: HoleView | undefined }) {
-  const c = hole?.conditions
+function Facts({ course, hole, day }: { course: CourseInfo | null; hole: HoleView | undefined; day: DayOverrides }) {
+  const c = hole ? withDay(rolledDay(hole.conditions, hole.biome), day) : undefined
+  const cc = course ? { ...course.conditions, ...pick(day, ['stimp', 'greenFirmness', 'fairwayFirmness', 'fairwaySpeed', 'spinGrip']) } : null
   return (
     <>
       {course && (
         <Section title="Course">
           <Row k="Generator" v={course.generation >= 6 ? 'Sendaswing (generation 6)' : 'Birdies (generation 5)'} />
-          <Row k="Day" v={course.conditions.name} />
-          <Row k="Green speed" v={`Stimp ${course.conditions.stimp}`} />
-          <Row k="Green firm" v={course.conditions.greenFirmness.toFixed(2)} />
-          <Row k="Fairway firm" v={course.conditions.fairwayFirmness.toFixed(2)} />
-          <Row k="Fairway roll" v={`× ${course.conditions.fairwaySpeed.toFixed(2)}`} />
-          <Row k="Spin grip" v={`× ${course.conditions.spinGrip.toFixed(2)}`} />
+          <Row k="Day" v={course.conditions.name + (Object.keys(day).length ? ' (set by hand)' : '')} />
+          <Row k="Green speed" v={`Stimp ${cc!.stimp}`} />
+          <Row k="Green firm" v={cc!.greenFirmness.toFixed(2)} />
+          <Row k="Fairway firm" v={cc!.fairwayFirmness.toFixed(2)} />
+          <Row k="Fairway roll" v={`× ${cc!.fairwaySpeed.toFixed(2)}`} />
+          <Row k="Spin grip" v={`× ${cc!.spinGrip.toFixed(2)}`} />
           {course.islandHole >= 0 && <Row k="Island green" v={`Hole ${course.islandHole + 1}`} />}
         </Section>
       )}
@@ -379,6 +407,7 @@ function Facts({ course, hole }: { course: CourseInfo | null; hole: HoleView | u
           </Section>
           <Section title="Today on this hole">
             <Row k="Wind" v={`${c.windMph} mph from ${c.windFromDeg}°`} />
+            <Row k="Temperature" v={`${c.tempF}°F`} />
             <Row k="Stimp" v={String(c.stimp)} />
             <Row k="Firmness" v={String(c.firmness)} />
             <Row k="Green firm" v={c.greenFirmness.toFixed(2)} />
@@ -403,13 +432,16 @@ function Facts({ course, hole }: { course: CourseInfo | null; hole: HoleView | u
 }
 
 function TuningPanel({
-  design, setDesign, tuning, setTuning, newDay,
+  design, setDesign, tuning, setTuning, newDay, rolled, day, setDay,
 }: {
   design: DesignSettings
   setDesign: (c: Partial<DesignSettings>) => void
   tuning: GenTuning
   setTuning: (t: GenTuning) => void
   newDay: () => void
+  rolled: DayConditions | null
+  day: DayOverrides
+  setDay: (d: DayOverrides) => void
 }) {
   const groups = [...new Set(TUNING_KNOBS.map((k) => k.group))]
   return (
@@ -432,6 +464,7 @@ function TuningPanel({
           <ChoiceRow key={s.key} label={s.label} options={s.options} value={design[s.key] as number} onChange={(v) => setDesign({ [s.key]: v })} />
         ))}
       </Section>
+      {rolled && <DaySliders rolled={rolled} day={day} setDay={setDay} />}
       <div className="flex items-center justify-between">
         <div className="text-[11px] uppercase tracking-[0.14em] text-gold-500/80">Generator tuning</div>
         <Btn onClick={() => setTuning({ ...DEFAULT_TUNING })} title="Back to the numbers course codes use">
@@ -462,6 +495,160 @@ function TuningPanel({
           ))}
         </Section>
       ))}
+    </>
+  )
+}
+
+function pick(o: DayOverrides, keys: DayKey[]): DayOverrides {
+  const out: DayOverrides = {}
+  for (const k of keys) if (o[k] !== undefined) out[k] = o[k]
+  return out
+}
+
+/**
+ * Exact day sliders. "New day" rolls these from the day seed; moving one sets it by hand for every
+ * hole (gold), the ↺ puts it back to what the seed rolled. A preview: course codes don't carry them yet.
+ */
+function DaySliders({ rolled, day, setDay }: { rolled: DayConditions; day: DayOverrides; setDay: (d: DayOverrides) => void }) {
+  const any = Object.keys(day).length > 0
+  return (
+    <>
+      <div className="flex items-center justify-between">
+        <div className="text-[11px] uppercase tracking-[0.14em] text-gold-500/80">Day, exact</div>
+        {any && (
+          <Btn onClick={() => setDay({})} title="Back to what the day seed rolled">
+            <RotateCcw size={12} /> Rolled day
+          </Btn>
+        )}
+      </div>
+      <div className="text-[11px] text-white/40 leading-relaxed -mt-2">
+        New day rolls firmness, green speed, roll, spin grip, and each hole's wind and grain. Move a slider to set it by hand for every hole.
+      </div>
+      {DAY_KNOBS.map((k) => {
+        const set = day[k.key] !== undefined
+        const v = (set ? day[k.key] : rolled[k.key]) ?? 0
+        const shown = rolled[k.key] === null && !set ? 'none' : `${fmt(v, k.step)}${k.unit ? ' ' + k.unit : ''}`
+        return (
+          <label key={k.key} className="flex flex-col gap-0.5">
+            <span className="flex justify-between gap-2 items-center">
+              <span className={set ? 'text-amber-200' : 'text-white/60'}>{k.label}</span>
+              <span className="flex items-center gap-1">
+                <span className="font-mono text-white/80">{shown}</span>
+                {set && (
+                  <button
+                    onClick={(e) => {
+                      e.preventDefault()
+                      const next = { ...day }
+                      delete next[k.key]
+                      setDay(next)
+                    }}
+                    title="Back to the rolled value"
+                    className="text-white/50 hover:text-white"
+                  >
+                    <RotateCcw size={11} />
+                  </button>
+                )}
+              </span>
+            </span>
+            <input
+              type="range" min={k.min} max={k.max} step={k.step} value={v}
+              onChange={(e) => setDay({ ...day, [k.key]: Number(e.target.value) })}
+              className={set ? 'accent-[#e2bd6a]' : 'accent-[#6b7d6b]'}
+            />
+          </label>
+        )
+      })}
+    </>
+  )
+}
+
+/** The Ground lab's grass sliders and texture pickers, on the course 3D view. */
+function GrassPanel({ ground, setGround }: { ground: GroundSettings; setGround: (g: GroundSettings) => void }) {
+  const tier = COURSE_ART[getQuality()]
+  const [lib, setLib] = useState<GroundTexture[]>([])
+  useEffect(() => {
+    groundLibrary().then(setLib, () => setLib([]))
+  }, [])
+  const groups = [...new Set(GROUND_KNOBS.map((k) => k.group))]
+  const capOf = (key: string): number | null => (key === 'density' ? tier.blades : key === 'radius' ? tier.bladeRadius : null)
+  const byGroup: Record<string, GroundTexture[]> = {}
+  lib.forEach((t) => (byGroup[t.group] ??= []).push(t))
+  return (
+    <>
+      <div className="flex items-center justify-between">
+        <div className="text-[11px] text-white/40 leading-relaxed">Shows in the 3D view. Same knobs as the Ground lab.</div>
+        <Btn onClick={() => setGround({ ...DEFAULT_GROUND, textures: {} })} title="Back to the defaults">
+          <RotateCcw size={12} /> Defaults
+        </Btn>
+      </div>
+      <Section title="Mowing">
+        <div className="flex items-center gap-2">
+          <span className="w-24 shrink-0 text-white/40">Fairway pattern</span>
+          <select value={ground.pattern} onChange={(e) => setGround({ ...ground, pattern: Number(e.target.value) })} className={`${selectCls} flex-1 min-w-0`}>
+            {PATTERNS.map((p, i) => (
+              <option key={i} value={i}>{p}</option>
+            ))}
+          </select>
+        </div>
+      </Section>
+      {groups.map((g) => (
+        <Section key={g} title={g}>
+          {g === 'Grass blades' && (
+            <label className="flex items-center gap-2 text-white/60">
+              <input type="checkbox" checked={ground.blades && tier.blades > 0} disabled={tier.blades === 0} onChange={(e) => setGround({ ...ground, blades: e.target.checked })} />
+              {tier.blades === 0 ? 'Grass blades (off on this quality)' : 'Grass blades near the camera'}
+            </label>
+          )}
+          {GROUND_KNOBS.filter((k) => k.group === g).map((k) => {
+            const cap = capOf(k.key)
+            const max = cap === null ? k.max : Math.max(k.min, Math.min(k.max, cap))
+            const v = Math.min(ground[k.key], max)
+            return (
+              <label key={k.key} className="flex flex-col gap-0.5">
+                <span className="flex justify-between gap-2">
+                  <span className={ground[k.key] !== DEFAULT_GROUND[k.key] ? 'text-amber-200' : 'text-white/60'}>
+                    {k.label}
+                    {cap !== null && <span className="text-white/35"> (max {max} on this quality)</span>}
+                  </span>
+                  <span className="font-mono text-white/80">{fmt(v, k.step)}{k.unit ? ' ' + k.unit : ''}</span>
+                </span>
+                <input
+                  type="range" min={k.min} max={max} step={k.step} value={v}
+                  onChange={(e) => setGround({ ...ground, [k.key]: Number(e.target.value) })}
+                  className="accent-[#e2bd6a]"
+                />
+              </label>
+            )
+          })}
+        </Section>
+      ))}
+      <Section title="Grass and ground textures">
+        <div className="text-[11px] text-white/40 leading-relaxed">Pick a photo texture per surface. Biome = the biome's own choice.</div>
+        {GROUND_SLOTS.map((name, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <span className={`w-24 shrink-0 ${ground.textures[i] ? 'text-amber-200' : 'text-white/40'}`}>{name}</span>
+            <select
+              value={ground.textures[i] ?? ''}
+              onChange={(e) => {
+                const textures = { ...ground.textures }
+                if (e.target.value) textures[i] = e.target.value
+                else delete textures[i]
+                setGround({ ...ground, textures })
+              }}
+              className={`${selectCls} flex-1 min-w-0`}
+            >
+              <option value="">Biome</option>
+              {Object.entries(byGroup).map(([group, list]) => (
+                <optgroup key={group} label={group}>
+                  {list.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+        ))}
+      </Section>
     </>
   )
 }
@@ -519,7 +706,7 @@ function HoleMap({ hole, trees, features }: { hole: HoleView; trees: boolean; fe
 }
 
 /** three.js view; the scene (and three.js itself) loads only when 3D is first opened. */
-function Hole3D({ hole, trees, camera }: { hole: HoleView; trees: boolean; camera: SimCamera }) {
+function Hole3D({ hole, trees, camera, ground, windMph }: { hole: HoleView; trees: boolean; camera: SimCamera; ground: GroundSettings; windMph: number }) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<SimScene | null>(null)
   const [ready, setReady] = useState(false)
@@ -536,6 +723,13 @@ function Hole3D({ hole, trees, camera }: { hole: HoleView; trees: boolean; camer
       scene.current = null
     }
   }, [])
+  // Ground settings first, so a new hole is built with them.
+  useEffect(() => {
+    if (ready) scene.current?.setGround(ground)
+  }, [ready, ground])
+  useEffect(() => {
+    if (ready) scene.current?.setWind(windMph)
+  }, [ready, windMph])
   useEffect(() => {
     if (ready) scene.current?.setHole(hole, trees)
   }, [ready, hole, trees])
