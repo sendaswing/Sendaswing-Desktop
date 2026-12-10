@@ -28,3 +28,26 @@ the woods may sit lower; edge trees always keep the room.
 Notes: double doglegs on par 5s roughly doubled; par 4 doubles are new (long par 4s
 only). Desert par 5s are often straight because the validator rejects doglegs that
 cut across rocky washes. Islands takes the most retries (short-hitter landing check).
+
+## Round 2 (Dec 10 2026, generation 6 changed in place)
+
+Same run (4 courses × 18 holes, every biome and mode, 1,080 holes per generation).
+Generation 5 unchanged. Generation 6: every hole passes the bot; 1 safe-version
+fallback (Islands); average tries 1.27; ~0.55 s per hole.
+
+| Biome | Par 4 dogleg | Par 5 dogleg | Par 5 double | Features / hole | Most common features | Near-90° holes |
+|---|---|---|---|---|---|---|
+| Parkland | 53% (was 76%) | 69% (91%) | 22% (50%) | 0.93 | feature tree, grove, rocks, swamp | 2 of 216 |
+| Mountain | 60% (79%) | 47% (97%) | 16% (44%) | 0.89 | rocks, feature tree, grove | 0 of 216 |
+| Plains | 43% (56%) | 63% (78%) | 13% (47%) | 0.97 | feature tree, rocks, grove, swamp, lake | 1 of 216 |
+| Islands | 43% (71%) | 44% (78%) | 28% (47%) | 0.89 | feature tree, rocks, grove | 0 of 216 |
+| Desert | 41% (56%) | 47% (53%) | 16% (19%) | 0.90 | rocks, feature tree | 2 of 216 |
+
+Fairway styles on par 4s and 5s: classic 36%, landing zones 38%, wide open 19%,
+target fairways 8%. Lakes along the hole: 30 of 1,080 holes.
+
+Tuning notes: near-90° doglegs come out at ~0.5% of holes against the 1-in-36 draw,
+because the short-hitter check rejects many of them and the retry picks another
+layout. Target fairways (8% vs 15% drawn) lose to the same check. Raise
+`hairpinChance` / `styleTarget` in tuning.ts, or loosen the check for those holes,
+if they should show up more.
