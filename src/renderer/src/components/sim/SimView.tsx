@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Box, Copy, Dices, Flag, Loader2, Map as MapIcon, RotateCcw, Sparkles, Sun, Trees } from 'lucide-react'
+import { Box, Copy, Dices, Flag, Gauge, Layers, Loader2, Map as MapIcon, Mountain, RotateCcw, Sparkles, Sun, Trees } from 'lucide-react'
+import { PerformancePanel } from './PerformancePanel'
 import { DESIGN_BIOMES, designCode, makeDesign, parseDesignCode } from '../../../../shared/course/codes'
 import { getBiome } from '../../../../shared/course/biomes'
 import { CourseMode } from '../../../../shared/course/types'
@@ -69,7 +70,7 @@ function loadTuning(): GenTuning {
   }
 }
 
-export function SimView() {
+function CourseSection({ active }: { active: boolean }) {
   const [biome, setBiome] = useState<BiomeId>(DESIGN_BIOMES[0])
   const [mode, setMode] = useState<CourseMode>(CourseMode.Normal)
   const [count, setCount] = useState(9)
@@ -199,7 +200,7 @@ export function SimView() {
 
   // C cycles the cameras in 3D.
   useEffect(() => {
-    if (view !== '3d') return
+    if (view !== '3d' || !active) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'c' && e.key !== 'C') return
       if ((e.target as HTMLElement | null)?.closest?.('input, select, textarea')) return
@@ -207,7 +208,7 @@ export function SimView() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view])
+  }, [view, active])
 
   const totalYards = Object.values(holes).reduce((s, h) => s + h.yards, 0)
 
@@ -574,4 +575,79 @@ function Row({ k, v }: { k: string; v: string }) {
       <span className="text-white/85">{v}</span>
     </div>
   )
+}
+
+// ------------------------------------------------------------------ sections
+
+type SimSection = 'course' | 'trees' | 'rocks' | 'ground' | 'performance'
+
+const SECTIONS: { id: SimSection; label: string; icon: React.ReactNode; blurb: string }[] = [
+  { id: 'course', label: 'Course', icon: <Flag size={15} />, blurb: 'Course generator: codes, holes, map and 3D, cameras, tuning' },
+  { id: 'trees', label: 'Trees', icon: <Trees size={15} />, blurb: 'Tree generator: species, detail levels, billboards, forest lab, collision export' },
+  { id: 'rocks', label: 'Rocks', icon: <Mountain size={15} />, blurb: 'Rock generator: shapes, rock and cover textures, catalog, collision export' },
+  { id: 'ground', label: 'Ground', icon: <Layers size={15} />, blurb: 'Ground and grass lab: surface textures, mowing stripes, bunker rakes, grass blades' },
+  { id: 'performance', label: 'Performance', icon: <Gauge size={15} />, blurb: 'Generator speed and graphics card facts' },
+]
+
+/** The labs are self-contained pages in public/sim-labs/ (each with its own panels and saved settings). */
+const LAB_PAGES: Partial<Record<SimSection, string>> = {
+  trees: 'sim-labs/trees/index.html',
+  rocks: 'sim-labs/rocks/index.html',
+  ground: 'sim-labs/ground/index.html',
+}
+
+const SECTION_KEY = 'sas-sim-section'
+
+/**
+ * Sim tab (Dec 10 2026, Brendan: "move everything that's developed into an organized UI on the Sim
+ * tab"): one bar of sections. Each section opens on first use and then stays loaded (hidden, not
+ * closed), so switching back keeps where you were.
+ */
+export function SimView() {
+  const [section, setSection] = useState<SimSection>(() => {
+    const saved = localStorage.getItem(SECTION_KEY) as SimSection | null
+    return saved && SECTIONS.some((x) => x.id === saved) ? saved : 'course'
+  })
+  const [opened, setOpened] = useState<Set<SimSection>>(() => new Set([section]))
+  const pick = (id: SimSection): void => {
+    setSection(id)
+    setOpened((o) => (o.has(id) ? o : new Set(o).add(id)))
+    localStorage.setItem(SECTION_KEY, id)
+  }
+  const current = SECTIONS.find((x) => x.id === section)!
+  return (
+    <div className="h-full w-full flex flex-col bg-forest-950 text-white/85 overflow-hidden">
+      <div className="flex items-center gap-1 px-3 pt-2 border-b border-gold-500/20 bg-forest-900">
+        {SECTIONS.map((x) => (
+          <button
+            key={x.id}
+            onClick={() => pick(x.id)}
+            title={x.blurb}
+            className={
+              'flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-t-md border border-b-0 ' +
+              (x.id === section ? 'bg-forest-950 border-gold-500/30 text-gold-200 font-semibold' : 'border-transparent text-white/60 hover:text-white/90')
+            }
+          >
+            {x.icon}
+            {x.label}
+          </button>
+        ))}
+        <span className="ml-auto text-xs text-white/40 pb-1.5 truncate">{current.blurb}</span>
+      </div>
+      <div className="relative flex-1 min-h-0">
+        {SECTIONS.filter((x) => opened.has(x.id)).map((x) => (
+          <div key={x.id} className="absolute inset-0" style={{ visibility: x.id === section ? 'visible' : 'hidden' }}>
+            {x.id === 'course' && <CourseSection active={section === 'course'} />}
+            {x.id === 'performance' && <PerformancePanel />}
+            {LAB_PAGES[x.id] && <LabFrame page={LAB_PAGES[x.id]!} title={x.label} />}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function LabFrame({ page, title }: { page: string; title: string }) {
+  const src = new URL(page, document.baseURI).href
+  return <iframe src={src} title={title} className="absolute inset-0 w-full h-full border-0 bg-black" />
 }

@@ -459,7 +459,17 @@ Core workflows the app supports:
   islands or a short carry, par 5 big safe island vs small shortcut island,
   islets, beaches (sand at the shore is allowed on gen 6 Islands), palm
   clumps, raised tees (`islandTeeLift`); knobs in the Islands tuning group.
-  **Sim tab** (`components/sim/SimView.tsx`) is the course preview for now:
+  **Sim tab sections** (Dec 10 2026, Brendan): Course · Trees · Rocks · Ground ·
+  Performance (bar in `SimView`, last one in localStorage `sas-sim-section`;
+  each opens on first use, then stays loaded, hidden). Trees/Rocks/Ground are
+  the prototype labs as self-contained pages in `src/renderer/public/sim-labs/`
+  (own panels and saved settings, local three.js in `sim-labs/vendor/three`,
+  CC0 + old Birdies textures in each `tex/`, ~65 MB; bake scripts in
+  `tools/sim-labs/`). The Ground lab's `gen.js` is the course generator
+  bundled by `node tools/sim-labs/build-gen.mjs`: rerun after generator
+  changes. Performance = `PerformancePanel.tsx` (generator speed per biome,
+  graphics card facts).
+  **Course section** (`CourseSection` in `components/sim/SimView.tsx`) is the course preview:
   code box, New course (biome/mode/9-18), New day (same layout, new
   conditions), Map (`lib/sim/drawHole.ts`) or 3D (`SimScene.ts`, plain
   three.js, lazy loaded, render on demand; cameras in `simCameras.ts`:
