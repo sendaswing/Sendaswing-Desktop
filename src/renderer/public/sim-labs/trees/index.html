@@ -102,6 +102,10 @@ td{padding:5px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:ri
       <label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="lodCol"> Colour trees by detail level (red full, yellow lite, blue impostor)</label>
       <p class="note">Trees are the current species in several seeds, randomly turned, scaled and tinted. Close trees draw the full mesh, then the lite mesh, then the 3-angle impostor; past the draw distance nothing is drawn. Try the tee box at eye height, then walk the hole and watch where the swaps start to show.</p>
     </div>
+    <h2>Build profile</h2>
+    <p class="note">Save this tree as a type for your own courses. Pick saved types in Sim → Quickplay → Advanced (up to 12 per course); the course code carries them.</p>
+    <div class="seed"><input id="bpName" type="text" maxlength="40" placeholder="Name" aria-label="Name for this tree type" style="width:auto;flex:1"><button class="btn" id="bpSave">Save tree</button></div>
+    <p class="note" id="bpNote"></p>
     <h2>Collision</h2>
     <p class="note">Hard capsules follow the trunk and the thick part of the main branches; the canopy is one to four soft convex hulls the ball can rattle through. Same JSON layout as the rock generator, plus capsules. Open the Collision view to see them.</p>
     <div id="colCtl"></div>
@@ -568,6 +572,19 @@ SAS.loop(renderer,t=>{controls.update();if(lastT)ftimes.push(t-lastT);lastT=t;if
  renderer.render(scene,camera);frames++;if(t-fpsT>1000){fps=frames*1000/(t-fpsT);frames=0;fpsT=t;if(state.mode==='forest')updateTag()}});
 chips();syncSliders();syncSel();run();
 window.__tree={state,get cur(){return cur},renderer,rebuild,layout};
+
+// ---------- build profile (Dec 10 2026): save this tree as a type for course codes ----------
+{
+  const BL=await import('../buildLibrary.js');
+  const note=()=>{const n=BL.readLibrary().trees.length;document.getElementById('bpNote').textContent=n?`${n} tree type${n===1?'':'s'} saved.`:'No tree types saved yet.'};
+  note();
+  document.getElementById('bpSave').onclick=()=>{
+    const el=document.getElementById('bpName');const preset=SPECIES[state.species];
+    BL.saveType('trees',el.value||preset.name,state.species,state.p,preset);el.value='';note();
+    const b=document.getElementById('bpSave');b.textContent='Saved';setTimeout(()=>b.textContent='Save tree',1200);
+  };
+  window.addEventListener('storage',e=>{if(e.key==='sas-build-library')note()});
+}
 }
 </script>
 </body>

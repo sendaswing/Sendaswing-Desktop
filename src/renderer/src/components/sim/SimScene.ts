@@ -15,6 +15,7 @@ import type { GroundSettings } from '../../lib/sim/groundSettings'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { HoleView } from '../../lib/sim/courseTypes'
+import type { CourseLook } from '../../../../shared/course/courseCode'
 
 import type { SimCamera } from './simCameras'
 
@@ -43,6 +44,7 @@ export class SimScene {
   private ground: CourseGround
   private t0 = performance.now()
   private trees = true
+  private look: CourseLook | undefined
   private build = 0
   /** Called when the trees and rocks for the current hole are in (or failed). */
   onArt: ((state: 'building' | 'ready' | string) => void) | null = null
@@ -95,9 +97,10 @@ export class SimScene {
     this.renderer.domElement.remove()
   }
 
-  setHole(h: HoleView, trees: boolean): void {
+  setHole(h: HoleView, trees: boolean, look?: CourseLook): void {
     const token = ++this.build
     this.trees = trees
+    if (look) this.look = look
     // The forest and rocks use the kit's shared shapes: take them out before disposing the rest.
     if (this.forest) {
       this.world.remove(this.forest.group)
@@ -118,7 +121,7 @@ export class SimScene {
 
   private async buildArt(h: HoleView, trees: boolean, token: number): Promise<void> {
     const alive = (): boolean => token === this.build
-    this.kit.useCourse(h.layoutSeed)
+    this.kit.useCourse(h.layoutSeed, this.look)
     this.onArt?.('building')
     try {
       const ground = (x: number, z: number): number => this.groundAt(x, z)

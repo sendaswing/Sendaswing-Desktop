@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Copy, Dices, Flag, Gauge, Layers, Loader2, Map as MapIcon, Mountain, RotateCcw, Sparkles, Sun, Trees } from 'lucide-react'
 import { PerformancePanel } from './PerformancePanel'
 import { QUALITY_TIERS, getQuality, setQuality } from '../../lib/sim/quality'
 import type { QualityTier } from '../../lib/sim/quality'
-import { DESIGN_BIOMES, designCode, makeDesign, parseDesignCode } from '../../../../shared/course/codes'
+import { DESIGN_BIOMES, designCode, makeDesign } from '../../../../shared/course/codes'
 import { getBiome } from '../../../../shared/course/biomes'
 import { CourseMode } from '../../../../shared/course/types'
 import type { BiomeId, DesignSettings } from '../../../../shared/course/types'
@@ -18,7 +18,9 @@ import type { SimScene } from './SimScene'
 import { DAY_KNOBS, rolledDay, withDay } from '../../../../shared/course/dayOverrides'
 import type { DayConditions, DayKey, DayOverrides } from '../../../../shared/course/dayOverrides'
 import { COURSE_ART } from '../../lib/sim/quality'
-import { DEFAULT_GROUND, GROUND_KNOBS, GROUND_SLOTS, PATTERNS, groundLibrary, loadGround, saveGround } from '../../lib/sim/groundSettings'
+import { DEFAULT_GROUND, GROUND_KNOBS, GROUND_SLOTS, PATTERNS, groundFromBag, groundLibrary, groundToBag } from '../../lib/sim/groundSettings'
+import { courseCode, emptyLook, parseCourseCode } from '../../../../shared/course/courseCode'
+import type { CourseLook, FullCourse } from '../../../../shared/course/courseCode'
 import type { GroundSettings, GroundTexture } from '../../lib/sim/groundSettings'
 
 /**
@@ -40,7 +42,7 @@ const MODES: { mode: CourseMode; label: string }[] = [
 ]
 
 /** Course settings (shape the layout) and day settings (conditions only), with their choices in order. */
-const COURSE_SETTINGS: { key: keyof DesignSettings; label: string; options: string[] }[] = [
+export const COURSE_SETTINGS: { key: keyof DesignSettings; label: string; options: string[] }[] = [
   { key: 'length', label: 'Length', options: ['Balanced', 'Shorter', 'Longer'] },
   { key: 'character', label: 'Character', options: ['Balanced', 'Open, running', 'Strategic', 'Demanding'] },
   { key: 'terrain', label: 'Terrain', options: ['Default', 'Gentle', 'Rolling', 'Dramatic'] },
@@ -49,7 +51,7 @@ const COURSE_SETTINGS: { key: keyof DesignSettings; label: string; options: stri
   { key: 'trees', label: 'Trees', options: ['Default', 'Less', 'More', 'None'] },
   { key: 'islands', label: 'Island greens', options: ['Default', 'Off', 'Featured'] },
 ]
-const DAY_SETTINGS: { key: keyof DesignSettings; label: string; options: string[] }[] = [
+export const DAY_SETTINGS: { key: keyof DesignSettings; label: string; options: string[] }[] = [
   { key: 'firmness', label: 'Firmness', options: ['Default', 'Softer', 'Firmer'] },
   { key: 'speed', label: 'Green speed', options: ['Default', 'Slower', 'Faster'] },
   { key: 'wind', label: 'Wind', options: ['Default', 'Calmer', 'Windier'] },
@@ -60,17 +62,31 @@ const DAY_SETTINGS: { key: keyof DesignSettings; label: string; options: string[
 ]
 
 const TUNING_KEY = 'sas-sim-tuning'
-const DAY_KEY = 'sas-sim-day'
+/** The course on screen (a full code); the Sim tab's design menu leaves its new code here too. */
+export const SIM_CODE_KEY = 'sas-sim-code'
 
-function loadDay(): DayOverrides {
+function startCode(): string {
+  const saved = localStorage.getItem(SIM_CODE_KEY)
+  if (saved) {
+    try {
+      parseCourseCode(saved)
+      return saved
+    } catch {
+      /* fall through */
+    }
+  }
+  return newCode(DESIGN_BIOMES[0], CourseMode.Normal, 9)
+}
+
+function readCode(code: string): FullCourse | null {
   try {
-    return (JSON.parse(localStorage.getItem(DAY_KEY) ?? 'null') as DayOverrides | null) ?? {}
+    return parseCourseCode(code)
   } catch {
-    return {}
+    return null
   }
 }
-const randomSeed = (): number => (crypto.getRandomValues(new Uint32Array(1))[0] || 1) >>> 0
-const hex = (n: number): string => (n >>> 0).toString(16).toUpperCase().padStart(8, '0')
+export const randomSeed = (): number => (crypto.getRandomValues(new Uint32Array(1))[0] || 1) >>> 0
+export const hex = (n: number): string => (n >>> 0).toString(16).toUpperCase().padStart(8, '0')
 const roundAspect = (a: number): number => Math.round(a * 20) / 20
 
 function newCode(biome: BiomeId, mode: CourseMode, count: number): string {
@@ -90,7 +106,7 @@ function CourseSection({ active }: { active: boolean }) {
   const [biome, setBiome] = useState<BiomeId>(DESIGN_BIOMES[0])
   const [mode, setMode] = useState<CourseMode>(CourseMode.Normal)
   const [count, setCount] = useState(9)
-  const [code, setCode] = useState(() => newCode(DESIGN_BIOMES[0], CourseMode.Normal, 9))
+  const [code, setCode] = useState(startCode)
   const [typed, setTyped] = useState(code)
   const [course, setCourse] = useState<CourseInfo | null>(null)
   const [holes, setHoles] = useState<Record<number, HoleView>>({})
@@ -101,10 +117,47 @@ function CourseSection({ active }: { active: boolean }) {
   const [view, setView] = useState<'map' | '3d'>('map')
   const [camera, setCamera] = useState<SimCamera>('overhead')
   const [panel, setPanel] = useState<'facts' | 'tune' | 'grass'>('facts')
-  const [day, setDay] = useState<DayOverrides>(loadDay)
-  const [ground, setGround] = useState<GroundSettings>(loadGround)
-  useEffect(() => localStorage.setItem(DAY_KEY, JSON.stringify(day)), [day])
-  useEffect(() => saveGround(ground), [ground])
+  // The code carries everything (layout, day, grass, tree and rock types). Any change = a new code.
+  const full = readCode(code)
+  const genCode = full ? designCode(full.design) : code
+  const day: DayOverrides = full?.day ?? {}
+  const look: CourseLook = full?.look ?? emptyLook()
+  const groundKey = JSON.stringify(look.ground)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const ground: GroundSettings = useMemo(() => groundFromBag(look.ground), [groundKey])
+  const edit = useCallback(
+    (change: (f: FullCourse) => FullCourse) => {
+      const f = readCode(code)
+      if (!f) return
+      try {
+        setCode(courseCode(change(f)))
+        setError(null)
+      } catch (e) {
+        setError((e as Error).message)
+      }
+    },
+    [code],
+  )
+  const setDay = useCallback((d: DayOverrides) => edit((f) => ({ ...f, day: d })), [edit])
+  const setGround = useCallback((g: GroundSettings) => edit((f) => ({ ...f, look: { ...f.look, ground: groundToBag(g) } })), [edit])
+  useEffect(() => {
+    localStorage.setItem(SIM_CODE_KEY, code)
+    setTyped(code)
+  }, [code])
+  // The Sim tab's design menu can hand over a new code while this section is open.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent): void => {
+      if (e.key === SIM_CODE_KEY && e.newValue && e.newValue !== code && readCode(e.newValue)) setCode(e.newValue)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [code])
+  useEffect(() => {
+    if (!active) return
+    const saved = localStorage.getItem(SIM_CODE_KEY)
+    if (saved && saved !== code && readCode(saved)) setCode(saved)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active])
   const [tuning, setTuning] = useState<GenTuning>(loadTuning)
   // What the holes are built with (the sliders apply a moment after they stop moving).
   const [applied, setApplied] = useState<GenTuning>(tuning)
@@ -147,11 +200,10 @@ function CourseSection({ active }: { active: boolean }) {
     setCourse(null)
     setHoles({})
     setError(null)
-    loadCourse(code, tuningArg)
+    loadCourse(genCode, tuningArg)
       .then(async (info) => {
         if (run.current !== token) return
         setCourse(info)
-        setTyped(info.code)
         setSelected((s) => Math.min(s, info.pars.length - 1))
         for (let i = 0; i < info.pars.length; i++) {
           const h = await loadHole(info.code, i, aspectRef.current, tuningArg)
@@ -161,7 +213,7 @@ function CourseSection({ active }: { active: boolean }) {
       })
       .catch((e: Error) => run.current === token && setError(e.message))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code, applied])
+  }, [genCode, applied])
 
   // A new screen shape: rebuild the scenery of the hole on screen (the hole itself is cached).
   const hole = holes[selected]
@@ -175,30 +227,13 @@ function CourseSection({ active }: { active: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aspect, selected, course, hole])
 
-  let design: DesignSettings | null = null
-  try {
-    design = parseDesignCode(code)
-  } catch {
-    design = null
-  }
+  const design: DesignSettings | null = full?.design ?? null
 
-  const setDesign = useCallback(
-    (change: Partial<DesignSettings>) => {
-      try {
-        const d = parseDesignCode(code)
-        setCode(designCode(makeDesign({ ...d, ...change })))
-        setError(null)
-      } catch (e) {
-        setError((e as Error).message)
-      }
-    },
-    [code],
-  )
+  const setDesign = useCallback((change: Partial<DesignSettings>) => edit((f) => ({ ...f, design: makeDesign({ ...f.design, ...change }) })), [edit])
 
   const openTyped = useCallback(() => {
     try {
-      const d = parseDesignCode(typed)
-      setCode(designCode(d))
+      setCode(courseCode(parseCourseCode(typed)))
       setError(null)
     } catch (e) {
       setError((e as Error).message)
@@ -207,14 +242,13 @@ function CourseSection({ active }: { active: boolean }) {
 
   const newDay = useCallback(() => {
     try {
-      const d = parseDesignCode(code)
-      if (d.generation < 6) {
+      const f = parseCourseCode(code)
+      if (f.design.generation < 6) {
         setError('New day needs a SAS2 code (Sendaswing generator). SAS1 codes roll their day from the layout seed.')
         return
       }
-      setCode(designCode({ ...d, conditionsSeed: randomSeed() }))
       // A new day shows what the new seed rolled, so the exact day sliders go back to "rolled".
-      setDay({})
+      setCode(courseCode({ ...f, design: { ...f.design, conditionsSeed: randomSeed() }, day: {} }))
     } catch (e) {
       setError((e as Error).message)
     }
@@ -249,7 +283,7 @@ function CourseSection({ active }: { active: boolean }) {
           data-no-global-hotkeys
         />
         <Btn onClick={openTyped}>Open</Btn>
-        <Btn title="Copy the course code" onClick={() => void navigator.clipboard.writeText(course?.code ?? code)}>
+        <Btn title="Copy the course code" onClick={() => void navigator.clipboard.writeText(code)}>
           <Copy size={14} />
         </Btn>
         <span className="w-px h-6 bg-gold-500/15 mx-1" />
@@ -325,7 +359,7 @@ function CourseSection({ active }: { active: boolean }) {
             </div>
           )}
           {hole && view === 'map' && <HoleMap hole={hole} trees={showTrees} features={showFeatures} />}
-          {hole && view === '3d' && <Hole3D hole={hole} trees={showTrees} camera={camera} ground={ground} windMph={withDay(rolledDay(hole.conditions, hole.biome), day).windMph} />}
+          {hole && view === '3d' && <Hole3D hole={hole} trees={showTrees} camera={camera} ground={ground} look={look} windMph={withDay(rolledDay(hole.conditions, hole.biome), day).windMph} />}
           {hole && view === '3d' && (
             <div className="absolute top-3 left-3 flex gap-1 bg-black/45 rounded p-1">
               {SIM_CAMERAS.map((c) => (
@@ -366,7 +400,7 @@ function CourseSection({ active }: { active: boolean }) {
                 />
               )
             ) : (
-              <GrassPanel ground={ground} setGround={setGround} />
+              <GrassPanel ground={ground} setGround={setGround} look={look} clearTypes={() => edit((f) => ({ ...f, look: { ...f.look, trees: [], rocks: [] } }))} />
             )}
           </div>
         </div>
@@ -509,7 +543,7 @@ function pick(o: DayOverrides, keys: DayKey[]): DayOverrides {
  * Exact day sliders. "New day" rolls these from the day seed; moving one sets it by hand for every
  * hole (gold), the ↺ puts it back to what the seed rolled. A preview: course codes don't carry them yet.
  */
-function DaySliders({ rolled, day, setDay }: { rolled: DayConditions; day: DayOverrides; setDay: (d: DayOverrides) => void }) {
+export function DaySliders({ rolled, day, setDay }: { rolled: DayConditions | null; day: DayOverrides; setDay: (d: DayOverrides) => void }) {
   const any = Object.keys(day).length > 0
   return (
     <>
@@ -526,8 +560,10 @@ function DaySliders({ rolled, day, setDay }: { rolled: DayConditions; day: DayOv
       </div>
       {DAY_KNOBS.map((k) => {
         const set = day[k.key] !== undefined
-        const v = (set ? day[k.key] : rolled[k.key]) ?? 0
-        const shown = rolled[k.key] === null && !set ? 'none' : `${fmt(v, k.step)}${k.unit ? ' ' + k.unit : ''}`
+        // With no hole yet (the design menu), an unset value is whatever the day seed rolls.
+        const r = rolled ? rolled[k.key] : null
+        const v = (set ? day[k.key] : r) ?? (k.min + k.max) / 2
+        const shown = !set && !rolled ? 'rolled' : r === null && !set ? 'none' : `${fmt(v, k.step)}${k.unit ? ' ' + k.unit : ''}`
         return (
           <label key={k.key} className="flex flex-col gap-0.5">
             <span className="flex justify-between gap-2 items-center">
@@ -563,7 +599,7 @@ function DaySliders({ rolled, day, setDay }: { rolled: DayConditions; day: DayOv
 }
 
 /** The Ground lab's grass sliders and texture pickers, on the course 3D view. */
-function GrassPanel({ ground, setGround }: { ground: GroundSettings; setGround: (g: GroundSettings) => void }) {
+export function GrassPanel({ ground, setGround, look, clearTypes }: { ground: GroundSettings; setGround: (g: GroundSettings) => void; look?: CourseLook; clearTypes?: () => void }) {
   const tier = COURSE_ART[getQuality()]
   const [lib, setLib] = useState<GroundTexture[]>([])
   useEffect(() => {
@@ -581,6 +617,23 @@ function GrassPanel({ ground, setGround }: { ground: GroundSettings; setGround: 
           <RotateCcw size={12} /> Defaults
         </Btn>
       </div>
+      {look && clearTypes && (<>
+      <Section title="Tree and rock types in this code">
+        <div className="text-white/60">
+          {look.trees.length || look.rocks.length
+            ? `${look.trees.length} tree type${look.trees.length === 1 ? '' : 's'}, ${look.rocks.length} rock type${look.rocks.length === 1 ? '' : 's'} from a build profile.`
+            : "The biome's own trees and rocks. Pick your own in Sim → Quickplay → Advanced."}
+        </div>
+        {(look.trees.length > 0 || look.rocks.length > 0) && (
+          <div>
+            <Btn onClick={clearTypes} title="Back to the biome's own trees and rocks (a new code)">
+              <RotateCcw size={12} /> Biome trees and rocks
+            </Btn>
+          </div>
+        )}
+      </Section>
+      <div className="text-[11px] text-white/40 leading-relaxed -mt-2">Every change here makes a new course code.</div>
+      </>)}
       <Section title="Mowing">
         <div className="flex items-center gap-2">
           <span className="w-24 shrink-0 text-white/40">Fairway pattern</span>
@@ -655,7 +708,7 @@ function GrassPanel({ ground, setGround }: { ground: GroundSettings; setGround: 
 
 const fmt = (v: number, step: number): string => (step >= 1 ? String(v) : v.toFixed(step < 0.01 ? 3 : 2))
 
-function SeedRow({ label: l, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+export function SeedRow({ label: l, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
   const [text, setText] = useState(hex(value))
   useEffect(() => setText(hex(value)), [value])
   const commit = (): void => {
@@ -677,7 +730,7 @@ function SeedRow({ label: l, value, onChange }: { label: string; value: number; 
   )
 }
 
-function ChoiceRow({ label: l, options, value, onChange }: { label: string; options: string[]; value: number; onChange: (v: number) => void }) {
+export function ChoiceRow({ label: l, options, value, onChange }: { label: string; options: string[]; value: number; onChange: (v: number) => void }) {
   return (
     <div className="flex items-center gap-2">
       <span className="w-24 shrink-0 text-white/40">{l}</span>
@@ -706,7 +759,7 @@ function HoleMap({ hole, trees, features }: { hole: HoleView; trees: boolean; fe
 }
 
 /** three.js view; the scene (and three.js itself) loads only when 3D is first opened. */
-function Hole3D({ hole, trees, camera, ground, windMph }: { hole: HoleView; trees: boolean; camera: SimCamera; ground: GroundSettings; windMph: number }) {
+function Hole3D({ hole, trees, camera, ground, look, windMph }: { hole: HoleView; trees: boolean; camera: SimCamera; ground: GroundSettings; look: CourseLook; windMph: number }) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<SimScene | null>(null)
   const [ready, setReady] = useState(false)
@@ -730,18 +783,20 @@ function Hole3D({ hole, trees, camera, ground, windMph }: { hole: HoleView; tree
   useEffect(() => {
     if (ready) scene.current?.setWind(windMph)
   }, [ready, windMph])
+  const lookKey = JSON.stringify([look.trees, look.rocks])
   useEffect(() => {
-    if (ready) scene.current?.setHole(hole, trees)
-  }, [ready, hole, trees])
+    if (ready) scene.current?.setHole(hole, trees, look)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, hole, trees, lookKey])
   useEffect(() => {
     if (ready) scene.current?.setCamera(camera)
   }, [ready, camera])
   return <div ref={host} className="absolute inset-0" />
 }
 
-const selectCls = 'text-xs px-2 py-1.5 rounded bg-forest-950 border border-gold-500/20 outline-none'
+export const selectCls = 'text-xs px-2 py-1.5 rounded bg-forest-950 border border-gold-500/20 outline-none'
 
-function Btn({ children, onClick, title, primary, active }: { children: React.ReactNode; onClick: () => void; title?: string; primary?: boolean; active?: boolean }) {
+export function Btn({ children, onClick, title, primary, active }: { children: React.ReactNode; onClick: () => void; title?: string; primary?: boolean; active?: boolean }) {
   return (
     <button
       onClick={onClick}
@@ -755,7 +810,7 @@ function Btn({ children, onClick, title, primary, active }: { children: React.Re
   )
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="text-[11px] uppercase tracking-[0.14em] text-gold-500/80">{title}</div>

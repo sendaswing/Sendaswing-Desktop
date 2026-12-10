@@ -1,7 +1,8 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { ArrowRight, Dices, Flag, Globe2, Trophy } from 'lucide-react'
 import { useUiStore } from '../../store/uiStore'
 import { SECTION_KEY } from './SimView'
+import { DesignMenu } from './DesignMenu'
 
 /**
  * Sim tab (Dec 10 2026, Brendan): a quick, friendly page that says what each game mode is in a
@@ -16,10 +17,12 @@ interface Mode {
   points: string[]
   ready: boolean
   action?: { label: string; go: () => void }
+  link?: { label: string; go: () => void }
 }
 
 export function SimHome() {
   const setRoute = useUiStore((s) => s.setRoute)
+  const [designing, setDesigning] = useState(false)
   const openCourses = (): void => {
     localStorage.setItem(SECTION_KEY, 'course')
     setRoute('test')
@@ -29,9 +32,10 @@ export function SimHome() {
     {
       id: 'quick', name: 'Quickplay', icon: <Flag size={22} />,
       line: 'Pick a course and play now.',
-      points: ['Any biome, 9 or 18 holes', 'Real shots from your launch monitor', 'd20 dice for chips and putts'],
+      points: ['Design a course: Simple or Advanced', 'Your own trees, rocks and grass', 'One code carries the whole course'],
       ready: false,
-      action: { label: 'Preview the courses', go: openCourses },
+      action: { label: 'Design a course', go: () => setDesigning(true) },
+      link: { label: 'Course preview in Test', go: openCourses },
     },
     {
       id: 'career', name: 'Career', icon: <Trophy size={22} />,
@@ -52,6 +56,8 @@ export function SimHome() {
       ready: false,
     },
   ]
+
+  if (designing) return <DesignMenu onBack={() => setDesigning(false)} />
 
   return (
     <div className="h-full w-full overflow-auto bg-forest-950 text-white/85">
@@ -87,6 +93,11 @@ export function SimHome() {
                 </button>
               ) : (
                 <div className="px-3 py-2 rounded-lg border border-white/10 text-center text-sm text-white/35">Not ready yet</div>
+              )}
+              {m.link && (
+                <button onClick={m.link.go} className="text-xs text-white/45 hover:text-white/80 underline-offset-2 hover:underline">
+                  {m.link.label}
+                </button>
               )}
             </div>
           ))}

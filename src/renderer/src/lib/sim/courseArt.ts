@@ -9,6 +9,10 @@
  * lab's code. The quality tier (lib/sim/quality.ts COURSE_ART) sets how many shapes are built,
  * leaf density, rock detail and how far out the full / lite trees reach. Shapes are cached for the
  * course, so other holes of the same course load faster.
+ *
+ * A course code can carry its own tree and rock types (the build profile, courseCode.ts). Each
+ * type stands in for one course species / rock type, or for any ('' = any): a planted tree of
+ * that species is drawn by one of those types (picked by its variant), at the layout's size.
  */
 import * as THREE from 'three'
 import { SPECIES as LAB_TREES, buildBark, buildLeaves, grow, patchLeaf, recolor } from './kit/treeGen'
@@ -18,6 +22,7 @@ import type { CourseArt as ArtTier } from './quality'
 import { TreeRole, VARIANTS } from '../../../../shared/course/obstaclePlan'
 import { hashSeed } from '../../../../shared/course/noise'
 import type { HoleView } from './courseTypes'
+import type { CourseLook, LookType } from '../../../../shared/course/courseCode'
 
 /** Course species → the tree lab preset that draws it (and a leaf or bark to swap in). */
 const TREE_LOOKS: Record<string, { lab: string; leaf?: string; bark?: string }> = {
@@ -59,6 +64,8 @@ interface RockArt {
 
 export class CourseArtKit {
   private seed = -1
+  private lookKey = ''
+  private look: CourseLook = { ground: {}, trees: [], rocks: [] }
   private trees = new Map<string, Promise<TreeArt>>()
   private rocks = new Map<string, Promise<RockArt>>()
   private textures = new Map<string, Promise<THREE.Texture>>()
@@ -68,10 +75,31 @@ export class CourseArtKit {
   constructor(private renderer: THREE.WebGLRenderer) {}
 
   /** A new course: drop the last course's shapes. */
-  useCourse(layoutSeed: number): void {
-    if (layoutSeed === this.seed) return
+  useCourse(layoutSeed: number, look?: CourseLook): void {
+    const key = JSON.stringify([look?.trees ?? [], look?.rocks ?? []])
+    if (layoutSeed === this.seed && key === this.lookKey) return
     this.seed = layoutSeed
+    this.lookKey = key
+    this.look = { ground: {}, trees: look?.trees ?? [], rocks: look?.rocks ?? [] }
     void this.clearShapes()
+  }
+
+  /** The art key that draws a tree of this course species with this variant ('#n' = the code's type n). */
+  treeKey(species: string, variant: number): string {
+    return pick(this.look.trees, species, variant, '#') ?? species
+  }
+
+  /** Same for rocks ('#n' = the code's rock type n). */
+  rockKey(type: string, variant: number): string {
+    return pick(this.look.rocks, type, variant, '#') ?? type
+  }
+
+  private treeType(key: string): LookType | null {
+    return key.startsWith('#') ? (this.look.trees[Number(key.slice(1))] ?? null) : null
+  }
+
+  private rockType(key: string): LookType | null {
+    return key.startsWith('#') ? (this.look.rocks[Number(key.slice(1))] ?? null) : null
   }
 
   private async clearShapes(): Promise<void> {
@@ -129,9 +157,10 @@ export class CourseArtKit {
   }
 
   private async buildTreeArt(species: string): Promise<TreeArt> {
+    const custom = this.treeType(species)
     const look = TREE_LOOKS[species] ?? { lab: 'oak' }
-    const preset = LAB_TREES[look.lab] ?? LAB_TREES.oak
-    const p = { ...preset, leaf: look.leaf ?? preset.leaf, bark: look.bark ?? preset.bark }
+    const preset = LAB_TREES[custom?.base ?? look.lab] ?? LAB_TREES.oak
+    const p = custom ? { ...preset, ...custom.p } : { ...preset, leaf: look.leaf ?? preset.leaf, bark: look.bark ?? preset.bark }
     p.density = Math.min(p.density, this.tier.density)
     const seed = this.seed
     const root = base() + 'trees/tex/'
@@ -147,7 +176,7 @@ export class CourseArtKit {
     const n = Math.max(1, Math.min(VARIANTS, this.tier.variants))
     const shapes: TreeShape[] = []
     for (let v = 0; v < n; v++) {
-      const S = grow(p, hashSeed(seed, strHash(species), v) % 1000003)
+      const S = grow(p, hashSeed(seed, strHash(custom ? JSON.stringify(custom) : species), v) % 1000003)
       const b0 = buildBark(S, 0)
       const l0 = buildLeaves(S, 0, p)
       const box = new THREE.Box3().setFromBufferAttribute(b0.attributes.position as THREE.BufferAttribute)
@@ -254,7 +283,8 @@ export class CourseArtKit {
   }
 
   private async buildRockArt(type: string): Promise<RockArt> {
-    const p = { ...(LAB_ROCKS[type] ?? LAB_ROCKS.boulder) } as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+    const custom = this.rockType(type)
+    const p = { ...(LAB_ROCKS[custom?.base ?? type] ?? LAB_ROCKS.boulder), ...(custom?.p ?? {}) } as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
     p.detail = Math.min(p.detail, this.tier.rockDetail)
     const root = base() + 'rocks/tex/'
     const [rc, rn] = await Promise.all([this.texture(`${root}rock_${p.tex}_c.jpg`, true), this.texture(`${root}rock_${p.tex}_n.jpg`, false)])
@@ -273,7 +303,8 @@ export class CourseArtKit {
     const v = variant % n
     let s = art.shapes.get(v)
     if (!s) {
-      const r = makeRock(art.p, hashSeed(this.seed, strHash(type), v) % 1000003)
+      const custom = this.rockType(type)
+      const r = makeRock(art.p, hashSeed(this.seed, strHash(custom ? JSON.stringify(custom) : type), v) % 1000003)
       r.g.l0.computeBoundingBox()
       const size = r.g.l0.boundingBox!.getSize(new THREE.Vector3())
       s = { g: [r.g.l0, r.g.l1, r.g.l2], size }
@@ -291,35 +322,47 @@ interface Planted {
   matrix: THREE.Matrix4
   role: number
   shape: number
-  species: number
+  art: number
 }
 
 /** Every tree of a hole, drawn as instances of the course's shapes with distance-based detail. */
 export class Forest {
   readonly group = new THREE.Group()
   private planted: Planted[] = []
-  private meshes: THREE.InstancedMesh[][][] = [] // [species][shape][level 0..4]
+  private meshes: THREE.InstancedMesh[][][] = [] // [art][shape][level 0..4]
   private lastAt = new THREE.Vector3(1e9, 0, 1e9)
 
   static async build(kit: CourseArtKit, h: HoleView, groundAt: (x: number, z: number) => number, alive: () => boolean): Promise<Forest | null> {
     const f = new Forest()
-    const speciesKeys = h.species
-    const arts: TreeArt[] = []
-    for (const key of speciesKeys) {
-      arts.push(await kit.treeArt(key))
-      if (!alive()) return null
+    // One art per key in use: course species, or the code's own tree types standing in for them.
+    const keys: string[] = []
+    const artOf = (sp: number, variant: number): number => {
+      const key = kit.treeKey(h.species[sp] ?? 'oak', variant)
+      let i = keys.indexOf(key)
+      if (i < 0) i = keys.push(key) - 1
+      return i
     }
     const sets: { t: Float32Array; dx: number; dy: number; role: (k: number) => number; variant: Uint8Array }[] = [
       { t: h.trees, dx: h.surround.hole.x, dy: h.surround.hole.y, role: (k) => h.treeRole[k], variant: h.treeVariant },
       { t: h.surround.trees, dx: 0, dy: 0, role: () => TreeRole.Fill, variant: h.surround.treeVariant },
     ]
-    const q = new THREE.Quaternion()
-    const up = new THREE.Vector3(0, 1, 0)
+    const pending: { sp: number; set: (typeof sets)[number]; i: number; k: number; a: number }[] = []
     for (const set of sets)
       for (let i = 0, k = 0; i < set.t.length; i += 6, k++) {
         const sp = Math.round(set.t[i + 5]) % 10
-        const art = arts[sp]
-        if (!art) continue
+        if (sp >= h.species.length) continue
+        pending.push({ sp, set, i, k, a: artOf(sp, set.variant[k]) })
+      }
+    const arts: TreeArt[] = []
+    for (const key of keys) {
+      arts.push(await kit.treeArt(key))
+      if (!alive()) return null
+    }
+    const q = new THREE.Quaternion()
+    const up = new THREE.Vector3(0, 1, 0)
+    for (const { set, i, k, a } of pending) {
+      {
+        const art = arts[a]
         const shape = set.variant[k] % art.shapes.length
         const x = set.t[i] + set.dx
         const z = set.t[i + 1] + set.dy
@@ -327,11 +370,12 @@ export class Forest {
         const s = height / art.shapes[shape].top
         q.setFromAxisAngle(up, (hashSeed(Math.round(x * 8), Math.round(z * 8)) % 6283) / 1000)
         const m = new THREE.Matrix4().compose(new THREE.Vector3(x, groundAt(x, z) - 0.1, z), q, new THREE.Vector3(s, s, s))
-        f.planted.push({ x, z, matrix: m, role: set.role(k), shape, species: sp })
+        f.planted.push({ x, z, matrix: m, role: set.role(k), shape, art: a })
       }
-    f.meshes = arts.map((art, sp) =>
+    }
+    f.meshes = arts.map((art, ai) =>
       art.shapes.map((shape, si) => {
-        const n = Math.max(1, f.planted.filter((p) => p.species === sp && p.shape === si).length)
+        const n = Math.max(1, f.planted.filter((p) => p.art === ai && p.shape === si).length)
         const parts: [THREE.BufferGeometry, THREE.Material][] = [
           [shape.b0, art.bark], [shape.l0, art.leaf], [shape.b1, art.bark], [shape.l1, art.leaf], [shape.imp, art.imp],
         ]
@@ -358,8 +402,8 @@ export class Forest {
       let level = 2
       if (p.role === TreeRole.Feature || p.role === TreeRole.Edge) level = d < tier.full ? 0 : d < tier.lite ? 1 : 2
       else if (p.role === TreeRole.Woods && tier.woodsLite) level = d < tier.full ? 1 : 2
-      const set = this.meshes[p.species][p.shape]
-      const i = counts[p.species][p.shape][level]++
+      const set = this.meshes[p.art][p.shape]
+      const i = counts[p.art][p.shape][level]++
       if (level === 2) set[4].setMatrixAt(i, p.matrix)
       else {
         set[level * 2].setMatrixAt(i, p.matrix)
@@ -391,10 +435,10 @@ export async function buildRocks(kit: CourseArtKit, h: HoleView, groundAt: (x: n
   const oy = h.surround.hole.y
   const tier = kit.tier
   for (let k = 0; k < h.rockTypes.length; k++) {
-    const type = h.rockTypes[k]
+    const r = h.rocks.subarray(k * 6, k * 6 + 6)
+    const type = kit.rockKey(h.rockTypes[k], r[5])
     const art = await kit.rockArt(type)
     if (!alive()) return null
-    const r = h.rocks.subarray(k * 6, k * 6 + 6)
     const shape = kit.rockShape(type, art, r[5])
     const x = r[0] + ox
     const z = r[1] + oy
@@ -411,4 +455,11 @@ export async function buildRocks(kit: CourseArtKit, h: HoleView, groundAt: (x: n
     g.add(lod)
   }
   return g
+}
+
+/** The code's type that draws `want` with this variant: types made for it first, else types for any. */
+function pick(types: LookType[], want: string, variant: number, prefix: string): string | null {
+  let pool = types.map((t, i) => (t.for === want ? i : -1)).filter((i) => i >= 0)
+  if (!pool.length) pool = types.map((t, i) => (t.for === '' ? i : -1)).filter((i) => i >= 0)
+  return pool.length ? prefix + pool[variant % pool.length] : null
 }

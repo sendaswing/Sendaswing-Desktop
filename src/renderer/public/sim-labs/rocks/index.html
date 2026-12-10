@@ -93,6 +93,10 @@ td{padding:5px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:ri
     </div>
     <h2>Budget</h2>
     <table id="budget"></table>
+    <h2>Build profile</h2>
+    <p class="note">Save this rock as a type for your own courses. Pick saved types in Sim → Quickplay → Advanced (up to 8 per course); the course code carries them.</p>
+    <div class="seed"><input id="bpName" type="text" maxlength="40" placeholder="Name" aria-label="Name for this rock type" style="width:auto;flex:1"><button class="btn" id="bpSave">Save rock</button></div>
+    <p class="note" id="bpNote"></p>
     <h2>Collision</h2>
     <p class="note">Each piece gets a convex hull built from its far mesh (shown in the Collision view). For ball physics that is the shape to use: a ball hitting a hull is cheap and close to the visible rock. Clusters and outcrops get one hull per piece, so gaps between stones stay open. Hull points, centres and radii go in the JSON.</p>
     <h2>Export</h2>
@@ -473,6 +477,19 @@ SAS.loop(renderer,t=>{controls.update();
  renderer.render(scene,camera);frames++;if(t-fpsT>1000){fps=frames*1000/(t-fpsT);frames=0;fpsT=t;if(state.mode==='course')updateTag()}});
 chips();syncSliders();syncSel();run();
 window.__rock={state,get cur(){return cur},renderer,rebuild,layout,makeRock};
+
+// ---------- build profile (Dec 10 2026): save this rock as a type for course codes ----------
+{
+  const BL=await import('../buildLibrary.js');
+  const note=()=>{const n=BL.readLibrary().rocks.length;document.getElementById('bpNote').textContent=n?`${n} rock type${n===1?'':'s'} saved.`:'No rock types saved yet.'};
+  note();
+  document.getElementById('bpSave').onclick=()=>{
+    const el=document.getElementById('bpName');const preset=SPECIES[state.species];
+    BL.saveType('rocks',el.value||preset.name,state.species,state.p,preset);el.value='';note();
+    const b=document.getElementById('bpSave');b.textContent='Saved';setTimeout(()=>b.textContent='Save rock',1200);
+  };
+  window.addEventListener('storage',e=>{if(e.key==='sas-build-library')note()});
+}
 }
 </script>
 </body>

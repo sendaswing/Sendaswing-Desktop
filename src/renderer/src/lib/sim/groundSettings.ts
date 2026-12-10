@@ -1,11 +1,13 @@
 /**
  * Grass and ground sliders for Test → Course (Dec 10 2026, Brendan: "in test mode, i want to be able
  * to include the grass selector or whatever sliders go into grass as well"). The same knobs as the
- * Ground lab, applied to the course 3D view by lib/sim/courseGround.ts. Saved in localStorage
- * `sas-sim-ground`. Blade density and radius are capped by the quality tier (COURSE_ART).
+ * Ground lab, applied to the course 3D view by lib/sim/courseGround.ts. They are part of the course
+ * code (courseCode.ts look.ground: only what differs from the defaults). Blade density and radius
+ * are capped by the quality tier (COURSE_ART), which changes detail only.
  *
  * No three.js here, so the panel can use it without loading the 3D chunk.
  */
+import type { Bag } from '../../../../shared/course/courseCode'
 
 export interface GroundSettings {
   /** 0 straight stripes, 1 diamonds, 2 checkerboard, 3 none. */
@@ -63,19 +65,28 @@ export const GROUND_KNOBS: readonly GroundKnob[] = [
   { key: 'waterDepth', group: 'Ground', label: 'Lake depth at the middle', min: 0, max: 3, step: 0.1, unit: 'yd' },
 ]
 
-export const GROUND_KEY = 'sas-sim-ground'
-
-export function loadGround(): GroundSettings {
-  try {
-    const saved = JSON.parse(localStorage.getItem(GROUND_KEY) ?? 'null') as Partial<GroundSettings> | null
-    return { ...DEFAULT_GROUND, ...(saved ?? {}), textures: { ...(saved?.textures ?? {}) } }
-  } catch {
-    return { ...DEFAULT_GROUND, textures: {} }
+/** Grass settings from a course code's look (only what differs from the defaults is in a code). */
+export function groundFromBag(bag: Bag): GroundSettings {
+  const g: GroundSettings = { ...DEFAULT_GROUND, textures: {} }
+  for (const [k, v] of Object.entries(bag)) {
+    if (/^tex\d+$/.test(k)) {
+      if (typeof v === 'string' && v) g.textures[Number(k.slice(3))] = v
+    } else if (k === 'blades') g.blades = v !== 0
+    else if (k in DEFAULT_GROUND && typeof v === 'number') (g as unknown as Record<string, number>)[k] = v
   }
+  return g
 }
 
-export function saveGround(g: GroundSettings): void {
-  localStorage.setItem(GROUND_KEY, JSON.stringify(g))
+/** Grass settings for a course code: only what differs from the defaults. */
+export function groundToBag(g: GroundSettings): Bag {
+  const bag: Bag = {}
+  for (const k of Object.keys(DEFAULT_GROUND) as (keyof GroundSettings)[]) {
+    if (k === 'textures') continue
+    const v = g[k]
+    if (v !== DEFAULT_GROUND[k]) bag[k] = typeof v === 'boolean' ? (v ? 1 : 0) : (v as number)
+  }
+  for (const [i, id] of Object.entries(g.textures)) if (id) bag['tex' + i] = id
+  return bag
 }
 
 export interface GroundTexture {

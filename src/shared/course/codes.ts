@@ -73,7 +73,8 @@ export const modeName = (d: DesignSettings): string => (d.mode === CourseMode.Pa
 
 const hex8 = (n: number): string => (n >>> 0).toString(16).toUpperCase().padStart(8, '0')
 
-function checksum(payload: string): string {
+/** FNV-1a of a code's payload, 8 hex digits. */
+export function codeChecksum(payload: string): string {
   let hash = 2166136261
   for (let i = 0; i < payload.length; i++) hash = Math.imul((hash ^ payload.charCodeAt(i)) >>> 0, 16777619) >>> 0
   return hex8(hash)
@@ -92,10 +93,10 @@ const settingDigits = (d: DesignSettings): string =>
 export function designCode(d: DesignSettings): string {
   if (d.generation === DESIGN_GENERATION) {
     const payload = hex8(d.seed) + settingDigits(d)
-    return SAS1_PREFIX + payload + '-' + checksum(payload)
+    return SAS1_PREFIX + payload + '-' + codeChecksum(payload)
   }
   const payload = hex8(d.seed) + hex8(d.conditionsSeed) + settingDigits(d)
-  return SAS2_PREFIX + payload + '-' + checksum(payload)
+  return SAS2_PREFIX + payload + '-' + codeChecksum(payload)
 }
 
 /** Generation 6: a key that's the same for every set of conditions on one layout (for "same course, other days"). */
@@ -110,7 +111,7 @@ export function parseDesignCode(code: string): DesignSettings {
   if (!v2 && !code.startsWith(SAS1_PREFIX)) throw new Error('Unsupported course code. Enter a SAS1 or SAS2 course code.')
   const parts = code.split('-')
   const head = v2 ? 16 : 8
-  if (parts.length !== 3 || parts[1].length !== head + 17 || parts[2] !== checksum(parts[1]) || !/^[0-9A-F]+$/.test(parts[1].substring(0, head)))
+  if (parts.length !== 3 || parts[1].length !== head + 17 || parts[2] !== codeChecksum(parts[1]) || !/^[0-9A-F]+$/.test(parts[1].substring(0, head)))
     throw new Error('Damaged course code. Copy the full code and try again.')
   const seed = parseInt(parts[1].substring(0, 8), 16)
   const conditionsSeed = v2 ? parseInt(parts[1].substring(8, 16), 16) : 0
