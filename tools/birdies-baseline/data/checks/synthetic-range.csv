@@ -1,0 +1,8 @@
+shot,quality,carry_yards,offline_yards,apex_feet,descent_deg,time_s,landing_speed_mph,landing_spin_rpm,end
+driver,Synthetic,247.144,0.000,96.252,38.937,6.252,67.242,564.182,GroundContact
+iron,Synthetic,160.192,0.000,97.526,48.581,6.129,57.334,1510.456,GroundContact
+wedge,Synthetic,76.530,0.000,66.107,52.783,4.451,45.863,3638.357,GroundContact
+chip,Synthetic,6.685,0.000,2.287,24.832,0.773,19.045,2079.915,GroundContact
+punch,Synthetic,62.829,0.000,8.281,11.791,1.918,59.393,1899.988,GroundContact
+fade,Synthetic,156.989,25.016,90.235,47.248,5.838,56.998,1618.911,GroundContact
+draw,Synthetic,156.989,-25.016,90.235,47.248,5.838,56.998,1618.911,GroundContact

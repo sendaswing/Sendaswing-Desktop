@@ -408,6 +408,42 @@ Core workflows the app supports:
   3–4 = 2×2); on Analyze it replays the swing — every angle of the latest
   buffered swing, all starting together at the replay speed, looping, kept in
   sync. Optional LIVE / REPLAY / FO·DL labels. Double-click = fullscreen.
+- **Course generator** (Dec 9 2026, Sim Stage 1, D26) — `src/shared/course/`:
+  the Birdies Unity course engine ported to plain TypeScript (no Electron or
+  React imports, so main, renderer or a worker can run it). `design.ts` =
+  design settings + SAS1 share codes (`parseDesignCode`/`designCode`),
+  `planCourse(design).make(i)` = hole i, validated (retry loop, safe fallback
+  after 30 tries). `generator.ts` `generateHole(seed, options)` (generations
+  1–5; 5 = the design menu), `validate.ts` = the scratch/short-hitter bot +
+  landing roll-out, `recipe.ts` = saved course files (Season 1 venues), and
+  `identity.ts` = Birdies' SHA-256 "world-…" hole fingerprint. RULE: same
+  seed → same hole, byte for byte. Keep the random draws in the same order, use
+  `jsRound` (half up) / `csRound` (banker's) exactly where Birdies did, keep
+  grids Float32/Int8. After ANY change run
+  `npx tsx src/shared/course/checks.ts` (in npm test; `--all` = all 2,700
+  recorded holes, ~20 min); fixtures in `tools/birdies-baseline/data/`. A
+  deliberate generator change (Stage 2) must become a new generation number,
+  never alter generation 5, or saved courses and share codes change.
+  **Generation 6** (Dec 10 2026, Stage 2, Brendan's seed rule): the LAYOUT
+  comes only from the layout seed + layout settings; conditions never touch
+  it. `planCourse.make` builds the layout on the biome's default day
+  (`defaultConditions`), then `applyConditions` lays the day on top
+  (firmness grid, stimp, wind, grain, grass, pin from the layout's own pin
+  spots). Share codes: `codes.ts` (no generator imports): SAS1 = gen 5,
+  **SAS2** = layout seed + conditions seed + settings; a SAS2 code is the
+  course's records key (other conditions = new code, same `layoutKey`). Gen
+  6 adds more doglegs, double doglegs (long par 4s, most long par 5s) with an
+  inside-corner shortcut bunker, and real trees (`trees.ts`: species per
+  biome, height, canopy radius, canopy base, trunk; edge trees keep
+  punch-out room: canopy base ≥ 3 yd, trunks ≥ 3 yd apart). Ball vs tree:
+  `obstacles.ts` (`firstTreeHit` / `firstHitOnPath`: trunk cylinder +
+  canopy ellipsoid; rocks are ground). Gen 6 checks: `checks6.ts` (run by
+  checks.ts). Gen 5 vs 6 report: `npx tsx tools/course-report/compare.ts`.
+  **Sim tab** (`components/sim/SimView.tsx`) is the course preview for now:
+  code box, New course (biome/mode/9-18), New day (same layout, new
+  conditions), overhead map per hole (`lib/sim/drawHole.ts`). Holes are made
+  in a Web Worker (`lib/sim/courseWorker.ts` via `courseClient.ts`), never on
+  the main thread.
 - **Scorecard 3D range** (Dec 8 2026; the Scorecard's ONLY view since the
   same day, Brendan: the classic layout and its toggle are gone; its cards
   live on as popups ScorecardView passes in as `extraPanels`: Grade, All

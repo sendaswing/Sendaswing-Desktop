@@ -1,0 +1,184 @@
+# Birdies & Doubles course file. One "key value" per line; each hole starts with "hole <n>".
+# Safe to edit (the ground stays the same): name, club, location, blurb, career, conditions,
+#   and per hole: name, note, pin (which of the green's pin spots, 0-based), handicap, hole order.
+# Changes the ground: a hole's seed, par, archetype or island flag, the biome, the generation.
+# fingerprint/yards/source are written by the game; a fingerprint mismatch means the generator changed.
+# "edit" lines are the course editor's changes, applied in order on top of the generated hole.
+format 1
+id codex-ridge
+name Codex Ridge
+club Codex Ridge Golf Club
+location Season 1 venue (placeholder from seed 3303)
+blurb Big climbs, side slopes and tiered greens in the high pines.
+biome mountain
+generation 3
+conditions_seed 3303
+conditions Normal
+green_firmness 0.58
+fairway_firmness 0.52
+stimp 11
+fairway_speed 1
+spin_grip 1
+
+hole 1
+par 4
+yards 424
+seed 748449588
+archetype ForcedCarry
+pin 2
+fingerprint f781cf2b
+source course seed 3303
+
+hole 2
+par 3
+yards 179
+seed 545871665
+archetype Standard
+pin 2
+fingerprint 7cab50dd
+source course seed 3303
+
+hole 3
+par 5
+yards 599
+seed 1866085736
+archetype OpenRunning
+pin 2
+fingerprint 008a9c71
+source course seed 3303
+
+hole 4
+par 4
+yards 373
+seed 3449778457
+archetype Standard
+pin 2
+fingerprint 29bad305
+source course seed 3303
+
+hole 5
+par 4
+yards 434
+seed 2048198873
+archetype DoglegShortcut
+pin 2
+fingerprint a0409249
+source course seed 3303
+
+hole 6
+par 4
+yards 405
+seed 432260496
+archetype OpenRunning
+pin 1
+fingerprint 0319f7eb
+source course seed 3303
+
+hole 7
+par 5
+yards 532
+seed 4002204958
+archetype DoglegShortcut
+pin 2
+fingerprint b53144be
+source course seed 3303
+
+hole 8
+par 3
+yards 181
+seed 260260313
+archetype ForcedCarry
+pin 2
+fingerprint 6c56aed0
+source course seed 3303
+
+hole 9
+par 4
+yards 462
+seed 86741276
+archetype OpenRunning
+pin 5
+fingerprint e9fd222c
+source course seed 3303
+
+hole 10
+par 4
+yards 350
+seed 687029053
+archetype Standard
+pin 0
+fingerprint 5f8435ed
+source course seed 3303
+
+hole 11
+par 4
+yards 420
+seed 2398233084
+archetype Standard
+pin 1
+fingerprint 0d3f7fa3
+source course seed 3303
+
+hole 12
+par 5
+yards 556
+seed 647395496
+archetype ForcedCarry
+pin 5
+fingerprint f9cff823
+source course seed 3303
+
+hole 13
+par 4
+yards 379
+seed 2054667672
+archetype OpenRunning
+pin 4
+fingerprint ec47e78a
+source course seed 3303
+
+hole 14
+par 3
+yards 165
+seed 4289177925
+archetype Standard
+island yes
+pin 0
+fingerprint 433bce2b
+source course seed 3303
+
+hole 15
+par 4
+yards 332
+seed 1224451301
+archetype ShortStrategic
+pin 0
+fingerprint 13404339
+source course seed 3303
+
+hole 16
+par 4
+yards 462
+seed 4292687490
+archetype Standard
+pin 5
+fingerprint 09e9ad94
+source course seed 3303
+
+hole 17
+par 5
+yards 552
+seed 2657491016
+archetype DoglegShortcut
+pin 1
+fingerprint 1b446859
+source course seed 3303
+
+hole 18
+par 3
+yards 205
+seed 4069566134
+archetype OpenRunning
+pin 5
+fingerprint e4de87ab
+source course seed 3303

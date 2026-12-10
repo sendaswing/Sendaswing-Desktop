@@ -1,0 +1,184 @@
+# Birdies & Doubles course file. One "key value" per line; each hole starts with "hole <n>".
+# Safe to edit (the ground stays the same): name, club, location, blurb, career, conditions,
+#   and per hole: name, note, pin (which of the green's pin spots, 0-based), handicap, hole order.
+# Changes the ground: a hole's seed, par, archetype or island flag, the biome, the generation.
+# fingerprint/yards/source are written by the game; a fingerprint mismatch means the generator changed.
+# "edit" lines are the course editor's changes, applied in order on top of the generated hole.
+format 1
+id mangrove-key
+name Mangrove Key
+club Mangrove Key Golf Club
+location Season 1 venue (placeholder from seed 5505)
+blurb Lakes, inlets and the odd island green. Carry it or lay up.
+biome tropical
+generation 3
+conditions_seed 5505
+conditions Very firm
+green_firmness 0.76
+fairway_firmness 0.74
+stimp 10.5
+fairway_speed 1.0304
+spin_grip 0.945
+
+hole 1
+par 4
+yards 448
+seed 312765532
+archetype DoglegShortcut
+pin 5
+fingerprint 0f380d80
+source course seed 5505
+
+hole 2
+par 3
+yards 136
+seed 2805721543
+archetype Standard
+island yes
+pin 1
+fingerprint 6196be6d
+source course seed 5505
+
+hole 3
+par 5
+yards 604
+seed 937568608
+archetype ThreeShot
+pin 0
+fingerprint 3e56a891
+source course seed 5505
+
+hole 4
+par 4
+yards 390
+seed 2595123162
+archetype DoglegShortcut
+pin 3
+fingerprint 75688d53
+source course seed 5505
+
+hole 5
+par 3
+yards 194
+seed 2012925042
+archetype Standard
+pin 3
+fingerprint d5f0eeb8
+source course seed 5505
+
+hole 6
+par 4
+yards 404
+seed 2064901284
+archetype DoglegShortcut
+pin 1
+fingerprint b0bd2e89
+source course seed 5505
+
+hole 7
+par 5
+yards 520
+seed 3457617063
+archetype Standard
+pin 5
+fingerprint c3ef4d5d
+source course seed 5505
+
+hole 8
+par 4
+yards 378
+seed 4282942617
+archetype Standard
+pin 5
+fingerprint c62089e5
+source course seed 5505
+
+hole 9
+par 4
+yards 420
+seed 133938996
+archetype Elevated
+pin 3
+fingerprint 178ed294
+source course seed 5505
+
+hole 10
+par 5
+yards 565
+seed 4121488674
+archetype ForcedCarry
+pin 4
+fingerprint d222ae17
+source course seed 5505
+
+hole 11
+par 3
+yards 180
+seed 1989134017
+archetype Elevated
+pin 4
+fingerprint 0a499a32
+source course seed 5505
+
+hole 12
+par 4
+yards 407
+seed 88159754
+archetype ForcedCarry
+pin 1
+fingerprint 12b05931
+source course seed 5505
+
+hole 13
+par 5
+yards 546
+seed 2658873503
+archetype DoglegShortcut
+pin 5
+fingerprint c5ecf105
+source course seed 5505
+
+hole 14
+par 4
+yards 369
+seed 3530527992
+archetype ForcedCarry
+pin 4
+fingerprint f1274576
+source course seed 5505
+
+hole 15
+par 4
+yards 417
+seed 3170482506
+archetype Elevated
+pin 0
+fingerprint e43ac040
+source course seed 5505
+
+hole 16
+par 3
+yards 147
+seed 1625827207
+archetype Standard
+pin 5
+fingerprint 47e1e394
+source course seed 5505
+
+hole 17
+par 4
+yards 373
+seed 1861043596
+archetype DoglegShortcut
+pin 5
+fingerprint c5a9aa65
+source course seed 5505
+
+hole 18
+par 4
+yards 356
+seed 3965000145
+archetype Standard
+pin 0
+fingerprint 74137529
+source course seed 5505

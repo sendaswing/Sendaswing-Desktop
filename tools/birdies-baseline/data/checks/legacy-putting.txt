@@ -1,0 +1,94 @@
+Putting checks 2026-12-09 17:59:05: 55 passed, 0 failed (21.2 s, 2 course(s) per biome)
+
+== 1. Make % on a flat putt (exact; nat 1 always misses, nat 20 always holes; short-range boost 4 to 15 ft, none from 30 ft) ==
+  feet  tourDC  DC   tour    −1     +0     +1     +2     +3     +5   (Putting 8 / 10 / 12 / 14 / 16 / 16 + putting perks)
+     2      2    1   99%   95%   95%   95%   95%   95%   95%
+     3      4    1   96%   95%   95%   95%   95%   95%   95%
+     4      6    2   88%   90%   95%   95%   95%   95%   95%
+     5      8    4   77%   80%   85%   90%   95%   95%   95%
+     6     11    7   66%   65%   70%   75%   80%   85%   95%
+     7     12    8   58%   60%   65%   70%   75%   80%   90%
+     8     14   10   50%   50%   55%   60%   65%   70%   80%
+    10     16   12   40%   40%   45%   50%   55%   60%   70%
+    12     18   14   33%   30%   35%   40%   45%   50%   60%
+    15     19   15   23%   25%   30%   35%   40%   45%   55%
+    20     21   19   15%    5%   10%   15%   20%   25%   35%
+    25     22   21   10%    5%    5%    5%   10%   15%   25%
+    30     23   23    7%    5%    5%    5%    5%    5%   15%
+    40     24   24    4%    5%    5%    5%    5%    5%   10%
+    60     26   26    2%    5%    5%    5%    5%    5%    5%
+  Make range (flat): total 5 → 5 ft, 8 → 7 ft, 11 → 9 ft, 14 → 12 ft, 16 → 16.5 ft, 19 → 21 ft, 21 → 25.5 ft
+
+== 2. Where a miss finishes (feet, before ±15% spread), by total ==
+  from         2     5     8    10    12    15    17    19
+   10 ft     2.3   1.9   1.5   1.2  made  made  made  made
+   20 ft     5.6   4.9   4.3   3.8   3.3   2.5   1.9  made
+   30 ft     5.9   5.3   4.5   4.0   3.5   2.6   2.0   1.2
+   40 ft     6.3   5.6   4.8   4.3   3.7   2.8   2.1   1.3
+   60 ft     7.0   6.2   5.3   4.8   4.1   3.1   2.3   1.4
+  Leaves are judged against the tour ladder (the boost only changes makes). Natural 1 (unsaved): 30–50% of the putt from over 8 ft, 1.5–3 ft inside 8 ft. Putts under 2 ft are conceded.
+
+== 3. Flat-green sim (distance only; 20,000 holes per row; Nerve +0) ==
+  Putting modifier +0 (Putting 10):
+      5 ft  avg 1.15  1-putt  85%  2-putt  15%  3-putt+   0%
+     10 ft  avg 1.56  1-putt  45%  2-putt  54%  3-putt+   1%
+     20 ft  avg 2.01  1-putt  10%  2-putt  80%  3-putt+  11%
+     30 ft  avg 2.08  1-putt   5%  2-putt  83%  3-putt+  12%
+     40 ft  avg 2.10  1-putt   5%  2-putt  81%  3-putt+  14%
+     60 ft  avg 2.14  1-putt   5%  2-putt  77%  3-putt+  18%
+  Putting modifier +1 (Putting 12):
+      5 ft  avg 1.10  1-putt  90%  2-putt  10%  3-putt+   0%
+     10 ft  avg 1.51  1-putt  50%  2-putt  49%  3-putt+   1%
+     20 ft  avg 1.92  1-putt  15%  2-putt  79%  3-putt+   7%
+     30 ft  avg 2.04  1-putt   5%  2-putt  86%  3-putt+   9%
+     40 ft  avg 2.06  1-putt   5%  2-putt  85%  3-putt+  10%
+     60 ft  avg 2.09  1-putt   5%  2-putt  82%  3-putt+  14%
+  Putting modifier +3 (Putting 16):
+      5 ft  avg 1.05  1-putt  95%  2-putt   5%  3-putt+   0%
+     10 ft  avg 1.40  1-putt  60%  2-putt  40%  3-putt+   0%
+     20 ft  avg 1.79  1-putt  25%  2-putt  71%  3-putt+   4%
+     30 ft  avg 2.00  1-putt   5%  2-putt  90%  3-putt+   5%
+     40 ft  avg 2.01  1-putt   5%  2-putt  89%  3-putt+   6%
+     60 ft  avg 2.02  1-putt   5%  2-putt  87%  3-putt+   7%
+  Putting modifier +5 (16 + two putting perks):
+      5 ft  avg 1.05  1-putt  95%  2-putt   5%  3-putt+   0%
+     10 ft  avg 1.31  1-putt  69%  2-putt  30%  3-putt+   0%
+     20 ft  avg 1.68  1-putt  35%  2-putt  62%  3-putt+   3%
+     30 ft  avg 1.89  1-putt  15%  2-putt  82%  3-putt+   4%
+     40 ft  avg 1.94  1-putt  10%  2-putt  86%  3-putt+   4%
+     60 ft  avg 2.00  1-putt   5%  2-putt  91%  3-putt+   4%
+
+== 4. Real greens: generation-3 courses, 2 × 9 holes per biome, 8 spots round the pin per distance, 20 tries per spot ==
+  Putt spots: 2368
+  Read DC added on the first putt: -1:  10%, +0:  35%, +1:  39%, +2:  14%, +3:   2%, +4:   0%
+  Break along the line (abs %): median 1.3, 75th 2.0, 90th 2.7
+  Downhill along the line (%; negative = uphill): 10th -2.7, median -0.3, 90th 1.8
+  Putting modifier +0 (Putting 10):
+      5 ft  avg 1.19  1-putt  82%  2-putt  18%  3-putt+   0%  first-putt make  82% (tour  77%)
+     10 ft  avg 1.59  1-putt  42%  2-putt  56%  3-putt+   1%  first-putt make  42% (tour  40%)
+     20 ft  avg 2.04  1-putt   7%  2-putt  81%  3-putt+  12%  first-putt make   7% (tour  15%)
+     30 ft  avg 2.08  1-putt   6%  2-putt  81%  3-putt+  14%  first-putt make   6% (tour   7%)
+     40 ft  avg 2.11  1-putt   5%  2-putt  79%  3-putt+  16%  first-putt make   5% (tour   4%)
+     60 ft  avg 2.15  1-putt   5%  2-putt  75%  3-putt+  20%  first-putt make   5% (tour   2%)
+  Putting modifier +1 (Putting 12):
+      5 ft  avg 1.13  1-putt  87%  2-putt  13%  3-putt+   0%  first-putt make  87% (tour  77%)
+     10 ft  avg 1.54  1-putt  47%  2-putt  52%  3-putt+   1%  first-putt make  47% (tour  40%)
+     20 ft  avg 1.96  1-putt  12%  2-putt  80%  3-putt+   8%  first-putt make  12% (tour  15%)
+     30 ft  avg 2.06  1-putt   5%  2-putt  85%  3-putt+  10%  first-putt make   5% (tour   7%)
+     40 ft  avg 2.06  1-putt   6%  2-putt  83%  3-putt+  12%  first-putt make   6% (tour   4%)
+     60 ft  avg 2.10  1-putt   5%  2-putt  79%  3-putt+  15%  first-putt make   5% (tour   2%)
+  Putting modifier +3 (Putting 16):
+      5 ft  avg 1.06  1-putt  94%  2-putt   6%  3-putt+   0%  first-putt make  94% (tour  77%)
+     10 ft  avg 1.43  1-putt  57%  2-putt  42%  3-putt+   0%  first-putt make  57% (tour  40%)
+     20 ft  avg 1.82  1-putt  22%  2-putt  74%  3-putt+   4%  first-putt make  22% (tour  15%)
+     30 ft  avg 2.00  1-putt   6%  2-putt  89%  3-putt+   5%  first-putt make   6% (tour   7%)
+     40 ft  avg 2.01  1-putt   5%  2-putt  89%  3-putt+   6%  first-putt make   5% (tour   4%)
+     60 ft  avg 2.03  1-putt   5%  2-putt  88%  3-putt+   7%  first-putt make   5% (tour   2%)
+  Putting modifier +5 (Putting 16 + two putting perks, e.g. Pure Roll or Green Reader + Clutch):
+      5 ft  avg 1.06  1-putt  95%  2-putt   5%  3-putt+   0%  first-putt make  95% (tour  77%)
+     10 ft  avg 1.34  1-putt  66%  2-putt  34%  3-putt+   0%  first-putt make  66% (tour  40%)
+     20 ft  avg 1.71  1-putt  32%  2-putt  65%  3-putt+   3%  first-putt make  32% (tour  15%)
+     30 ft  avg 1.91  1-putt  13%  2-putt  84%  3-putt+   3%  first-putt make  13% (tour   7%)
+     40 ft  avg 1.96  1-putt   8%  2-putt  88%  3-putt+   4%  first-putt make   8% (tour   4%)
+     60 ft  avg 2.00  1-putt   5%  2-putt  90%  3-putt+   5%  first-putt make   5% (tour   2%)
+

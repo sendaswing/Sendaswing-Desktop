@@ -1,0 +1,183 @@
+# Birdies & Doubles course file. One "key value" per line; each hole starts with "hole <n>".
+# Safe to edit (the ground stays the same): name, club, location, blurb, career, conditions,
+#   and per hole: name, note, pin (which of the green's pin spots, 0-based), handicap, hole order.
+# Changes the ground: a hole's seed, par, archetype or island flag, the biome, the generation.
+# fingerprint/yards/source are written by the game; a fingerprint mismatch means the generator changed.
+# "edit" lines are the course editor's changes, applied in order on top of the generated hole.
+format 1
+id coquina-shores
+name Coquina Shores
+club Coquina Shores Golf Club
+location Season 1 venue (placeholder from seed 2202)
+blurb Florida water on nearly every hole, and greens that run slower than they look.
+biome tropical
+generation 3
+conditions_seed 2202
+conditions Normal
+green_firmness 0.5
+fairway_firmness 0.48
+stimp 10
+fairway_speed 0.92
+spin_grip 1.05
+
+hole 1
+par 4
+yards 402
+seed 3908462361
+archetype OpenRunning
+pin 2
+fingerprint 08d9a181
+source course seed 2202
+
+hole 2
+par 3
+yards 210
+seed 3984909283
+archetype Standard
+pin 4
+fingerprint c0954a84
+source course seed 2202
+
+hole 3
+par 4
+yards 315
+seed 51014641
+archetype ShortStrategic
+pin 4
+fingerprint b83872c8
+source course seed 2202
+
+hole 4
+par 4
+yards 371
+seed 2048709909
+archetype Standard
+pin 0
+fingerprint e9b1dcfa
+source course seed 2202
+
+hole 5
+par 5
+yards 522
+seed 73297669
+archetype DoglegShortcut
+pin 5
+fingerprint 6a64b9a9
+source course seed 2202
+
+hole 6
+par 4
+yards 426
+seed 2141496352
+archetype ForcedCarry
+pin 3
+fingerprint 62abc4f5
+source course seed 2202
+
+hole 7
+par 3
+yards 204
+seed 3597904261
+archetype OpenRunning
+pin 3
+fingerprint caff15a7
+source course seed 2202
+
+hole 8
+par 4
+yards 371
+seed 2827796575
+archetype Standard
+pin 4
+fingerprint d1cf37cc
+source course seed 2202
+
+hole 9
+par 5
+yards 525
+seed 1019132704
+archetype Standard
+pin 2
+fingerprint f1b7cc37
+source course seed 2202
+
+hole 10
+par 4
+yards 332
+seed 391335475
+archetype ShortStrategic
+pin 3
+fingerprint 68886312
+source course seed 2202
+
+hole 11
+par 3
+yards 197
+seed 4127111274
+archetype Standard
+pin 0
+fingerprint 79ede6f6
+source course seed 2202
+
+hole 12
+par 4
+yards 393
+seed 1419764299
+archetype Standard
+pin 4
+fingerprint 1225f6a6
+source course seed 2202
+
+hole 13
+par 5
+yards 599
+seed 3091773538
+archetype ThreeShot
+pin 0
+fingerprint 47eba5d7
+source course seed 2202
+
+hole 14
+par 4
+yards 377
+seed 1821436968
+archetype ForcedCarry
+pin 5
+fingerprint baeae1e3
+source course seed 2202
+
+hole 15
+par 4
+yards 447
+seed 2607791973
+archetype Standard
+pin 5
+fingerprint 60ddc4b7
+source course seed 2202
+
+hole 16
+par 4
+yards 432
+seed 3586882931
+archetype Elevated
+pin 0
+fingerprint e8572dca
+source course seed 2202
+
+hole 17
+par 5
+yards 567
+seed 2208315950
+archetype Standard
+pin 1
+fingerprint 937cb6e4
+source course seed 2202
+
+hole 18
+par 3
+yards 167
+seed 1577146443
+archetype ForcedCarry
+pin 1
+fingerprint eac84aeb
+source course seed 2202
