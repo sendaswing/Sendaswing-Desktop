@@ -1,25 +1,21 @@
 /**
  * Sim tab 3D view (Stage 2 preview): the hole and its scenery as a plain three.js terrain, with
- * camera presets to switch between (Player, Landing, Green, Overhead, Free). Ground is still surface
- * colours and flat water; trees and rocks are the generators' own art placed by the obstacle plan
- * (lib/sim/courseArt.ts, Dec 10 2026), detail set by the quality tier.
+ * camera presets to switch between (Player, Landing, Green, Overhead, Free). The ground is the Ground
+ * lab's turf (lib/sim/courseGround.ts: photo textures, mowing stripes, raked bunkers, shader water,
+ * blade grass near the camera); trees and rocks are the generators' own art placed by the obstacle
+ * plan (lib/sim/courseArt.ts). Both Dec 10 2026, detail set by the quality tier.
  *
  * Units: 1 = 1 yard. Grid x → world x, grid y → world z, elevation feet ÷ 3 → world y.
  * Draws only when something changed (one rAF loop at most), like the Scorecard range.
  */
 import { qualitySpec } from '../../lib/sim/quality'
 import { CourseArtKit, Forest, buildRocks } from '../../lib/sim/courseArt'
+import { CourseGround } from '../../lib/sim/courseGround'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { HoleView } from '../../lib/sim/courseTypes'
-import { SURFACE_RGB } from '../../lib/sim/drawHole'
 
 import type { SimCamera } from './simCameras'
-
-const WATER = 8
-const TREES = 9
-/** Terrain mesh step, yards (the grid itself is 1 yard). */
-const STEP = 2
 
 function disposeTree(o: THREE.Object3D): void {
   o.traverse((c) => {
@@ -43,6 +39,8 @@ export class SimScene {
   private preset: SimCamera = 'overhead'
   private kit: CourseArtKit
   private forest: Forest | null = null
+  private ground: CourseGround
+  private t0 = performance.now()
   private build = 0
   /** Called when the trees and rocks for the current hole are in (or failed). */
   onArt: ((state: 'building' | 'ready' | string) => void) | null = null
@@ -53,16 +51,22 @@ export class SimScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: q.antialias, powerPreference: 'high-performance' })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio))
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
+    // Same look as the labs.
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = 1.05
     this.kit = new CourseArtKit(this.renderer)
+    this.ground = new CourseGround(this.kit.tier)
+    this.ground.onChange = () => this.invalidate()
     host.appendChild(this.renderer.domElement)
     this.renderer.domElement.style.display = 'block'
     this.scene.background = new THREE.Color(0x9cc4e4)
     this.scene.fog = new THREE.Fog(0x9cc4e4, 600, 2200)
-    this.scene.add(new THREE.HemisphereLight(0xdfefff, 0x3a4a2a, 1.1))
-    const sun = new THREE.DirectionalLight(0xfff2d8, 1.6)
-    sun.position.set(-300, 500, -200)
+    this.scene.add(new THREE.HemisphereLight(0xdfefff, 0x3a4a2a, 1.0))
+    const sun = new THREE.DirectionalLight(0xfff2d8, 1.9)
+    sun.position.copy(new THREE.Vector3(-0.45, 0.62, -0.35).normalize()).multiplyScalar(500)
     this.scene.add(sun)
     this.scene.add(this.world)
+    this.scene.add(this.ground.group)
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.controls.enableDamping = false
     this.controls.maxPolarAngle = Math.PI * 0.495
@@ -82,6 +86,8 @@ export class SimScene {
     this.forest = null
     this.world.clear()
     disposeTree(this.scene)
+    this.scene.remove(this.ground.group)
+    this.ground.dispose()
     this.kit.dispose()
     this.renderer.dispose()
     this.renderer.domElement.remove()
@@ -99,7 +105,9 @@ export class SimScene {
     disposeTree(this.world)
     this.world.clear()
     this.hole = h
-    this.world.add(this.buildTerrain(h))
+    this.ground.build(h)
+    ;(this.scene.background as THREE.Color).copy(this.ground.sky.hor)
+    ;(this.scene.fog as THREE.Fog).color.copy(this.ground.sky.hor)
     this.world.add(this.buildMarkers(h))
     this.setCamera(this.preset, false)
     void this.buildArt(h, trees, token)
@@ -194,70 +202,7 @@ export class SimScene {
   }
 
   private groundAt(x: number, z: number): number {
-    const h = this.hole
-    if (!h) return 0
-    const S = h.surround
-    const xi = Math.max(0, Math.min(S.width - 1, Math.round(x)))
-    const zi = Math.max(0, Math.min(S.height - 1, Math.round(z)))
-    return S.elevation[zi * S.width + xi] / 3
-  }
-
-  private buildTerrain(h: HoleView): THREE.Object3D {
-    const S = h.surround
-    const nx = Math.floor((S.width - 1) / STEP) + 1
-    const nz = Math.floor((S.height - 1) / STEP) + 1
-    const pos = new Float32Array(nx * nz * 3)
-    const col = new Float32Array(nx * nz * 3)
-    const ox = S.hole.x
-    const oy = S.hole.y
-    for (let j = 0; j < nz; j++)
-      for (let i = 0; i < nx; i++) {
-        const x = i * STEP
-        const z = j * STEP
-        const k = z * S.width + x
-        const v = (j * nx + i) * 3
-        pos[v] = x
-        pos[v + 1] = S.elevation[k] / 3
-        pos[v + 2] = z
-        const su = S.surface[k]
-        const [r, g, b] = SURFACE_RGB[su === TREES ? 6 : su] ?? [255, 0, 255]
-        const dim = x >= ox && z >= oy && x < ox + S.hole.width && z < oy + S.hole.height ? 1 : 0.85
-        col[v] = ((r / 255) ** 2.2) * dim
-        col[v + 1] = ((g / 255) ** 2.2) * dim
-        col[v + 2] = ((b / 255) ** 2.2) * dim
-      }
-    const idx: number[] = []
-    for (let j = 0; j < nz - 1; j++)
-      for (let i = 0; i < nx - 1; i++) {
-        const a = j * nx + i
-        idx.push(a, a + nx, a + 1, a + 1, a + nx, a + nx + 1)
-      }
-    const geo = new THREE.BufferGeometry()
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3))
-    geo.setIndex(idx)
-    geo.computeVertexNormals()
-    const ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }))
-    const group = new THREE.Group()
-    group.add(ground)
-    // A flat sheen over water cells (water is level in the grid already).
-    const wpos: number[] = []
-    for (let j = 0; j < nz - 1; j++)
-      for (let i = 0; i < nx - 1; i++) {
-        const k = j * STEP * S.width + i * STEP
-        if (S.surface[k] !== WATER) continue
-        const y = S.elevation[k] / 3 + 0.15
-        const x0 = i * STEP
-        const z0 = j * STEP
-        wpos.push(x0, y, z0, x0, y, z0 + STEP, x0 + STEP, y, z0, x0 + STEP, y, z0, x0, y, z0 + STEP, x0 + STEP, y, z0 + STEP)
-      }
-    if (wpos.length) {
-      const wg = new THREE.BufferGeometry()
-      wg.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3))
-      wg.computeVertexNormals()
-      group.add(new THREE.Mesh(wg, new THREE.MeshPhongMaterial({ color: 0x3f86c0, transparent: true, opacity: 0.85, shininess: 90, side: THREE.DoubleSide })))
-    }
-    return group
+    return this.ground.groundY(x, z)
   }
 
   private buildMarkers(h: HoleView): THREE.Object3D {
@@ -308,6 +253,7 @@ export class SimScene {
     }
     this.controls.update()
     this.forest?.update(this.camera.position, this.kit.tier)
+    this.ground.update(this.camera.position, (performance.now() - this.t0) / 1000)
     this.renderer.render(this.scene, this.camera)
     if (busy) this.invalidate()
   }

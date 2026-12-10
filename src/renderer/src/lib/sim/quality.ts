@@ -22,13 +22,18 @@ export const QUALITY_TIERS: { id: QualityTier; name: string; blurb: string; pixe
  * and feature trees are full detail / lite, impostor tile size, and whether deep woods get real
  * trees near the camera at all.
  */
-export interface CourseArt { variants: number; full: number; lite: number; tile: number; woodsLite: boolean; density: number; rockDetail: number }
+export interface CourseArt {
+  variants: number; full: number; lite: number; tile: number; woodsLite: boolean; density: number; rockDetail: number
+  /** Ground (from the Ground lab): colour / normal texture size, blades per square yard and their
+   *  radius round the camera (0 = no blades), terrain mesh spacing in yards. */
+  groundTex: number; normalTex: number; blades: number; bladeRadius: number; step: number
+}
 export const COURSE_ART: Record<QualityTier, CourseArt> = {
-  ultra: { variants: 10, full: 300, lite: 900, tile: 512, woodsLite: true, density: 2.5, rockDetail: 24 },
-  high: { variants: 8, full: 120, lite: 450, tile: 384, woodsLite: true, density: 2, rockDetail: 18 },
-  medium: { variants: 6, full: 60, lite: 220, tile: 256, woodsLite: false, density: 1.5, rockDetail: 14 },
-  low: { variants: 4, full: 25, lite: 110, tile: 192, woodsLite: false, density: 1.1, rockDetail: 10 },
-  potato: { variants: 2, full: 0, lite: 45, tile: 128, woodsLite: false, density: 0.7, rockDetail: 8 },
+  ultra: { variants: 10, full: 300, lite: 900, tile: 512, woodsLite: true, density: 2.5, rockDetail: 24, groundTex: 1024, normalTex: 512, blades: 100, bladeRadius: 40, step: 1 },
+  high: { variants: 8, full: 120, lite: 450, tile: 384, woodsLite: true, density: 2, rockDetail: 18, groundTex: 1024, normalTex: 512, blades: 70, bladeRadius: 28, step: 1 },
+  medium: { variants: 6, full: 60, lite: 220, tile: 256, woodsLite: false, density: 1.5, rockDetail: 14, groundTex: 512, normalTex: 256, blades: 45, bladeRadius: 18, step: 2 },
+  low: { variants: 4, full: 25, lite: 110, tile: 192, woodsLite: false, density: 1.1, rockDetail: 10, groundTex: 512, normalTex: 256, blades: 20, bladeRadius: 10, step: 2 },
+  potato: { variants: 2, full: 0, lite: 45, tile: 128, woodsLite: false, density: 0.7, rockDetail: 8, groundTex: 256, normalTex: 256, blades: 0, bladeRadius: 0, step: 3 },
 }
 
 export function getQuality(): QualityTier {

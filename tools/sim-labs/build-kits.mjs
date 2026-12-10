@@ -43,4 +43,20 @@ check('rocks', rock)
 writeFileSync(join(root, 'src/renderer/src/lib/sim/kit/rockGen.js'),
   head('rocks') + "import {mergeVertices} from 'three/examples/jsm/utils/BufferGeometryUtils.js';\nconst V3=THREE.Vector3, UP=new V3(0,1,0), D2R=Math.PI/180;\n" + rock +
   '\nexport { MAN, SPECIES, BIOMES, makeRock, rng }\n')
+const gl = lab('ground')
+let ground = [
+  cut(gl, '/* Slots:', 'const S={'),
+  cut(gl, '/* ---------- texture arrays ---------- */', 'let bladeMesh=null'),
+  cut(gl, 'function blur(', 'function buildHole(){'),
+  cut(gl, 'function waterLevel(', 'function groundY('),
+].join('\n')
+if (!ground.includes('const AL=1024,NL=512;')) throw new Error('ground: texture size line moved')
+ground = ground.replace('const AL=1024,NL=512;', '').replaceAll('`tex/${id}_', '`${TEX}${id}_')
+for (const bad of ['$(', 'SAS.', 'renderer.', 'scene.', 'world.'])
+  if (ground.includes(bad)) throw new Error(`ground: lab code uses "${bad}", which the kit can't have`)
+if (/\bS\./.test(ground)) throw new Error('ground: lab code uses the page settings S')
+writeFileSync(join(root, 'src/renderer/src/lib/sim/kit/groundGen.js'),
+  head('ground') + '/** One ground kit per texture size (AL colour, NL normal) and texture folder. */\n' +
+  'export function createGroundKit(AL, NL, TEX) {\nconst SUN=new THREE.Vector3(-.45,.62,-.35).normalize();\n' + ground +
+  '\nreturn { SLOTS, NS, SURF2SLOT, APP, BIOMES, oldSlots, SUN, albTex, nrmTex, setLayer, groundMat, waterMat, bladeMat, blur, softField, waterLevel }\n}\n')
 console.log('kits written')
