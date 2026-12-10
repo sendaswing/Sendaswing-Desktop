@@ -439,10 +439,29 @@ Core workflows the app supports:
   `obstacles.ts` (`firstTreeHit` / `firstHitOnPath`: trunk cylinder +
   canopy ellipsoid; rocks are ground). Gen 6 checks: `checks6.ts` (run by
   checks.ts). Gen 5 vs 6 report: `npx tsx tools/course-report/compare.ts`.
+  **Gen 6 round 2** (Dec 10 2026, still unreleased, so changed in place):
+  `gen6.ts` = rarer doglegs, corner bunkers on some corners only, a rare
+  near-90° dogleg (~1 per 2 rounds) with a water or sand risk-reward corner,
+  fairway styles (`Fairway6`: classic / landing zones / target fairways in
+  rough / wide open), a lake along the hole, in-play features (feature trees,
+  groves, rock formations, swamps; `hole.features`). EVERY number lives in
+  `tuning.ts` (`DEFAULT_TUNING` + `TUNING_KNOBS` for the panel); codes always
+  use the defaults, other tuning is a preview (`planCourse(d, tuning)`).
+  Each gen 6 piece draws from its own `Rng(hashSeed(seed, 655x))` stream.
+  `surround.ts` `buildSurround(hole, design, aspect)` = screen-fill scenery
+  (Brendan: the full overhead view has no black space): the hole keeps its
+  height, the sides get woods + an unplayed "ghost" hole each side (sea on
+  Islands); it never touches the hole, its checks or fingerprint.
   **Sim tab** (`components/sim/SimView.tsx`) is the course preview for now:
   code box, New course (biome/mode/9-18), New day (same layout, new
-  conditions), overhead map per hole (`lib/sim/drawHole.ts`). Holes are made
-  in a Web Worker (`lib/sim/courseWorker.ts` via `courseClient.ts`), never on
+  conditions), Map (`lib/sim/drawHole.ts`) or 3D (`SimScene.ts`, plain
+  three.js, lazy loaded, render on demand; cameras in `simCameras.ts`:
+  Player, Landing 45°, Green, Overhead, Free; C cycles), both filling the
+  view with the scenery. Right panel: Hole & day facts, and a deliberately
+  plain Tuning panel (seeds, every course + day setting, every tuning knob;
+  saved in localStorage `sas-sim-tuning`). Holes are made in a Web Worker
+  (`lib/sim/courseWorker.ts` via `courseClient.ts`; it caches finished holes
+  and rebuilds only the scenery when the view's shape changes), never on
   the main thread.
 - **Scorecard 3D range** (Dec 8 2026; the Scorecard's ONLY view since the
   same day, Brendan: the classic layout and its toggle are gone; its cards

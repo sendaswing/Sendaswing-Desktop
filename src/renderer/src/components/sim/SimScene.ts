@@ -102,8 +102,8 @@ export class SimScene {
     if (preset === 'player' || preset === 'free') {
       // Behind the tee, eye height plus a little, looking down the first leg.
       const d = h.teeDirection
-      pos = world({ x: h.tee.x - d.x * 14, y: h.tee.y - d.y * 14 }, 6)
-      target = world(along(Math.min(230, h.yards * 0.6)), 0)
+      pos = world({ x: h.tee.x - d.x * 14, y: h.tee.y - d.y * 14 }, 9)
+      target = world(along(Math.min(170, h.yards * 0.55)), 0)
     } else if (preset === 'landing') {
       // Looking at where a good drive finishes, from behind at 45°.
       const s = h.par === 3 ? h.yards : Math.min(250, h.yards - 110)
@@ -259,8 +259,8 @@ export class SimScene {
     flag.position.set(pinX + 0.45, g + 2.3, pinZ)
     const teeX = h.tee.x + ox
     const teeZ = h.tee.y + oy
-    const tee = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }))
-    tee.position.set(teeX, this.groundAt(teeX, teeZ) + 0.6, teeZ)
+    const tee = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }))
+    tee.position.set(teeX, this.groundAt(teeX, teeZ) + 0.25, teeZ)
     group.add(pole, flag, tee)
     return group
   }
