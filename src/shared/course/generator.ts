@@ -265,6 +265,7 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
   const smoothEdge = field(hashSeed(seed, 13), 42, 2)
   const palmNoise = field(hashSeed(seed, 6720), 9, 2)
   const beachNoise = field(hashSeed(seed, 6721), 34, 2)
+  const sandNoise = field(hashSeed(seed, 6722), 16, 2)
   const widthSeed = hashSeed(seed, 12)
   const treeThreshold = 0.3 - biome.treeDensity * 0.6
   const right0 = rightOf(teeDirection)
@@ -338,7 +339,7 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
         })
         bv = islandField(p)
         const role = islandPlan.roles[k]
-        const landing = role === IslandRole.Landing || role === IslandRole.Shortcut
+        const landing = role === IslandRole.Landing || role === IslandRole.Shortcut || role === IslandRole.Side
         surface = landing && bv <= ISLAND_FAIRWAY ? Surface.Fairway : Surface.Rough
         const byTee = distance(p, tee) < 26
         const palms = palmNoise(p.x, p.y)
@@ -349,6 +350,9 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
           }
         }
         if (!byTee && bv > 0.88 && beachNoise(p.x, p.y) > 0.6 - tuning.beachAmount * 1.2) surface = Surface.Bunker
+        // Sandy waste areas in the rough (never on the fairway, the tee or round the green).
+        const nearGreen = distance(p, greenCenter) < greenR + 12
+        if (!byTee && !nearGreen && surface === Surface.Rough && sandNoise(p.x, p.y) > 1.05 - tuning.sandyAreas * 0.9) surface = Surface.Bunker
       }
       S[i] = surface
     }

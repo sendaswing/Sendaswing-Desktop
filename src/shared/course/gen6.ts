@@ -366,7 +366,7 @@ export const overlapsAny = (c: Vec2, list: readonly Blob[], k = 1): boolean => l
 // ------------------------------------------------------------------ islands
 
 /** What each island blob is (generation 6 Islands holes). */
-export const IslandRole = { Tee: 0, Landing: 1, Green: 2, Islet: 3, Shortcut: 4 } as const
+export const IslandRole = { Tee: 0, Landing: 1, Green: 2, Islet: 3, Shortcut: 4, Side: 5 } as const
 export type IslandRole = (typeof IslandRole)[keyof typeof IslandRole]
 
 export interface IslandLayout {
@@ -426,12 +426,13 @@ export function islandLayout6(seed: number, par: number, yards: number, path: Ve
     const end = Math.min(yards - 65, aim + between(rng, 40, 75))
     island((start + end) / 2, (end - start) / 2, width, IslandRole.Landing)
     if (link === 'linked') {
-      // Stepping islands from the tee to the fairway, close enough to touch.
-      let s = between(rng, 22, 30)
-      while (s < start + 5) {
-        const ra = between(rng, 12, 20)
-        place(s + ra * 0.5, ra, Math.max(between(rng, 8, 14), ra * 0.65), IslandRole.Landing, signOf(rng) * between(rng, 0, 6), between(rng, -0.4, 0.4), 0.12)
-        s += ra * 1.5
+      // A loose scatter of islands between the tee and the fairway, off to either side with water
+      // between them: not a literal chain (Brendan, Dec 10).
+      let s = between(rng, 40, 60)
+      while (s < start - 15) {
+        const ra = between(rng, 9, 18)
+        place(s, ra, ra * between(rng, 0.7, 1), IslandRole.Side, signOf(rng) * between(rng, 8, 30), rng.next() * Math.PI, 0.14)
+        s += ra * 2 + between(rng, 12, 30)
       }
     }
     if (yards - aim > 218) {
@@ -455,12 +456,21 @@ export function islandLayout6(seed: number, par: number, yards: number, path: Ve
   place(yards, len, w, IslandRole.Green, 0, 0, 0.1)
   if (chance(rng, 0.5)) place(yards + between(rng, -15, 10), len * between(rng, 0.4, 0.7), w * between(rng, 0.4, 0.7), IslandRole.Green, signOf(rng) * w * between(rng, 0.5, 0.9), between(rng, -1, 1), 0.12)
 
-  // Islets round the hole: scenery and bail-outs, rough with beaches and palms.
-  const islets = Math.round(t.isletsPerHole * between(rng, 0.5, 1.5))
+  // Islands scattered either side of the main path: pick-your-route golf. The bigger ones are
+  // playable (fairway with sand and rough round it), the small ones are rough, sand and palms.
+  const islets = Math.round(t.isletsPerHole * between(rng, 0.6, 1.4))
   for (let k = 0; k < islets; k++) {
-    const s = between(rng, 30, yards)
-    const ra = between(rng, 5, 17)
-    place(s, ra, ra * between(rng, 0.65, 0.95), IslandRole.Islet, signOf(rng) * between(rng, 40, 95), rng.next() * Math.PI, 0.18)
+    const s = between(rng, 40, yards + 20)
+    const big = chance(rng, t.sideIslandShare)
+    const ra = big ? between(rng, 16, 34) : between(rng, 5, 14)
+    const lateral = signOf(rng) * between(rng, big ? 45 : 38, big ? 110 : 100)
+    const b = place(s, ra, ra * between(rng, 0.6, 0.95), big ? IslandRole.Side : IslandRole.Islet, lateral, rng.next() * Math.PI, 0.16)
+    if (big && chance(rng, 0.6)) {
+      const r = ra * between(rng, 0.45, 0.7)
+      const off = fromAngle(rng.next() * Math.PI * 2, ra * 0.75)
+      blobs.push(new Blob({ center: add(b.center, off), ra: r, rb: r * between(rng, 0.75, 1), angle: rng.next() * Math.PI, wobble: 0.14, seed: hashSeed(seed, 6760 + k) }))
+      roles.push(IslandRole.Side)
+    }
   }
   return { blobs, roles, shortcut, link }
 }

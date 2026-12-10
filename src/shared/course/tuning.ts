@@ -50,6 +50,10 @@ export interface GenTuning {
   isletsPerHole: number
   /** Islands: how much higher the tee box sits, feet. */
   islandTeeLift: number
+  /** Islands: share of the scattered islands that are big enough to play to. */
+  sideIslandShare: number
+  /** Islands: sandy waste areas in the island rough (0 = none). */
+  sandyAreas: number
   /** Islands: share of the shoreline that is beach (0 = none). */
   beachAmount: number
   /** Islands: palm clumps on the island edges and islets (0 = none). */
@@ -82,9 +86,11 @@ export const DEFAULT_TUNING: GenTuning = {
   islandWidthMin: 24,
   islandWidthMax: 64,
   islandShortcut: 0.6,
-  isletsPerHole: 5,
+  isletsPerHole: 9,
+  sideIslandShare: 0.5,
+  sandyAreas: 0.5,
   islandTeeLift: 14,
-  beachAmount: 0.5,
+  beachAmount: 0.65,
   palmAmount: 0.5,
 }
 
@@ -124,7 +130,9 @@ export const TUNING_KNOBS: readonly TuningKnob[] = [
   { key: 'islandWidthMin', group: 'Islands', label: 'Landing island width, min (yd)', min: 16, max: 90, step: 1 },
   { key: 'islandWidthMax', group: 'Islands', label: 'Landing island width, max (yd)', min: 16, max: 90, step: 1 },
   { key: 'islandShortcut', group: 'Islands', label: 'Par 5 safe island or shortcut island', min: 0, max: 1, step: 0.05 },
-  { key: 'isletsPerHole', group: 'Islands', label: 'Small islets per hole', min: 0, max: 15, step: 1 },
+  { key: 'isletsPerHole', group: 'Islands', label: 'Scattered islands per hole', min: 0, max: 20, step: 1 },
+  { key: 'sideIslandShare', group: 'Islands', label: 'Share of them big enough to play', min: 0, max: 1, step: 0.05 },
+  { key: 'sandyAreas', group: 'Islands', label: 'Sandy waste areas', min: 0, max: 1, step: 0.05 },
   { key: 'islandTeeLift', group: 'Islands', label: 'Raised tee (ft)', min: 0, max: 30, step: 1 },
   { key: 'beachAmount', group: 'Islands', label: 'Beaches', min: 0, max: 1, step: 0.05 },
   { key: 'palmAmount', group: 'Islands', label: 'Palm clumps', min: 0, max: 1, step: 0.05 },
