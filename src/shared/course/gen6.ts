@@ -13,7 +13,7 @@ import { add, distance, distanceToPolyline, fromAngle, headingAt, normalize, poi
 import type { Vec2 } from './geometry'
 import { clamp, sign } from './jsmath'
 import { hashSeed, noise1 } from './noise'
-import type { Rng } from './rng'
+import { Rng } from './rng'
 import { Fairway2, between, blobValue, chance, lobesValue, signOf } from './shapes'
 import { PUNCH_BASE, SPECIES } from './trees'
 import type { GenTuning } from './tuning'
@@ -362,3 +362,104 @@ export function inPlayFeatures(
 
 /** True when a blob lies inside any of these (for keeping features off each other). */
 export const overlapsAny = (c: Vec2, list: readonly Blob[], k = 1): boolean => list.some((b) => blobValue(b, c) <= k)
+
+// ------------------------------------------------------------------ islands
+
+/** What each island blob is (generation 6 Islands holes). */
+export const IslandRole = { Tee: 0, Landing: 1, Green: 2, Islet: 3, Shortcut: 4 } as const
+export type IslandRole = (typeof IslandRole)[keyof typeof IslandRole]
+
+export interface IslandLayout {
+  blobs: Blob[]
+  roles: IslandRole[]
+  shortcut: boolean
+  link: 'carry' | 'linked' | 'short'
+}
+
+/**
+ * Generation 6 island holes (Brendan, Dec 10): islands of every size and wild shape (each one a
+ * main blob plus lobes), sometimes linked to the tee by a chain of small islands or starting just
+ * off the tee, a par 5 choice between a big safe island and a small shortcut island near the
+ * green, and small islets scattered round the hole (rough, beach, palms). The bot only looks along
+ * the line of play, so every landing island sits on it.
+ */
+export function islandLayout6(seed: number, par: number, yards: number, path: Vec2[], green: Blob, water: CourseAmount, t: GenTuning): IslandLayout {
+  const rng = new Rng(hashSeed(seed, 6700))
+  const blobs: Blob[] = []
+  const roles: IslandRole[] = []
+  const widthScale = water === CourseAmount.More ? 0.92 : water === CourseAmount.Less ? 1.12 : 1
+  const place = (s: number, ra: number, rb: number, role: IslandRole, lateral = 0, turn = 0, wobble = 0.12): Blob => {
+    const h = headingAt(path, s)
+    const b = new Blob({
+      center: add(pointAlong(path, s), scale(rightOf(h), lateral)), ra, rb: rb * widthScale, angle: Math.atan2(h.y, h.x) + turn, wobble,
+      seed: hashSeed(seed, 6710 + blobs.length),
+    })
+    blobs.push(b)
+    roles.push(role)
+    return b
+  }
+  /** One landing island: a main shape plus 1–3 lobes for a wilder outline. */
+  const island = (s: number, half: number, width: number, role: IslandRole): void => {
+    place(s, half, width / 2, role, 0, between(rng, -0.12, 0.12), between(rng, 0.1, 0.22))
+    const lobes = 1 + Math.floor(rng.next() * 3)
+    for (let k = 0; k < lobes; k++) {
+      const along = s + between(rng, -0.7, 0.7) * half
+      const lateral = signOf(rng) * between(rng, 0.25, 0.75) * width / 2
+      const size = between(rng, 0.35, 0.7)
+      place(along, half * size, (width / 2) * between(rng, 0.5, 0.9), role, lateral, between(rng, -0.9, 0.9), between(rng, 0.15, 0.3))
+    }
+  }
+
+  place(0, between(rng, 22, 30), between(rng, 20, 27) / widthScale, IslandRole.Tee, 0, 0, 0.06)
+  let link: IslandLayout['link'] = 'carry'
+  let shortcut = false
+  if (par === 3) {
+    if (yards > 175 && chance(rng, 0.5)) place(yards - between(rng, 70, 90), between(rng, 14, 22), between(rng, 12, 18), IslandRole.Landing, signOf(rng) * between(rng, 0, 14), 0, 0.2)
+  } else {
+    const r = rng.next()
+    link = r < 0.4 ? 'carry' : r < 0.7 ? 'linked' : 'short'
+    const aim = Math.min(240, yards - 110)
+    const width = between(rng, Math.min(t.islandWidthMin, t.islandWidthMax), Math.max(t.islandWidthMin, t.islandWidthMax))
+    let start = aim - between(rng, 95, 125)
+    if (link === 'short') start = between(rng, 60, 95)
+    const end = Math.min(yards - 65, aim + between(rng, 40, 75))
+    island((start + end) / 2, (end - start) / 2, width, IslandRole.Landing)
+    if (link === 'linked') {
+      // Stepping islands from the tee to the fairway, close enough to touch.
+      let s = between(rng, 22, 30)
+      while (s < start + 5) {
+        const ra = between(rng, 12, 20)
+        place(s + ra * 0.5, ra, between(rng, 7, 13), IslandRole.Landing, signOf(rng) * between(rng, 0, 6), between(rng, -0.4, 0.4), 0.2)
+        s += ra * 1.5
+      }
+    }
+    if (yards - aim > 218) {
+      const second = aim + between(rng, 185, 210)
+      if (par === 5 && chance(rng, t.islandShortcut)) {
+        // The choice: lay up on a big safe island, or carry a small one close to the green.
+        shortcut = true
+        const safeEnd = Math.min(yards - 110, second)
+        const safeStart = end + between(rng, 15, 30)
+        if (safeEnd - safeStart > 30) island((safeStart + safeEnd) / 2, (safeEnd - safeStart) / 2, between(rng, 55, 70), IslandRole.Landing)
+        place(yards - between(rng, 68, 85), between(rng, 11, 16), between(rng, 9, 13), IslandRole.Shortcut, signOf(rng) * between(rng, 0, 8), between(rng, -0.5, 0.5), 0.18)
+      } else {
+        const s2 = end + between(rng, 15, 30)
+        const e2 = Math.min(yards - 64, second)
+        if (e2 - s2 > 20) island((s2 + e2) / 2, (e2 - s2) / 2, between(rng, Math.min(t.islandWidthMin, t.islandWidthMax), Math.max(t.islandWidthMin, t.islandWidthMax)) * 0.85, IslandRole.Landing)
+      }
+    }
+  }
+  const len = Math.max(green.ra * 1.4 + 8, between(rng, 30, 46))
+  const w = Math.max(green.rb * 1.4 + 8, between(rng, 26, 40))
+  place(yards, len, w, IslandRole.Green, 0, 0, 0.1)
+  if (chance(rng, 0.5)) place(yards + between(rng, -15, 10), len * between(rng, 0.4, 0.7), w * between(rng, 0.4, 0.7), IslandRole.Green, signOf(rng) * w * between(rng, 0.5, 0.9), between(rng, -1, 1), 0.2)
+
+  // Islets round the hole: scenery and bail-outs, rough with beaches and palms.
+  const islets = Math.round(t.isletsPerHole * between(rng, 0.5, 1.5))
+  for (let k = 0; k < islets; k++) {
+    const s = between(rng, 30, yards)
+    const ra = between(rng, 5, 17)
+    place(s, ra, ra * between(rng, 0.5, 0.9), IslandRole.Islet, signOf(rng) * between(rng, 40, 95), rng.next() * Math.PI, 0.3)
+  }
+  return { blobs, roles, shortcut, link }
+}

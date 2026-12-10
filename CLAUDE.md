@@ -454,6 +454,11 @@ Core workflows the app supports:
   made-up holes); it never touches the hole, its checks or fingerprint.
   Gen 6 Islands: each landing island is all fairway with a rough border
   (`ISLAND_FAIRWAY`) and features are kept only on the islands.
+  Islands round 3 (Dec 10): `islandLayout6` in gen6.ts (own stream
+  6700): wild multi-lobe islands of every size, tee linked by stepping
+  islands or a short carry, par 5 big safe island vs small shortcut island,
+  islets, beaches (sand at the shore is allowed on gen 6 Islands), palm
+  clumps, raised tees (`islandTeeLift`); knobs in the Islands tuning group.
   **Sim tab** (`components/sim/SimView.tsx`) is the course preview for now:
   code box, New course (biome/mode/9-18), New day (same layout, new
   conditions), Map (`lib/sim/drawHole.ts`) or 3D (`SimScene.ts`, plain

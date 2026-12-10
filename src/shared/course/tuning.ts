@@ -41,6 +41,19 @@ export interface GenTuning {
   bigTreeScale: number
   /** Tree spacing × the biome's own (smaller = denser woods). */
   treeSpacing: number
+  /** Islands: landing island width, yards (smallest and largest). */
+  islandWidthMin: number
+  islandWidthMax: number
+  /** Islands: chance a long par 5 offers a big safe island or a small shortcut island by the green. */
+  islandShortcut: number
+  /** Islands: small islets round each hole, on average. */
+  isletsPerHole: number
+  /** Islands: how much higher the tee box sits, feet. */
+  islandTeeLift: number
+  /** Islands: share of the shoreline that is beach (0 = none). */
+  beachAmount: number
+  /** Islands: palm clumps on the island edges and islets (0 = none). */
+  palmAmount: number
 }
 
 export const DEFAULT_TUNING: GenTuning = {
@@ -66,6 +79,13 @@ export const DEFAULT_TUNING: GenTuning = {
   featureSwamp: 0.15,
   bigTreeScale: 1.6,
   treeSpacing: 1,
+  islandWidthMin: 24,
+  islandWidthMax: 64,
+  islandShortcut: 0.6,
+  isletsPerHole: 5,
+  islandTeeLift: 14,
+  beachAmount: 0.5,
+  palmAmount: 0.5,
 }
 
 export interface TuningKnob {
@@ -101,6 +121,13 @@ export const TUNING_KNOBS: readonly TuningKnob[] = [
   { key: 'featureSwamp', group: 'In-play features', label: 'Swamp', min: 0, max: 1, step: 0.05 },
   { key: 'bigTreeScale', group: 'In-play features', label: 'Feature tree size', min: 1, max: 2.5, step: 0.05 },
   { key: 'treeSpacing', group: 'Trees', label: 'Tree spacing (× biome)', min: 0.6, max: 2, step: 0.05 },
+  { key: 'islandWidthMin', group: 'Islands', label: 'Landing island width, min (yd)', min: 16, max: 90, step: 1 },
+  { key: 'islandWidthMax', group: 'Islands', label: 'Landing island width, max (yd)', min: 16, max: 90, step: 1 },
+  { key: 'islandShortcut', group: 'Islands', label: 'Par 5 safe island or shortcut island', min: 0, max: 1, step: 0.05 },
+  { key: 'isletsPerHole', group: 'Islands', label: 'Small islets per hole', min: 0, max: 15, step: 1 },
+  { key: 'islandTeeLift', group: 'Islands', label: 'Raised tee (ft)', min: 0, max: 30, step: 1 },
+  { key: 'beachAmount', group: 'Islands', label: 'Beaches', min: 0, max: 1, step: 0.05 },
+  { key: 'palmAmount', group: 'Islands', label: 'Palm clumps', min: 0, max: 1, step: 0.05 },
 ]
 
 export const isDefaultTuning = (t: GenTuning): boolean => (Object.keys(DEFAULT_TUNING) as (keyof GenTuning)[]).every((k) => t[k] === DEFAULT_TUNING[k])

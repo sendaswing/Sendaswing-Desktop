@@ -59,7 +59,12 @@ export const SPECIES: Record<number, Species[]> = {
     { key: 'joshua', name: 'Joshua tree', height: [3, 6], spread: 0.35, base: 0.4, trunk: 0.25 },
   ],
 }
-SPECIES[BiomeId.Islands] = SPECIES[BiomeId.Tropical]
+// Island courses (Dec 10, Brendan): mostly smaller palms.
+SPECIES[BiomeId.Islands] = [
+  { key: 'palm', name: 'Palm', height: [8, 13], spread: 0.22, base: 0.72, trunk: 0.18 },
+  { key: 'coconut', name: 'Coconut palm', height: [11, 17], spread: 0.2, base: 0.75, trunk: 0.2 },
+  { key: 'seagrape', name: 'Sea grape', height: [5, 8], spread: 0.5, base: 0.15, trunk: 0.2 },
+]
 
 /** Trees this close to open ground (yards) keep punch-out room under them. */
 export const PUNCH_EDGE = 8
@@ -70,7 +75,7 @@ export const PUNCH_GAP = 3
 
 /** Spacing of the planting grid per biome, yards (about a canopy across). */
 const SPACING: Record<number, number> = {
-  [BiomeId.Parkland]: 7, [BiomeId.Mountain]: 6, [BiomeId.Plains]: 8, [BiomeId.Tropical]: 7, [BiomeId.Islands]: 7, [BiomeId.Desert]: 9,
+  [BiomeId.Parkland]: 7, [BiomeId.Mountain]: 6, [BiomeId.Plains]: 8, [BiomeId.Tropical]: 7, [BiomeId.Islands]: 5, [BiomeId.Desert]: 9,
 }
 
 export interface PlacedTrees {

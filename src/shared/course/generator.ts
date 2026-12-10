@@ -24,7 +24,7 @@ import { Rng } from './rng'
 import { DEG, Fairway2, blobValue, chance, ellipseRadius, forBlobCells, forBoxCells, intRange, lobesValue, pushClear, rangeOf, between, signOf } from './shapes'
 import { SURFACE_INFO, TerrainGrid, elevationAt, slopeAt } from './terrain'
 import { placeTrees } from './trees'
-import { FAIRWAY_STYLE_NAMES, Fairway6, cornerBunkers, hairpinCorner, inPlayFeatures, layoutSegments6, sideLake } from './gen6'
+import { FAIRWAY_STYLE_NAMES, Fairway6, IslandRole, islandLayout6, cornerBunkers, hairpinCorner, inPlayFeatures, layoutSegments6, sideLake } from './gen6'
 import { DEFAULT_TUNING } from './tuning'
 import {
   BiomeId, Blob, Bunker, BunkerKind, CourseAmount, CourseLength, CourseSetup, CourseTerrain, CLEAN_GENERATION, HoleArchetype, PondPlacement, Stakes, Surface,
@@ -171,7 +171,12 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
   }
 
   let internalBunker: Bunker | null = null
-  const islands = design?.biome === BiomeId.Islands ? islandTargets(seed, par, yards, path, green, design.water) : null
+  const islandPlan = design?.biome === BiomeId.Islands && v6 ? islandLayout6(seed, par, yards, path, green, design.water, tuning) : null
+  const islands = design?.biome === BiomeId.Islands ? (islandPlan?.blobs ?? islandTargets(seed, par, yards, path, green, design.water)) : null
+  if (islandPlan) {
+    if (islandPlan.link !== 'carry') notes.push(islandPlan.link === 'linked' ? 'islands link the tee to the fairway' : 'short carry off the tee')
+    if (islandPlan.shortcut) notes.push('par 5 choice: big safe island or a shortcut island by the green')
+  }
   if (design !== null) {
     if (design.water === CourseAmount.None || islands !== null) water.length = 0
     if (design.sand === CourseAmount.None) bunkers.length = 0
@@ -256,6 +261,8 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
   const edgeNoise = field(hashSeed(seed, 10), 14, 3)
   const treeNoise = field(hashSeed(seed, 11), 22, 3)
   const smoothEdge = field(hashSeed(seed, 13), 42, 2)
+  const palmNoise = field(hashSeed(seed, 6720), 9, 2)
+  const beachNoise = field(hashSeed(seed, 6721), 34, 2)
   const widthSeed = hashSeed(seed, 12)
   const treeThreshold = 0.3 - biome.treeDensity * 0.6
   const right0 = rightOf(teeDirection)
@@ -313,10 +320,11 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
       if (islands !== null && islands.every((t) => blobValue(t, p) > 1)) {
         surface = Surface.Water
         waterId[i] = 0
-      } else if (islands !== null && v6) {
+      } else if (islands !== null && islandPlan !== null) {
         // Generation 6: every island is a whole target, not a strip of the hole cut off by the
         // water. Landing islands are fairway with a rough border; the tee and green islands keep
-        // rough round the tee box and the green.
+        // rough round the tee box and the green; islets are rough. Beaches on part of the shore,
+        // palm clumps on the island edges (never by the tee).
         let k = 0
         let bv = Infinity
         islands.forEach((t, j) => {
@@ -326,8 +334,18 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
             k = j
           }
         })
-        const landing = k > 0 && k < islands.length - 1
+        const role = islandPlan.roles[k]
+        const landing = role === IslandRole.Landing || role === IslandRole.Shortcut
         surface = landing && bv <= ISLAND_FAIRWAY ? Surface.Fairway : Surface.Rough
+        const byTee = distance(p, tee) < 26
+        const palms = palmNoise(p.x, p.y)
+        if (!byTee && tuning.palmAmount > 0) {
+          if (role === IslandRole.Islet && bv <= 0.8 && palms > 0.35 - tuning.palmAmount) surface = Surface.Trees
+          else if (!landing || bv > ISLAND_FAIRWAY + 0.04) {
+            if (bv > 0.74 && bv < 0.9 && palms > 1.05 - tuning.palmAmount) surface = Surface.Trees
+          }
+        }
+        if (!byTee && bv > 0.88 && beachNoise(p.x, p.y) > 0.6 - tuning.beachAmount * 1.2) surface = Surface.Bunker
       }
       S[i] = surface
     }
@@ -419,7 +437,8 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
 
   let greenBase = island ? basin : baseAt(greenCenter, yards)
   if (islands !== null) greenBase = 1.5 + greenBase * 0.32
-  const teeBase = baseAt(tee, 0) + 1.5
+  // Generation 6 island tees sit up high to see the islands from the player view.
+  const teeBase = baseAt(tee, 0) + 1.5 + (islandPlan !== null ? tuning.islandTeeLift : 0)
   const greenShape = makeGreenShape(rng, biome, greenCenter, green.angle, green.ra, green.rb, greenBase + padHeight, seed)
   if (v2) greenShape.crownCap = 1.0
   if (v3) Gen3.shapeGreen(rng3, greenShape, biome, arch)
