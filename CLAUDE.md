@@ -408,6 +408,22 @@ Core workflows the app supports:
   3–4 = 2×2); on Analyze it replays the swing — every angle of the latest
   buffered swing, all starting together at the replay speed, looping, kept in
   sync. Optional LIVE / REPLAY / FO·DL labels. Double-click = fullscreen.
+- **Course generator** (Dec 9 2026, Sim Stage 1, D26) — `src/shared/course/`:
+  the Birdies Unity course engine ported to plain TypeScript (no Electron or
+  React imports, so main, renderer or a worker can run it). `design.ts` =
+  design settings + SAS1 share codes (`parseDesignCode`/`designCode`),
+  `planCourse(design).make(i)` = hole i, validated (retry loop, safe fallback
+  after 30 tries). `generator.ts` `generateHole(seed, options)` (generations
+  1–5; 5 = the design menu), `validate.ts` = the scratch/short-hitter bot +
+  landing roll-out, `recipe.ts` = saved course files (Season 1 venues), and
+  `identity.ts` = Birdies' SHA-256 "world-…" hole fingerprint. RULE: same
+  seed → same hole, byte for byte. Keep the random draws in the same order, use
+  `jsRound` (half up) / `csRound` (banker's) exactly where Birdies did, keep
+  grids Float32/Int8. After ANY change run
+  `npx tsx src/shared/course/checks.ts` (in npm test; `--all` = all 2,700
+  recorded holes, ~20 min); fixtures in `tools/birdies-baseline/data/`. A
+  deliberate generator change (Stage 2) must become a new generation number,
+  never alter generation 5, or saved courses and share codes change.
 - **Scorecard 3D range** (Dec 8 2026; the Scorecard's ONLY view since the
   same day, Brendan: the classic layout and its toggle are gone; its cards
   live on as popups ScorecardView passes in as `extraPanels`: Grade, All

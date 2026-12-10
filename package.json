@@ -11,7 +11,7 @@
     "preview": "electron-vite preview",
     "dist": "npm run build && electron-builder",
     "dist:portable": "npm run build && electron-builder --win portable",
-    "test": "tsx src/renderer/src/lib/scorecard/physics/checks.ts && tsx src/renderer/src/lib/scorecard/range3d/checks.ts && tsx src/renderer/src/lib/scorecard/v3/checks.ts && tsx src/shared/launchMonitorChecks.ts && tsx src/shared/screenTilesChecks.ts && tsx src/main/ipc/launchMonitor/checks.ts",
+    "test": "tsx src/renderer/src/lib/scorecard/physics/checks.ts && tsx src/renderer/src/lib/scorecard/range3d/checks.ts && tsx src/renderer/src/lib/scorecard/v3/checks.ts && tsx src/shared/launchMonitorChecks.ts && tsx src/shared/screenTilesChecks.ts && tsx src/main/ipc/launchMonitor/checks.ts && tsx src/shared/course/checks.ts",
     "baseline": "tsx scripts/condenseMaster.ts",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json"
