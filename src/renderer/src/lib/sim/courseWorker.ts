@@ -1,57 +1,84 @@
 /**
  * Builds course holes off the main thread (a hole takes ~0.5–1.5 s with its retries), so the app,
- * the cameras and Buffered capture never wait on the generator. One course is kept at a time.
+ * the cameras and Buffered capture never wait on the generator. One course is kept at a time; its
+ * finished holes are kept too, so a new screen shape only rebuilds the scenery.
  */
 import { designCode, parseDesignCode, planCourse } from '../../../../shared/course/design'
-import type { CoursePlan } from '../../../../shared/course/design'
+import type { CoursePlan, GeneratedHole } from '../../../../shared/course/design'
+import { buildSurround } from '../../../../shared/course/surround'
 import { SPECIES } from '../../../../shared/course/trees'
+import type { GenTuning } from '../../../../shared/course/tuning'
 import { ARCHETYPE_NAMES } from '../../../../shared/course/types'
+import type { PlacedTree } from '../../../../shared/course/types'
 import type { CourseRequest, CourseResponse, HoleView } from './courseTypes'
 
 const ctx = self as unknown as { onmessage: ((e: MessageEvent<CourseRequest>) => void) | null; postMessage(m: CourseResponse, transfer?: Transferable[]): void }
 
-let current: { code: string; plan: CoursePlan } | null = null
+let current: { key: string; code: string; plan: CoursePlan; holes: Map<number, { made: GeneratedHole; ms: number; surround?: { aspect: number; s: ReturnType<typeof buildSurround> } }> } | null = null
 
-function planFor(code: string): { code: string; plan: CoursePlan } {
+function planFor(code: string, tuning: GenTuning | null): NonNullable<typeof current> {
   const design = parseDesignCode(code)
   const canonical = designCode(design)
-  if (current?.code !== canonical) current = { code: canonical, plan: planCourse(design) }
+  const key = canonical + '|' + JSON.stringify(tuning)
+  if (current?.key !== key) current = { key, code: canonical, plan: planCourse(design, tuning ?? undefined), holes: new Map() }
   return current
+}
+
+function packTrees(trees: readonly PlacedTree[], species: string[], dx: number, dy: number): Float32Array {
+  const out = new Float32Array(trees.length * 6)
+  trees.forEach((t, k) => {
+    out.set([t.center.x + dx, t.center.y + dy, t.radius, t.height, t.base ?? 0, Math.max(0, species.indexOf(t.species ?? '')) + (t.feature ? 10 : 0)], k * 6)
+  })
+  return out
 }
 
 ctx.onmessage = (e) => {
   const req = e.data
   try {
+    const c = planFor(req.code, req.tuning)
     if (req.kind === 'course') {
-      const { code, plan } = planFor(req.code)
-      const c = plan.conditions
+      const p = c.plan.conditions
       ctx.postMessage({
-        id: req.id, kind: 'course', code, name: plan.name, generation: plan.design.generation, pars: plan.pars,
-        archetypes: plan.archetypes.map((a) => ARCHETYPE_NAMES[a]), islandHole: plan.islandHole,
-        conditions: { name: c.name, stimp: c.stimp, greenFirmness: c.greenFirmness, fairwayFirmness: c.fairwayFirmness },
+        id: req.id, kind: 'course', code: c.code, name: c.plan.name, generation: c.plan.design.generation, pars: c.plan.pars,
+        archetypes: c.plan.archetypes.map((a) => ARCHETYPE_NAMES[a]), islandHole: c.plan.islandHole,
+        conditions: { name: p.name, stimp: p.stimp, greenFirmness: p.greenFirmness, fairwayFirmness: p.fairwayFirmness, fairwaySpeed: p.fairwaySpeed, spinGrip: p.spinGrip },
       })
       return
     }
-    const { code, plan } = planFor(req.code)
-    const t = performance.now()
-    const g = plan.make(req.hole)
+    let entry = c.holes.get(req.hole)
+    if (!entry) {
+      const t = performance.now()
+      const made = c.plan.make(req.hole)
+      entry = { made, ms: Math.round(performance.now() - t) }
+      c.holes.set(req.hole, entry)
+    }
+    const g = entry.made
     const h = g.hole
     const species = SPECIES[h.biome].map((s) => s.key)
-    const trees = new Float32Array(h.placedTrees.length * 6)
-    h.placedTrees.forEach((tree, k) => {
-      trees.set([tree.center.x, tree.center.y, tree.radius, tree.height, tree.base ?? 0, Math.max(0, species.indexOf(tree.species ?? ''))], k * 6)
-    })
+    // Scenery is rebuilt only when the screen shape changes by more than a few percent.
+    const aspect = Math.round(req.aspect * 20) / 20
+    if (entry.surround?.aspect !== aspect) entry.surround = { aspect, s: buildSurround(h, c.plan.design, aspect, req.tuning ?? undefined) }
+    const sur = entry.surround.s
+    const trees = packTrees(h.placedTrees, species, 0, 0)
+    const surTrees = packTrees(sur.trees, species, 0, 0)
     const surface = h.grid.surface.slice()
     const elevation = h.grid.elevation.slice()
     const view: HoleView = {
-      code, index: req.hole, number: req.hole + 1, par: h.par, yards: h.yards, biome: h.biome, generation: h.generation,
-      archetype: ARCHETYPE_NAMES[h.archetype], island: h.island, attempts: g.attempts, fallback: g.fallback, ms: Math.round(performance.now() - t),
+      code: c.code, index: req.hole, number: req.hole + 1, par: h.par, yards: h.yards, biome: h.biome, generation: h.generation,
+      archetype: ARCHETYPE_NAMES[h.archetype], fairwayStyle: h.fairwayStyle, island: h.island, attempts: g.attempts, fallback: g.fallback,
+      rejected: [...new Set(g.rejected)], ms: entry.ms,
       width: h.grid.width, height: h.grid.height, surface, elevation, trees, species,
-      tee: h.tee, pin: h.pin, path: h.path, pinCandidates: h.pinCandidates, doglegs: h.doglegs, notes: h.notes,
+      tee: h.tee, teeDirection: h.teeDirection, pin: h.pin, path: h.path, pinCandidates: h.pinCandidates, doglegs: h.doglegs, features: h.features, notes: h.notes,
       elevationChange: h.elevationChange,
-      conditions: { stimp: h.conditions.stimp, windMph: h.conditions.windMph, windFromDeg: h.conditions.windFromDeg, firmness: h.conditions.firmness },
+      conditions: {
+        stimp: h.conditions.stimp, windMph: h.conditions.windMph, windFromDeg: h.conditions.windFromDeg, firmness: h.conditions.firmness,
+        fairwaySpeed: h.conditions.fairwaySpeed, spinGrip: h.conditions.spinGrip, grainDeg: h.conditions.grainDeg ?? null,
+        grassMm: h.conditions.grassHeightMm, roughMm: h.conditions.roughHeightMm, moisture: h.conditions.moisture,
+        greenFirmness: h.conditions.profile?.greenFirmness ?? 0, fairwayFirmness: h.conditions.profile?.fairwayFirmness ?? 0,
+      },
+      surround: { width: sur.width, height: sur.height, hole: sur.hole, ghosts: sur.ghosts, surface: sur.surface.slice(), elevation: sur.elevation.slice(), trees: surTrees },
     }
-    ctx.postMessage({ id: req.id, kind: 'hole', hole: view }, [surface.buffer, elevation.buffer, trees.buffer])
+    ctx.postMessage({ id: req.id, kind: 'hole', hole: view }, [surface.buffer, elevation.buffer, trees.buffer, view.surround.surface.buffer, view.surround.elevation.buffer, surTrees.buffer])
   } catch (err) {
     ctx.postMessage({ id: req.id, kind: 'error', message: (err as Error).message })
   }

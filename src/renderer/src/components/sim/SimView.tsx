@@ -1,21 +1,28 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Copy, Dices, Flag, Loader2, Sun, Trees } from 'lucide-react'
+import { Box, Copy, Dices, Flag, Loader2, Map as MapIcon, RotateCcw, Sparkles, Sun, Trees } from 'lucide-react'
 import { DESIGN_BIOMES, designCode, makeDesign, parseDesignCode } from '../../../../shared/course/codes'
 import { getBiome } from '../../../../shared/course/biomes'
 import { CourseMode } from '../../../../shared/course/types'
-import type { BiomeId } from '../../../../shared/course/types'
+import type { BiomeId, DesignSettings } from '../../../../shared/course/types'
+import { DEFAULT_TUNING, TUNING_KNOBS, isDefaultTuning } from '../../../../shared/course/tuning'
+import type { GenTuning } from '../../../../shared/course/tuning'
 import { loadCourse, loadHole } from '../../lib/sim/courseClient'
 import type { CourseInfo, HoleView } from '../../lib/sim/courseTypes'
 import { drawHole } from '../../lib/sim/drawHole'
+import { SIM_CAMERAS } from './simCameras'
+import type { SimCamera } from './simCameras'
+import type { SimScene } from './SimScene'
 
 /**
  * Sim tab — course generator preview (Sim Stage 2, Dec 2026).
  *
  * Make or paste a course code (SAS2 = Sendaswing's generator, SAS1 = Birdies' last one) and see
- * every hole from above: surfaces, slopes, trees, the line of play, tee and pin spots. "New day"
- * rolls other conditions on the same layout: the holes stay exactly the same, only the code and
- * the conditions change. Holes are built in a worker (lib/sim/courseWorker.ts), one at a time, so
- * the cameras and capture never wait on the generator. Play comes in later stages.
+ * every hole, from above (Map) or in 3D with camera presets (Player, Landing 45°, Green, Overhead,
+ * Free; C cycles them). The picture always fills the view: the hole keeps its height and the sides
+ * are out-of-play scenery (shared/course/surround.ts). The right panel has the hole's facts and a
+ * deliberately plain tuning panel: every course setting, every day setting, both seeds, and the
+ * generator's tuning numbers (shared/course/tuning.ts). Tuning other than the defaults is a preview:
+ * the code doesn't carry it. Holes are built in a worker (lib/sim/courseWorker.ts), one at a time.
  */
 
 const MODES: { mode: CourseMode; label: string }[] = [
@@ -24,10 +31,42 @@ const MODES: { mode: CourseMode; label: string }[] = [
   { mode: CourseMode.Championship, label: 'Championship' },
 ]
 
+/** Course settings (shape the layout) and day settings (conditions only), with their choices in order. */
+const COURSE_SETTINGS: { key: keyof DesignSettings; label: string; options: string[] }[] = [
+  { key: 'length', label: 'Length', options: ['Balanced', 'Shorter', 'Longer'] },
+  { key: 'character', label: 'Character', options: ['Balanced', 'Open, running', 'Strategic', 'Demanding'] },
+  { key: 'terrain', label: 'Terrain', options: ['Default', 'Gentle', 'Rolling', 'Dramatic'] },
+  { key: 'water', label: 'Water', options: ['Default', 'Less', 'More', 'None'] },
+  { key: 'sand', label: 'Sand', options: ['Default', 'Less', 'More', 'None'] },
+  { key: 'trees', label: 'Trees', options: ['Default', 'Less', 'More', 'None'] },
+  { key: 'islands', label: 'Island greens', options: ['Default', 'Off', 'Featured'] },
+]
+const DAY_SETTINGS: { key: keyof DesignSettings; label: string; options: string[] }[] = [
+  { key: 'firmness', label: 'Firmness', options: ['Default', 'Softer', 'Firmer'] },
+  { key: 'speed', label: 'Green speed', options: ['Default', 'Slower', 'Faster'] },
+  { key: 'wind', label: 'Wind', options: ['Default', 'Calmer', 'Windier'] },
+  { key: 'pins', label: 'Pins', options: ['Default', 'Easier', 'Harder'] },
+  { key: 'grass', label: 'Fairway grass', options: ['Default', 'Shorter', 'Longer'] },
+  { key: 'rough', label: 'Rough', options: ['Default', 'Shorter', 'Longer'] },
+  { key: 'moisture', label: 'Moisture', options: ['Default', 'Drier', 'Wetter'] },
+]
+
+const TUNING_KEY = 'sas-sim-tuning'
 const randomSeed = (): number => (crypto.getRandomValues(new Uint32Array(1))[0] || 1) >>> 0
+const hex = (n: number): string => (n >>> 0).toString(16).toUpperCase().padStart(8, '0')
+const roundAspect = (a: number): number => Math.round(a * 20) / 20
 
 function newCode(biome: BiomeId, mode: CourseMode, count: number): string {
   return designCode(makeDesign({ seed: randomSeed(), biome, mode, count }))
+}
+
+function loadTuning(): GenTuning {
+  try {
+    const saved = JSON.parse(localStorage.getItem(TUNING_KEY) ?? 'null') as Partial<GenTuning> | null
+    return { ...DEFAULT_TUNING, ...(saved ?? {}) }
+  } catch {
+    return { ...DEFAULT_TUNING }
+  }
 }
 
 export function SimView() {
@@ -41,28 +80,99 @@ export function SimView() {
   const [selected, setSelected] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [showTrees, setShowTrees] = useState(true)
+  const [showFeatures, setShowFeatures] = useState(true)
+  const [view, setView] = useState<'map' | '3d'>('map')
+  const [camera, setCamera] = useState<SimCamera>('overhead')
+  const [panel, setPanel] = useState<'facts' | 'tune'>('facts')
+  const [tuning, setTuning] = useState<GenTuning>(loadTuning)
+  // What the holes are built with (the sliders apply a moment after they stop moving).
+  const [applied, setApplied] = useState<GenTuning>(tuning)
+  const [aspect, setAspect] = useState(16 / 9)
   const run = useRef(0)
+  const aspectRef = useRef(aspect)
+  aspectRef.current = aspect
+  const box = useRef<HTMLDivElement>(null)
 
-  // Load the course, then make its holes one by one (the one being looked at first).
+  const custom = !isDefaultTuning(applied)
+  const tuningArg = custom ? applied : null
+
+  useEffect(() => {
+    localStorage.setItem(TUNING_KEY, JSON.stringify(tuning))
+    const t = setTimeout(() => setApplied(tuning), 450)
+    return () => clearTimeout(t)
+  }, [tuning])
+
+  // The view's shape, so the scenery can fill it.
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    let t: ReturnType<typeof setTimeout> | undefined
+    const ro = new ResizeObserver(() => {
+      clearTimeout(t)
+      t = setTimeout(() => {
+        if (el.clientWidth > 50 && el.clientHeight > 50) setAspect(roundAspect(el.clientWidth / el.clientHeight))
+      }, 300)
+    })
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      clearTimeout(t)
+    }
+  }, [])
+
+  // Load the course, then make its holes one by one.
   useEffect(() => {
     const token = ++run.current
     setCourse(null)
     setHoles({})
     setError(null)
-    setSelected(0)
-    loadCourse(code)
+    loadCourse(code, tuningArg)
       .then(async (info) => {
         if (run.current !== token) return
         setCourse(info)
         setTyped(info.code)
+        setSelected((s) => Math.min(s, info.pars.length - 1))
         for (let i = 0; i < info.pars.length; i++) {
-          const h = await loadHole(info.code, i)
+          const h = await loadHole(info.code, i, aspectRef.current, tuningArg)
           if (run.current !== token) return
           setHoles((prev) => ({ ...prev, [i]: h }))
         }
       })
       .catch((e: Error) => run.current === token && setError(e.message))
-  }, [code])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code, applied])
+
+  // A new screen shape: rebuild the scenery of the hole on screen (the hole itself is cached).
+  const hole = holes[selected]
+  useEffect(() => {
+    if (!course || !hole) return
+    if (Math.abs(roundAspect(hole.surround.width / hole.surround.height) - aspect) < 0.06) return
+    const token = run.current
+    loadHole(course.code, selected, aspect, tuningArg)
+      .then((h) => run.current === token && setHoles((prev) => ({ ...prev, [selected]: h })))
+      .catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aspect, selected, course, hole])
+
+  let design: DesignSettings | null = null
+  try {
+    design = parseDesignCode(code)
+  } catch {
+    design = null
+  }
+
+  const setDesign = useCallback(
+    (change: Partial<DesignSettings>) => {
+      try {
+        const d = parseDesignCode(code)
+        setCode(designCode(makeDesign({ ...d, ...change })))
+        setError(null)
+      } catch (e) {
+        setError((e as Error).message)
+      }
+    },
+    [code],
+  )
 
   const openTyped = useCallback(() => {
     try {
@@ -87,12 +197,23 @@ export function SimView() {
     }
   }, [code])
 
-  const hole = holes[selected]
+  // C cycles the cameras in 3D.
+  useEffect(() => {
+    if (view !== '3d') return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'c' && e.key !== 'C') return
+      if ((e.target as HTMLElement | null)?.closest?.('input, select, textarea')) return
+      setCamera((c) => SIM_CAMERAS[(SIM_CAMERAS.findIndex((x) => x.id === c) + 1) % SIM_CAMERAS.length].id)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [view])
+
   const totalYards = Object.values(holes).reduce((s, h) => s + h.yards, 0)
 
   return (
     <div className="h-full w-full flex flex-col bg-forest-950 text-white/85 overflow-hidden">
-      {/* Top bar: code, new course, new day */}
+      {/* Top bar: code, new course, new day, views */}
       <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-gold-500/15 bg-forest-900">
         <Flag size={18} className="text-gold-400" />
         <span className="text-sm font-semibold text-gold-200 mr-2">Course generator</span>
@@ -129,16 +250,27 @@ export function SimView() {
         <Btn onClick={newDay} title="Same holes, other conditions (a new code with its own records)">
           <Sun size={14} /> New day
         </Btn>
+        <span className="w-px h-6 bg-gold-500/15 mx-1" />
+        <Btn onClick={() => setView('map')} active={view === 'map'} title="Map from above">
+          <MapIcon size={14} /> Map
+        </Btn>
+        <Btn onClick={() => setView('3d')} active={view === '3d'} title="3D view with cameras">
+          <Box size={14} /> 3D
+        </Btn>
         <Btn onClick={() => setShowTrees((v) => !v)} title="Show or hide the trees" active={showTrees}>
           <Trees size={14} />
         </Btn>
+        <Btn onClick={() => setShowFeatures((v) => !v)} title="Label the in-play features on the map" active={showFeatures}>
+          <Sparkles size={14} />
+        </Btn>
+        {custom && <span className="text-[11px] px-2 py-1 rounded bg-amber-500/20 text-amber-200 border border-amber-400/30">Custom tuning (preview)</span>}
       </div>
 
       {error && <div className="px-4 py-2 text-xs text-red-300 bg-red-900/30 border-b border-red-500/20">{error}</div>}
 
       <div className="flex-1 min-h-0 flex">
         {/* Holes */}
-        <div className="w-[190px] shrink-0 overflow-y-auto border-r border-gold-500/10 p-2 flex flex-col gap-1">
+        <div className="w-[170px] shrink-0 overflow-y-auto border-r border-gold-500/10 p-2 flex flex-col gap-1">
           {course?.pars.map((par, i) => {
             const h = holes[i]
             return (
@@ -162,58 +294,253 @@ export function SimView() {
           )}
         </div>
 
-        {/* Map */}
-        <div className="flex-1 min-w-0 flex items-center justify-center p-4 bg-black/20">
-          {hole ? <HoleMap hole={hole} trees={showTrees} /> : <Loader2 size={28} className="animate-spin text-gold-400/60" />}
+        {/* The view: fills its box edge to edge */}
+        <div ref={box} className="flex-1 min-w-0 relative bg-black/30 overflow-hidden">
+          {!hole && (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <Loader2 size={28} className="animate-spin text-gold-400/60" />
+            </div>
+          )}
+          {hole && view === 'map' && <HoleMap hole={hole} trees={showTrees} features={showFeatures} />}
+          {hole && view === '3d' && <Hole3D hole={hole} trees={showTrees} camera={camera} />}
+          {hole && view === '3d' && (
+            <div className="absolute top-3 left-3 flex gap-1 bg-black/45 rounded p-1">
+              {SIM_CAMERAS.map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => setCamera(c.id)}
+                  className={`text-[11px] px-2 py-1 rounded ${camera === c.id ? 'bg-gold-500 text-forest-950 font-semibold' : 'text-white/80 hover:bg-white/10'}`}
+                >
+                  {c.label}
+                </button>
+              ))}
+              <span className="text-[10px] text-white/45 px-1 self-center">C = next camera</span>
+            </div>
+          )}
         </div>
 
-        {/* Facts */}
-        <div className="w-[260px] shrink-0 overflow-y-auto border-l border-gold-500/10 p-4 text-xs flex flex-col gap-3">
-          {course && (
-            <Section title="Course">
-              <Row k="Generator" v={course.generation >= 6 ? 'Sendaswing (generation 6)' : 'Birdies (generation 5)'} />
-              <Row k="Conditions" v={course.conditions.name} />
-              <Row k="Green speed" v={`Stimp ${course.conditions.stimp}`} />
-              {course.islandHole >= 0 && <Row k="Island green" v={`Hole ${course.islandHole + 1}`} />}
-            </Section>
-          )}
-          {hole && (
-            <>
-              <Section title={`Hole ${hole.number}`}>
-                <Row k="Par" v={String(hole.par)} />
-                <Row k="Yards" v={String(hole.yards)} />
-                <Row k="Type" v={label(hole.archetype)} />
-                <Row k="Doglegs" v={hole.doglegs.length === 0 ? 'Straight' : hole.doglegs.map((d) => `${Math.abs(d.turn)}° ${d.turn > 0 ? 'right' : 'left'} at ${d.at}`).join(', ')} />
-                <Row k="Plays" v={`${hole.elevationChange > 0 ? 'uphill' : 'downhill'} ${Math.abs(hole.elevationChange).toFixed(0)} ft`} />
-                <Row k="Trees" v={String(hole.trees.length / 6)} />
-                <Row k="Pin spots" v={String(hole.pinCandidates.length)} />
-              </Section>
-              <Section title="Today">
-                <Row k="Wind" v={`${hole.conditions.windMph} mph from ${hole.conditions.windFromDeg}°`} />
-                <Row k="Stimp" v={String(hole.conditions.stimp)} />
-                <Row k="Firmness" v={String(hole.conditions.firmness)} />
-              </Section>
-              <Section title="Built">
-                <Row k="Tries" v={`${hole.attempts}${hole.fallback ? ' (safe version)' : ''}`} />
-                <Row k="Time" v={`${hole.ms} ms`} />
-              </Section>
-              {hole.notes.length > 0 && <div className="text-white/45 leading-relaxed">{hole.notes.join(' · ')}</div>}
-            </>
-          )}
+        {/* Facts / tuning */}
+        <div className="w-[300px] shrink-0 border-l border-gold-500/10 flex flex-col min-h-0">
+          <div className="flex border-b border-gold-500/10 shrink-0">
+            {(['facts', 'tune'] as const).map((p) => (
+              <button
+                key={p}
+                onClick={() => setPanel(p)}
+                className={`flex-1 text-xs py-2 ${panel === p ? 'text-gold-200 border-b-2 border-gold-400' : 'text-white/50 hover:text-white/80'}`}
+              >
+                {p === 'facts' ? 'Hole & day' : 'Tuning'}
+              </button>
+            ))}
+          </div>
+          <div className="flex-1 overflow-y-auto p-4 text-xs flex flex-col gap-4" data-no-global-hotkeys>
+            {panel === 'facts' ? (
+              <Facts course={course} hole={hole} />
+            ) : (
+              design && <TuningPanel design={design} setDesign={setDesign} tuning={tuning} setTuning={setTuning} newDay={newDay} />
+            )}
+          </div>
         </div>
       </div>
     </div>
   )
 }
 
+function Facts({ course, hole }: { course: CourseInfo | null; hole: HoleView | undefined }) {
+  const c = hole?.conditions
+  return (
+    <>
+      {course && (
+        <Section title="Course">
+          <Row k="Generator" v={course.generation >= 6 ? 'Sendaswing (generation 6)' : 'Birdies (generation 5)'} />
+          <Row k="Day" v={course.conditions.name} />
+          <Row k="Green speed" v={`Stimp ${course.conditions.stimp}`} />
+          <Row k="Green firm" v={course.conditions.greenFirmness.toFixed(2)} />
+          <Row k="Fairway firm" v={course.conditions.fairwayFirmness.toFixed(2)} />
+          <Row k="Fairway roll" v={`× ${course.conditions.fairwaySpeed.toFixed(2)}`} />
+          <Row k="Spin grip" v={`× ${course.conditions.spinGrip.toFixed(2)}`} />
+          {course.islandHole >= 0 && <Row k="Island green" v={`Hole ${course.islandHole + 1}`} />}
+        </Section>
+      )}
+      {hole && c && (
+        <>
+          <Section title={`Hole ${hole.number}`}>
+            <Row k="Par" v={String(hole.par)} />
+            <Row k="Yards" v={String(hole.yards)} />
+            <Row k="Type" v={label(hole.archetype)} />
+            <Row k="Fairway" v={hole.fairwayStyle || 'classic'} />
+            <Row k="Doglegs" v={hole.doglegs.length === 0 ? 'Straight' : hole.doglegs.map((d) => `${Math.abs(d.turn)}° ${d.turn > 0 ? 'right' : 'left'} at ${d.at}`).join(', ')} />
+            <Row k="Plays" v={`${hole.elevationChange > 0 ? 'uphill' : 'downhill'} ${Math.abs(hole.elevationChange).toFixed(0)} ft`} />
+            <Row k="Trees" v={String(hole.trees.length / 6)} />
+            <Row k="Features" v={hole.features.length === 0 ? 'none' : hole.features.map((f) => featureName(f.kind)).join(', ')} />
+            <Row k="Pin spots" v={String(hole.pinCandidates.length)} />
+          </Section>
+          <Section title="Today on this hole">
+            <Row k="Wind" v={`${c.windMph} mph from ${c.windFromDeg}°`} />
+            <Row k="Stimp" v={String(c.stimp)} />
+            <Row k="Firmness" v={String(c.firmness)} />
+            <Row k="Green firm" v={c.greenFirmness.toFixed(2)} />
+            <Row k="Fairway firm" v={c.fairwayFirmness.toFixed(2)} />
+            <Row k="Fairway roll" v={`× ${c.fairwaySpeed.toFixed(2)}`} />
+            <Row k="Spin grip" v={`× ${c.spinGrip.toFixed(2)}`} />
+            <Row k="Grain" v={c.grainDeg === null ? 'none' : `toward ${c.grainDeg}°`} />
+            <Row k="Fairway grass" v={`${c.grassMm} mm`} />
+            <Row k="Rough" v={`${c.roughMm} mm`} />
+            <Row k="Moisture" v={c.moisture.toFixed(2)} />
+          </Section>
+          <Section title="Built">
+            <Row k="Tries" v={`${hole.attempts}${hole.fallback ? ' (safe version)' : ''}`} />
+            <Row k="Time" v={`${hole.ms} ms`} />
+            <Row k="Scenery" v={`${hole.surround.ghosts.length} out-of-play holes`} />
+            {hole.rejected.length > 0 && <Row k="Rejected" v={hole.rejected.slice(0, 3).join('; ')} />}
+          </Section>
+          {hole.notes.length > 0 && <div className="text-white/45 leading-relaxed">{hole.notes.join(' · ')}</div>}
+        </>
+      )}
+    </>
+  )
+}
+
+function TuningPanel({
+  design, setDesign, tuning, setTuning, newDay,
+}: {
+  design: DesignSettings
+  setDesign: (c: Partial<DesignSettings>) => void
+  tuning: GenTuning
+  setTuning: (t: GenTuning) => void
+  newDay: () => void
+}) {
+  const groups = [...new Set(TUNING_KNOBS.map((k) => k.group))]
+  return (
+    <>
+      <Section title="Seeds">
+        <SeedRow label="Layout" value={design.seed} onChange={(v) => setDesign({ seed: v })} />
+        <SeedRow label="Day" value={design.conditionsSeed} onChange={(v) => setDesign({ conditionsSeed: v })} />
+        <div className="flex gap-1">
+          <Btn onClick={() => setDesign({ seed: randomSeed() })}><Dices size={12} /> New layout</Btn>
+          <Btn onClick={newDay}><Sun size={12} /> New day</Btn>
+        </div>
+      </Section>
+      <Section title="Course settings (change the layout)">
+        {COURSE_SETTINGS.map((s) => (
+          <ChoiceRow key={s.key} label={s.label} options={s.options} value={design[s.key] as number} onChange={(v) => setDesign({ [s.key]: v })} />
+        ))}
+      </Section>
+      <Section title="Day settings (same layout)">
+        {DAY_SETTINGS.map((s) => (
+          <ChoiceRow key={s.key} label={s.label} options={s.options} value={design[s.key] as number} onChange={(v) => setDesign({ [s.key]: v })} />
+        ))}
+      </Section>
+      <div className="flex items-center justify-between">
+        <div className="text-[11px] uppercase tracking-[0.14em] text-gold-500/80">Generator tuning</div>
+        <Btn onClick={() => setTuning({ ...DEFAULT_TUNING })} title="Back to the numbers course codes use">
+          <RotateCcw size={12} /> Defaults
+        </Btn>
+      </div>
+      <div className="text-[11px] text-white/40 leading-relaxed -mt-2">
+        Moving these rebuilds this course as a preview. Course codes keep using the defaults until the numbers are settled.
+      </div>
+      {groups.map((g) => (
+        <Section key={g} title={g}>
+          {TUNING_KNOBS.filter((k) => k.group === g).map((k) => (
+            <label key={k.key} className="flex flex-col gap-0.5">
+              <span className="flex justify-between gap-2">
+                <span className={tuning[k.key] !== DEFAULT_TUNING[k.key] ? 'text-amber-200' : 'text-white/60'}>{k.label}</span>
+                <span className="font-mono text-white/80">{fmt(tuning[k.key], k.step)}</span>
+              </span>
+              <input
+                type="range"
+                min={k.min}
+                max={k.max}
+                step={k.step}
+                value={tuning[k.key]}
+                onChange={(e) => setTuning({ ...tuning, [k.key]: Number(e.target.value) })}
+                className="accent-[#e2bd6a]"
+              />
+            </label>
+          ))}
+        </Section>
+      ))}
+    </>
+  )
+}
+
+const fmt = (v: number, step: number): string => (step >= 1 ? String(v) : v.toFixed(step < 0.01 ? 3 : 2))
+
+function SeedRow({ label: l, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  const [text, setText] = useState(hex(value))
+  useEffect(() => setText(hex(value)), [value])
+  const commit = (): void => {
+    const n = parseInt(text, 16)
+    if (Number.isFinite(n) && n >>> 0 !== value) onChange(n >>> 0)
+    else setText(hex(value))
+  }
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-24 shrink-0 text-white/40">{l}</span>
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value.toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 8))}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+        className="font-mono flex-1 min-w-0 px-2 py-1 rounded bg-forest-950 border border-gold-500/20 outline-none"
+      />
+    </div>
+  )
+}
+
+function ChoiceRow({ label: l, options, value, onChange }: { label: string; options: string[]; value: number; onChange: (v: number) => void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-24 shrink-0 text-white/40">{l}</span>
+      <select value={value} onChange={(e) => onChange(Number(e.target.value))} className={`${selectCls} flex-1 min-w-0`}>
+        {options.map((o, i) => (
+          <option key={i} value={i}>{o}</option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
+const FEATURE_NAMES: Record<string, string> = {
+  bigTree: 'feature tree', grove: 'grove', rocks: 'rock formation', swamp: 'swamp', hairpinWater: 'risk-reward water', hairpinSand: 'risk-reward sand', sideLake: 'lake along the hole',
+}
+const featureName = (k: string): string => FEATURE_NAMES[k] ?? k
 const label = (archetype: string): string => archetype.replace(/([a-z])([A-Z])/g, '$1 $2')
 
-function HoleMap({ hole, trees }: { hole: HoleView; trees: boolean }) {
+function HoleMap({ hole, trees, features }: { hole: HoleView; trees: boolean; features: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
-    if (ref.current) drawHole(ref.current, hole, { trees, scale: 3 })
-  }, [hole, trees])
-  return <canvas ref={ref} className="max-w-full max-h-full object-contain rounded shadow-lg" />
+    if (ref.current) drawHole(ref.current, hole, { trees, features, scale: 2 })
+  }, [hole, trees, features])
+  // The scenery was built for this box's shape, so "cover" fills it edge to edge without cutting the hole.
+  return <canvas ref={ref} className="absolute inset-0 w-full h-full object-cover" />
+}
+
+/** three.js view; the scene (and three.js itself) loads only when 3D is first opened. */
+function Hole3D({ hole, trees, camera }: { hole: HoleView; trees: boolean; camera: SimCamera }) {
+  const host = useRef<HTMLDivElement>(null)
+  const scene = useRef<SimScene | null>(null)
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    let alive = true
+    void import('./SimScene').then(({ SimScene: Scene }) => {
+      if (!alive || !host.current) return
+      scene.current = new Scene(host.current)
+      setReady(true)
+    })
+    return () => {
+      alive = false
+      scene.current?.dispose()
+      scene.current = null
+    }
+  }, [])
+  useEffect(() => {
+    if (ready) scene.current?.setHole(hole, trees)
+  }, [ready, hole, trees])
+  useEffect(() => {
+    if (ready) scene.current?.setCamera(camera)
+  }, [ready, camera])
+  return <div ref={host} className="absolute inset-0" />
 }
 
 const selectCls = 'text-xs px-2 py-1.5 rounded bg-forest-950 border border-gold-500/20 outline-none'
@@ -234,7 +561,7 @@ function Btn({ children, onClick, title, primary, active }: { children: React.Re
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
       <div className="text-[11px] uppercase tracking-[0.14em] text-gold-500/80">{title}</div>
       {children}
     </div>
@@ -244,7 +571,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Row({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex gap-2">
-      <span className="w-20 shrink-0 text-white/40">{k}</span>
+      <span className="w-24 shrink-0 text-white/40">{k}</span>
       <span className="text-white/85">{v}</span>
     </div>
   )

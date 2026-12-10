@@ -171,6 +171,8 @@ export interface WaterFeature {
   at: number
   line: Vec2[] | null
   width: number
+  /** Generation 6: a swamp (shallow water with reeds) rather than open water. */
+  marsh?: boolean
 }
 
 export function waterFeature(init: Partial<WaterFeature>): WaterFeature {
@@ -223,6 +225,17 @@ export interface PlacedTree {
   species?: string
   base?: number
   trunk?: number
+  /** Generation 6: an in-play feature tree (bigger than the woods around it). */
+  feature?: boolean
+}
+
+/** Generation 6: something special on the hole, for the map, notes and art. */
+export interface PlayFeature {
+  kind: 'bigTree' | 'grove' | 'rocks' | 'swamp' | 'hairpinWater' | 'hairpinSand' | 'sideLake'
+  center: Vec2
+  radius: number
+  species?: string
+  height?: number
 }
 
 export interface TreeAt {
