@@ -390,7 +390,6 @@ function Facts({ course, hole }: { course: CourseInfo | null; hole: HoleView | u
           <Section title="Built">
             <Row k="Tries" v={`${hole.attempts}${hole.fallback ? ' (safe version)' : ''}`} />
             <Row k="Time" v={`${hole.ms} ms`} />
-            <Row k="Scenery" v={`${hole.surround.ghosts.length} out-of-play holes`} />
             {hole.rejected.length > 0 && <Row k="Rejected" v={hole.rejected.slice(0, 3).join('; ')} />}
           </Section>
           {hole.notes.length > 0 && <div className="text-white/45 leading-relaxed">{hole.notes.join(' · ')}</div>}

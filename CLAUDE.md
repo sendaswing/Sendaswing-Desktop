@@ -450,8 +450,10 @@ Core workflows the app supports:
   Each gen 6 piece draws from its own `Rng(hashSeed(seed, 655x))` stream.
   `surround.ts` `buildSurround(hole, design, aspect)` = screen-fill scenery
   (Brendan: the full overhead view has no black space): the hole keeps its
-  height, the sides get woods + an unplayed "ghost" hole each side (sea on
-  Islands); it never touches the hole, its checks or fingerprint.
+  height, the sides get plain woods (sea on Islands; Brendan, Dec 10: no
+  made-up holes); it never touches the hole, its checks or fingerprint.
+  Gen 6 Islands: each landing island is all fairway with a rough border
+  (`ISLAND_FAIRWAY`) and features are kept only on the islands.
   **Sim tab** (`components/sim/SimView.tsx`) is the course preview for now:
   code box, New course (biome/mode/9-18), New day (same layout, new
   conditions), Map (`lib/sim/drawHole.ts`) or 3D (`SimScene.ts`, plain

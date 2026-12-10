@@ -76,7 +76,7 @@ ctx.onmessage = (e) => {
         grassMm: h.conditions.grassHeightMm, roughMm: h.conditions.roughHeightMm, moisture: h.conditions.moisture,
         greenFirmness: h.conditions.profile?.greenFirmness ?? 0, fairwayFirmness: h.conditions.profile?.fairwayFirmness ?? 0,
       },
-      surround: { width: sur.width, height: sur.height, hole: sur.hole, ghosts: sur.ghosts, surface: sur.surface.slice(), elevation: sur.elevation.slice(), trees: surTrees },
+      surround: { width: sur.width, height: sur.height, hole: sur.hole, surface: sur.surface.slice(), elevation: sur.elevation.slice(), trees: surTrees },
     }
     ctx.postMessage({ id: req.id, kind: 'hole', hole: view }, [surface.buffer, elevation.buffer, trees.buffer, view.surround.surface.buffer, view.surround.elevation.buffer, surTrees.buffer])
   } catch (err) {

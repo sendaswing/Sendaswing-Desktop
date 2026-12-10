@@ -1,18 +1,15 @@
 /**
  * Screen-fill scenery (Brendan, Dec 10): at the full overhead view a hole fills the whole screen,
  * no black space. The hole keeps its own grid (and its height); the extra width (or height, on a
- * hole wider than the screen) is scenery that is never in play: woods and rough that carry on from
- * the hole's edges, and a "ghost" hole on each side: another generated hole, made from its own
- * seed, that nobody plays. Only the biome and the day's look connect them to the real hole.
+ * hole wider than the screen) is plain scenery that is never in play: woods and rough that carry on
+ * from the hole's edges, or open sea on Islands courses. (Dec 10, Brendan: no made-up holes on the
+ * sides; what lies beyond the playing area barely matters.)
  *
  * Nothing here touches the hole, its grid, its validation or its fingerprint.
  */
-import { generateHole } from './generator'
-import { holeOptions } from './hole'
 import type { Hole } from './hole'
-import { clamp, lerp, smoothstep } from './jsmath'
+import { clamp, smoothstep } from './jsmath'
 import { field, hashSeed } from './noise'
-import { Rng } from './rng'
 import { getBiome } from './biomes'
 import { TerrainGrid } from './terrain'
 import { placeTrees } from './trees'
@@ -32,8 +29,6 @@ export interface Surround {
   height: number
   /** Where the hole's own grid sits. */
   hole: SurroundRect
-  /** Where the ghost holes were laid (out of play). */
-  ghosts: SurroundRect[]
   /** The whole picture: hole grid in the middle, scenery round it. */
   surface: Uint8Array
   elevation: Float32Array
@@ -86,74 +81,10 @@ export function buildSurround(hole: Hole, design: DesignSettings, aspect: number
       surface[i] = t > threshold ? Surface.Trees : roughPatch(x, y) > 0.35 ? Surface.Rough : Surface.DeepRough
     }
 
-  // 2. A ghost hole each side (or above and below), from its own seed: never played, never validated.
-  const ghosts: SurroundRect[] = []
-  const sides = W > W0 ? [0, 1] : [2, 3]
-  const rng = new Rng(seed)
-  for (const side of sides) {
-    const room = side < 2 ? (side === 0 ? ox : W - ox - W0) : side === 2 ? oy : H - oy - H0
-    const par = [3, 4, 4, 5][rng.int(0, 3)]
-    const ghostSeed = hashSeed(seed, 10 + side)
-    if (room < 110) continue
-    let ghost: Hole
-    try {
-      const opt = holeOptions(design.biome, par, 1, design.generation)
-      opt.design = design
-      opt.noTrees = true
-      if (tuning) opt.tuning = tuning
-      ghost = generateHole(ghostSeed, opt)
-    } catch {
-      continue
-    }
-    const gw = ghost.grid.width
-    const gh = ghost.grid.height
-    // Centre it in its strip; the strip may crop it.
-    const gx = side === 0 ? Math.floor((ox - gw) / 2) : side === 1 ? ox + W0 + Math.floor((W - ox - W0 - gw) / 2) : Math.floor((W - gw) / 2)
-    const gy = side === 2 ? Math.floor((oy - gh) / 2) : side === 3 ? oy + H0 + Math.floor((H - oy - H0 - gh) / 2) : Math.floor((H - gh) / 2)
-    // Ghost ground sits at the scenery's own level, blended in over its outer 30 yards.
-    let sumG = 0
-    let sumB = 0
-    let n = 0
-    for (let y = 0; y < gh; y += 4)
-      for (let x = 0; x < gw; x += 4) {
-        const sx = gx + x
-        const sy = gy + y
-        if (sx < 0 || sy < 0 || sx >= W || sy >= H || inHole(sx, sy, ox, oy, W0, H0)) continue
-        sumG += ghost.grid.elevation[y * gw + x]
-        sumB += elevation[sy * W + sx]
-        n++
-      }
-    if (n === 0) continue
-    const shift = (sumB - sumG) / n
-    for (let y = 0; y < gh; y++)
-      for (let x = 0; x < gw; x++) {
-        const sx = gx + x
-        const sy = gy + y
-        if (sx < 0 || sy < 0 || sx >= W || sy >= H || inHole(sx, sy, ox, oy, W0, H0)) continue
-        const k = y * gw + x
-        const su = ghost.grid.surface[k]
-        if (su === Surface.OutOfBounds) continue
-        const border = Math.min(x, y, gw - 1 - x, gh - 1 - y, distToRect(sx, sy, ox, oy, W0, H0))
-        const w = smoothstep(0, 30, border)
-        const i = sy * W + sx
-        elevation[i] = lerp(elevation[i], ghost.grid.elevation[k] + shift, w)
-        if (w > 0.5 || (su !== Surface.Trees && su !== Surface.DeepRough && su !== Surface.Rough)) surface[i] = su
-      }
-    ghosts.push({ x: gx, y: gy, width: gw, height: gh })
-  }
-
-  // 3. Trees in the scenery (the hole keeps its own).
+  // 2. Trees in the scenery (the hole keeps its own).
   const grid = new TerrainGrid(W, H, 1)
   grid.surface.set(surface)
   for (let y = 0; y < H0; y++) grid.surface.fill(Surface.Rough, (y + oy) * W + ox, (y + oy) * W + ox + W0)
   const trees = placeTrees(hashSeed(seed, 6900), hole.biome, grid, design.trees, tuning?.treeSpacing ?? 1).trees
-  return { width: W, height: H, hole: { x: ox, y: oy, width: W0, height: H0 }, ghosts, surface, elevation, trees }
-}
-
-const inHole = (x: number, y: number, ox: number, oy: number, w: number, h: number): boolean => x >= ox && y >= oy && x < ox + w && y < oy + h
-
-function distToRect(x: number, y: number, ox: number, oy: number, w: number, h: number): number {
-  const dx = Math.max(ox - x, 0, x - (ox + w - 1))
-  const dy = Math.max(oy - y, 0, y - (oy + h - 1))
-  return Math.hypot(dx, dy)
+  return { width: W, height: H, hole: { x: ox, y: oy, width: W0, height: H0 }, surface, elevation, trees }
 }

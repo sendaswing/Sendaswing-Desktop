@@ -237,6 +237,15 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
     for (const f of extra.features) if (f.kind !== 'swamp' || waterOk) features.push(f)
     if (fw2 instanceof Fairway6) notes.push(FAIRWAY_STYLE_NAMES[fw2.style] + ' fairway')
   }
+  // Island holes: features stand on (or at the edge of) an island, never out in the water.
+  if (v6 && islands !== null) {
+    const onIsland = (c: Vec2, k = 0.9): boolean => islands.some((t) => blobValue(t, c) <= k)
+    Gen3.removeAll(bunkers, (b) => !onIsland(b.center, 0.95))
+    Gen3.removeAll(rocks, (r) => !onIsland(r.center))
+    Gen3.removeAll(groves, (g) => !onIsland(g.center, 0.8))
+    Gen3.removeAll(featureTrees, (t) => !onIsland(t.center, 0.85))
+    Gen3.removeAll(features, (f) => !onIsland(f.center, f.kind === 'grove' ? 0.8 : 0.9))
+  }
   const inAny = (list: readonly Blob[], p: Vec2): boolean => {
     for (const b of list) if (blobValue(b, p) <= 1) return true
     return false
@@ -304,6 +313,21 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
       if (islands !== null && islands.every((t) => blobValue(t, p) > 1)) {
         surface = Surface.Water
         waterId[i] = 0
+      } else if (islands !== null && v6) {
+        // Generation 6: every island is a whole target, not a strip of the hole cut off by the
+        // water. Landing islands are fairway with a rough border; the tee and green islands keep
+        // rough round the tee box and the green.
+        let k = 0
+        let bv = Infinity
+        islands.forEach((t, j) => {
+          const v = blobValue(t, p)
+          if (v < bv) {
+            bv = v
+            k = j
+          }
+        })
+        const landing = k > 0 && k < islands.length - 1
+        surface = landing && bv <= ISLAND_FAIRWAY ? Surface.Fairway : Surface.Rough
       }
       S[i] = surface
     }
@@ -992,6 +1016,9 @@ function interiorSand(seed: number, green: Blob): Bunker | null {
     ra: 2.4, rb: 1.7, angle: green.angle, wobble: 0.12, depth: 1.4, seed: hashSeed(seed, 5205),
   })
 }
+
+/** Generation 6 landing islands: fairway inside this much of the island, rough round the edge. */
+const ISLAND_FAIRWAY = 0.72
 
 function islandTargets(seed: number, par: number, yards: number, path: Vec2[], green: Blob, water: CourseAmount): Blob[] {
   const rng = new Rng(hashSeed(seed, 5206))

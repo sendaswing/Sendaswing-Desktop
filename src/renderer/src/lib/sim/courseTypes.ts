@@ -58,7 +58,6 @@ export interface HoleView {
     width: number
     height: number
     hole: SurroundRect
-    ghosts: SurroundRect[]
     surface: Uint8Array
     elevation: Float32Array
     /** Scenery trees, same layout as `trees`, in surround coordinates. */

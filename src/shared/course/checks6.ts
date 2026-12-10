@@ -151,6 +151,41 @@ export function runGeneration6Checks(): number {
     check(sameCells, 'the hole sits unchanged in the middle of the scenery')
     check(buildSurround(plain, d, 16 / 9).trees.length === sur.trees.length, 'same hole, same scenery')
   }
+  // Islands (Dec 10, Brendan): every landing island is a whole fairway with a rough border, and
+  // features stand on the islands, never out in the water.
+  {
+    const isl = planCourse(makeDesign({ seed: 0x15a0, biome: BiomeId.Islands, mode: CourseMode.Normal, count: 9 }), { ...DEFAULT_TUNING, featuresPerHole: 2 })
+    let wet = 0
+    let landings = 0
+    for (let i = 0; i < 9; i++) {
+      const r = isl.make(i)
+      const g = r.hole.grid
+      const at = (p: { x: number; y: number }): number => g.surface[Math.floor(p.y) * g.width + Math.floor(p.x)]
+      check(r.validation.ok, `island hole ${i + 1} passes the bot`)
+      for (const t of r.hole.placedTrees) if (at(t.center) === Surface.Water) wet++
+      for (const f of r.hole.features) if (at(f.center) === Surface.Water) wet++
+      if (r.hole.par !== 3) {
+        const mid = r.hole.path[0]
+        landings += at(mid) !== Surface.Water ? 0 : 1
+        // The first landing island's middle (a drive's distance out) is fairway.
+        const s = Math.min(240, r.hole.yards - 110) - 20
+        let left = s
+        let p = r.hole.path[0]
+        for (let k = 0; k < r.hole.path.length - 1; k++) {
+          const q = r.hole.path[k + 1]
+          const l = Math.hypot(q.x - p.x, q.y - p.y)
+          if (left <= l) {
+            p = { x: p.x + ((q.x - p.x) * left) / l, y: p.y + ((q.y - p.y) * left) / l }
+            break
+          }
+          left -= l
+          p = q
+        }
+        check(at(p) === Surface.Fairway, `island hole ${i + 1}: the landing island is fairway`)
+      }
+    }
+    check(wet === 0 && landings === 0, 'island features stand on the islands')
+  }
 
   console.log(`generation 6: ${passed} of ${passed + failures} checks passed on ${holes.length} holes, ${trees} trees (${((Date.now() - started) / 1000).toFixed(0)} s)`)
   return failures
