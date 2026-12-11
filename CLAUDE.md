@@ -560,6 +560,20 @@ Core workflows the app supports:
   (`lib/sim/courseWorker.ts` via `courseClient.ts`; it caches finished holes
   and rebuilds only the scenery when the view's shape changes), never on
   the main thread.
+- **d20 Quickplay** (Dec 11 2026, Brendan; test mode, arcade, tour
+  distances): Sim → Dice golf → Play d20 Quickplay (`components/sim/
+  QuickplayView.tsx`) plays the course in `sas-sim-code`. A d20 roll
+  becomes LAUNCH NUMBERS (`lib/sim/d20Shot.ts`, spreads in `ROLL_TABLE`:
+  20 = perfect onto the target, 16–19 tour, 11–15 good amateur, 6–10 mid,
+  2–5 high handicap, 1 = disaster: shank/top/chunk/duck hook; low rolls
+  lose distance too). `lib/sim/playShot.ts` flies them with the Scorecard
+  physics over the hole's ground, hits trees (trunk + canopy, same shapes
+  as obstacles.ts), bounces/rolls with rollout.ts by surface (level for
+  now), water/OOB = stroke penalty; tuning in `PLAY`. SimScene draws the
+  ball, aim ring and trail (`setPlay`, `showShot`, `pickGround`). First
+  pass: no wind, lie doesn't change the shot, putting is a placeholder
+  roll. Checks: `d20Checks.ts` (`--table` prints the miss per roll) and
+  `playChecks.ts`, both in npm test.
 - **Scorecard 3D range** (Dec 8 2026; the Scorecard's ONLY view since the
   same day, Brendan: the classic layout and its toggle are gone; its cards
   live on as popups ScorecardView passes in as `extraPanels`: Grade, All

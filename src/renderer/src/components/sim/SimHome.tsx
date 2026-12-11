@@ -3,6 +3,7 @@ import { ArrowRight, Dices, Flag, Globe2, Trophy } from 'lucide-react'
 import { useUiStore } from '../../store/uiStore'
 import { SECTION_KEY } from './SimView'
 import { DesignMenu } from './DesignMenu'
+import { QuickplayView } from './QuickplayView'
 
 /**
  * Sim tab (Dec 10 2026, Brendan): a quick, friendly page that says what each game mode is in a
@@ -23,6 +24,7 @@ interface Mode {
 export function SimHome() {
   const setRoute = useUiStore((s) => s.setRoute)
   const [designing, setDesigning] = useState(false)
+  const [playing, setPlaying] = useState(false)
   const openCourses = (): void => {
     localStorage.setItem(SECTION_KEY, 'course')
     setRoute('test')
@@ -52,12 +54,14 @@ export function SimHome() {
     {
       id: 'dice', name: 'Dice golf', icon: <Dices size={22} />,
       line: 'Every shot rolled, no swing needed.',
-      points: ['The full d20 game', 'Aim with the cloud', 'Natural 1s and 20s'],
+      points: ['Roll a d20: high rolls hit it like a tour pro', 'A 20 is perfect, a 1 is a disaster', 'Test mode now: plays the course you designed'],
       ready: false,
+      action: { label: 'Play d20 Quickplay', go: () => setPlaying(true) },
     },
   ]
 
   if (designing) return <DesignMenu onBack={() => setDesigning(false)} />
+  if (playing) return <QuickplayView onBack={() => setPlaying(false)} />
 
   return (
     <div className="h-full w-full overflow-auto bg-forest-950 text-white/85">

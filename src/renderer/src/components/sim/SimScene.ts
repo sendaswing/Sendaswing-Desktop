@@ -19,6 +19,12 @@ import type { CourseLook } from '../../../../shared/course/courseCode'
 
 import type { SimCamera } from './simCameras'
 
+/** A point on the hole (grid yards) and a 3D point (z = yards up). Same shapes as lib/sim/playShot. */
+interface P2 { x: number; y: number }
+interface P3 { x: number; y: number; z: number }
+/** What the d20 Quickplay asks the scene to draw for a shot. */
+export interface ShotDrawing { path: P3[]; roll: P3[]; flightSeconds: number }
+
 function disposeTree(o: THREE.Object3D): void {
   o.traverse((c) => {
     const m = c as THREE.Mesh
@@ -49,6 +55,18 @@ export class SimScene {
   /** Called when the trees and rocks for the current hole are in (or failed). */
   onArt: ((state: 'building' | 'ready' | string) => void) | null = null
   private tween: { from: THREE.Vector3; to: THREE.Vector3; fromT: THREE.Vector3; toT: THREE.Vector3; start: number } | null = null
+  // d20 Quickplay: the ball, the aim marker and the last shot's trail.
+  private play = new THREE.Group()
+  private ballMesh: THREE.Mesh
+  private aimMesh: THREE.Mesh
+  private aimLine: THREE.Line
+  private trail: THREE.Group = new THREE.Group()
+  private ballAt: P2 | null = null
+  private aimAt: P2 | null = null
+  private anim: { pts: THREE.Vector3[]; lens: number[]; total: number; split: number; flight: number; roll: number; start: number; done?: () => void } | null = null
+  /** A click on the ground (not a drag), in hole yards. */
+  onPick: ((p: P2) => void) | null = null
+  private down: { x: number; y: number } | null = null
 
   constructor(private host: HTMLElement) {
     const q = qualitySpec()
@@ -71,6 +89,24 @@ export class SimScene {
     this.scene.add(sun)
     this.scene.add(this.world)
     this.scene.add(this.ground.group)
+    this.ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }))
+    this.aimMesh = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.2, 32), new THREE.MeshBasicMaterial({ color: 0xe2bd6a, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.9 }))
+    this.aimMesh.rotation.x = -Math.PI / 2
+    this.aimMesh.renderOrder = 10
+    this.aimLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: 0xe2bd6a, dashSize: 2, gapSize: 1.5, depthTest: false, transparent: true, opacity: 0.8 }))
+    this.aimLine.renderOrder = 10
+    this.play.add(this.ballMesh, this.aimMesh, this.aimLine, this.trail)
+    this.play.visible = false
+    this.scene.add(this.play)
+    const el = host
+    el.addEventListener('pointerdown', (e) => { this.down = { x: e.clientX, y: e.clientY } })
+    el.addEventListener('pointerup', (e) => {
+      const d = this.down
+      this.down = null
+      if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4 || !this.onPick) return
+      const p = this.pickGround(e.clientX, e.clientY)
+      if (p) this.onPick(p)
+    })
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.controls.enableDamping = false
     this.controls.maxPolarAngle = Math.PI * 0.495
@@ -111,6 +147,8 @@ export class SimScene {
     disposeTree(this.world)
     this.world.clear()
     this.hole = h
+    this.anim = null
+    this.clearTrail()
     this.ground.build(h)
     ;(this.scene.background as THREE.Color).copy(this.ground.sky.hor)
     ;(this.scene.fog as THREE.Fog).color.copy(this.ground.sky.hor)
@@ -178,7 +216,20 @@ export class SimScene {
     }
     let pos: THREE.Vector3
     let target: THREE.Vector3
-    if (preset === 'player' || preset === 'free') {
+    if (preset === 'player' && this.ballAt && this.aimAt) {
+      // d20 Quickplay: behind the ball, looking at the aim point.
+      const b = this.ballAt, a = this.aimAt
+      const l = Math.hypot(a.x - b.x, a.y - b.y) || 1
+      const d = { x: (a.x - b.x) / l, y: (a.y - b.y) / l }
+      pos = world({ x: b.x - d.x * 16, y: b.y - d.y * 16 }, 7)
+      target = world({ x: b.x + d.x * Math.min(l, 200) * 0.6, y: b.y + d.y * Math.min(l, 200) * 0.6 }, 0)
+    } else if (preset === 'landing' && this.aimAt && this.ballAt) {
+      const b = this.ballAt, a = this.aimAt
+      const l = Math.hypot(a.x - b.x, a.y - b.y) || 1
+      const d = { x: (a.x - b.x) / l, y: (a.y - b.y) / l }
+      target = world(a)
+      pos = world({ x: a.x - d.x * 80, y: a.y - d.y * 80 }, 80)
+    } else if (preset === 'player' || preset === 'free') {
       // Behind the tee, eye height plus a little, looking down the first leg.
       const d = h.teeDirection
       pos = world({ x: h.tee.x - d.x * 14, y: h.tee.y - d.y * 14 }, 9)
@@ -217,6 +268,120 @@ export class SimScene {
     }
     this.tween = { from: this.camera.position.clone(), to: pos, fromT: this.controls.target.clone(), toT: target, start: performance.now() }
     this.invalidate()
+  }
+
+  /** Ground height at a hole point (yards), the drawn ground: what the ball sits on. */
+  groundHole = (x: number, y: number): number => {
+    const h = this.hole
+    return h ? this.groundAt(x + h.surround.hole.x, y + h.surround.hole.y) : 0
+  }
+
+  private toWorld(p: P2 | P3, lift = 0): THREE.Vector3 {
+    const h = this.hole!
+    const wx = p.x + h.surround.hole.x
+    const wz = p.y + h.surround.hole.y
+    const y = 'z' in p ? p.z : this.groundAt(wx, wz)
+    return new THREE.Vector3(wx, y + lift, wz)
+  }
+
+  /** The point on the ground under the mouse (march along the ray), in hole yards. */
+  pickGround(clientX: number, clientY: number): P2 | null {
+    const h = this.hole
+    if (!h) return null
+    const r = this.renderer.domElement.getBoundingClientRect()
+    const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1)
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(ndc, this.camera)
+    const o = ray.ray.origin, d = ray.ray.direction
+    let prev = 0
+    for (let t = 0.5; t < 4000; t += Math.max(0.5, t * 0.01)) {
+      const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t
+      if (y < this.groundAt(x, z)) {
+        // Halve back to the surface
+        let lo = prev, hi = t
+        for (let i = 0; i < 12; i++) {
+          const m = (lo + hi) / 2
+          if (o.y + d.y * m < this.groundAt(o.x + d.x * m, o.z + d.z * m)) hi = m
+          else lo = m
+        }
+        const px = o.x + d.x * hi - h.surround.hole.x
+        const py = o.z + d.z * hi - h.surround.hole.y
+        if (px < 0 || py < 0 || px >= h.width || py >= h.height) return null
+        return { x: px, y: py }
+      }
+      prev = t
+    }
+    return null
+  }
+
+  /** d20 Quickplay: where the ball is and where it's aimed (null hides them). */
+  setPlay(ball: P2 | null, aim: P2 | null): void {
+    this.ballAt = ball
+    this.aimAt = aim
+    this.play.visible = !!ball
+    if (ball && !this.anim) this.ballMesh.position.copy(this.toWorld(ball, 0.12))
+    this.aimMesh.visible = !!(ball && aim)
+    this.aimLine.visible = !!(ball && aim)
+    if (ball && aim) {
+      this.aimMesh.position.copy(this.toWorld(aim, 0.15))
+      // Small ring for a putt, full size for a long shot.
+      this.aimMesh.scale.setScalar(Math.max(0.12, Math.min(1, Math.hypot(aim.x - ball.x, aim.y - ball.y) / 60)))
+      const pts: THREE.Vector3[] = []
+      for (let i = 0; i <= 40; i++) {
+        const t = i / 40
+        pts.push(this.toWorld({ x: ball.x + (aim.x - ball.x) * t, y: ball.y + (aim.y - ball.y) * t }, 0.4))
+      }
+      this.aimLine.geometry.dispose()
+      this.aimLine.geometry = new THREE.BufferGeometry().setFromPoints(pts)
+      this.aimLine.computeLineDistances()
+    }
+    this.invalidate()
+  }
+
+  /** Clears the last shot's trail. */
+  clearTrail(): void {
+    disposeTree(this.trail)
+    this.trail.clear()
+    this.invalidate()
+  }
+
+  /** Draws a shot (gold flight, white roll) and flies the ball along it. */
+  showShot(s: ShotDrawing, done?: () => void): void {
+    this.clearTrail()
+    const flight = s.path.map((p) => this.toWorld(p, 0.2))
+    const roll = s.roll.map((p) => this.toWorld(p, 0.3))
+    if (flight.length > 1) this.trail.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(flight), new THREE.LineBasicMaterial({ color: 0xe2bd6a })))
+    if (roll.length > 1) this.trail.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(roll), new THREE.LineBasicMaterial({ color: 0xffffff })))
+    const pts = [...flight, ...roll]
+    const lens = [0]
+    for (let i = 1; i < pts.length; i++) lens.push(lens[i - 1] + pts[i].distanceTo(pts[i - 1]))
+    this.aimMesh.visible = false
+    this.aimLine.visible = false
+    this.anim = { pts, lens, total: lens[lens.length - 1], split: lens[Math.max(0, flight.length - 1)], flight: Math.min(5, Math.max(1.2, s.flightSeconds)) * 1000, roll: roll.length > 1 ? 1200 : 0, start: performance.now(), done }
+    this.invalidate()
+  }
+
+  private stepAnim(): boolean {
+    const a = this.anim
+    if (!a || a.pts.length === 0) return false
+    const el = performance.now() - a.start
+    let dist: number
+    if (el < a.flight) dist = (el / a.flight) * a.split
+    else if (el < a.flight + a.roll) {
+      const t = (el - a.flight) / a.roll
+      dist = a.split + (1 - (1 - t) * (1 - t)) * (a.total - a.split)
+    } else dist = a.total
+    let i = 1
+    while (i < a.lens.length - 1 && a.lens[i] < dist) i++
+    const seg = a.lens[i] - a.lens[i - 1] || 1
+    this.ballMesh.position.lerpVectors(a.pts[i - 1], a.pts[i], Math.min(1, (dist - a.lens[i - 1]) / seg))
+    if (dist >= a.total) {
+      const done = a.done
+      this.anim = null
+      done?.()
+      return false
+    }
+    return true
   }
 
   private groundAt(x: number, z: number): number {
@@ -269,6 +434,9 @@ export class SimScene {
       if (t >= 1) this.tween = null
       else busy = true
     }
+    if (this.stepAnim()) busy = true
+    // Keep the ball visible from far away (a real ball is a few pixels at 100 yards).
+    if (this.play.visible) this.ballMesh.scale.setScalar(Math.max(1, this.camera.position.distanceTo(this.ballMesh.position) / 25))
     this.controls.update()
     this.forest?.update(this.camera.position, this.kit.tier)
     this.ground.update(this.camera.position, (performance.now() - this.t0) / 1000)

@@ -65,7 +65,7 @@ export const DAY_SETTINGS: { key: keyof DesignSettings; label: string; options: 
 /** The course on screen (a full code); the Sim tab's design menu leaves its new code here too. */
 export const SIM_CODE_KEY = 'sas-sim-code'
 
-function startCode(): string {
+export function startCode(): string {
   const saved = localStorage.getItem(SIM_CODE_KEY)
   if (saved) {
     try {
