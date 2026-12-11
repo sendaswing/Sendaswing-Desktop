@@ -254,6 +254,9 @@ function createWindow(): void {
   registerIpcHandlers(mainWindow)
 }
 
+/** 0x40010004 DBG_TERMINATE_PROCESS: Windows ended the process (shutdown, sign-out, End task) */
+const WINDOWS_TERMINATED = 0x40010004
+
 // ── Crash logging (Dec 2 2026): every way the app can die leaves a line in
 // %APPDATA%\\sendaswing-desktop\\logs\\main.log, renderer errors included ──
 process.on('uncaughtException', (err) => log.error('[crash] main uncaught exception:', err?.stack ?? err))
@@ -279,6 +282,13 @@ app.whenReady().then(() => {
   app.on('child-process-gone', (_e, details) => {
     log.error('[crash] child process gone:', details.type, details.serviceName ?? '', details.reason, 'exit code', details.exitCode)
     if (!/video_capture/i.test(details.serviceName ?? '') || details.reason === 'clean-exit') return
+    // Windows ending the app (restart, sign-out, End task) kills every helper at once with
+    // 0x40010004 (DBG_TERMINATE_PROCESS) = not a camera driver crash (Dec 10 2026, Granite:
+    // a restart flipped cameras to compatibility mode). Only a real crash switches modes.
+    if (details.reason === 'killed' || details.exitCode === WINDOWS_TERMINATED) {
+      log.info('[cameras] camera process ended by Windows (restart / sign-out / End task), not a crash: driver mode kept')
+      return
+    }
     // The camera process crashed. Switch to Compatibility (DirectShow) for the
     // next launch if we weren't already on it, and tell the window.
     const switched = process.platform === 'win32' && getCameraBackend() !== 'compatibility'

@@ -3,7 +3,7 @@
  * output shaped like GSPro's and Trackman's tiles.
  * Run: npx tsx src/shared/screenTilesChecks.ts
  */
-import { readScreen, checkReading, readingKey, regionsFromTiles, sameShot, screenShotMetrics, DecimalMemory, blackAndWhite, findClubText, clubRegion, identifySim, type OcrLine } from './screenTiles'
+import { readScreen, checkReading, readingKey, regionsFromTiles, sameShot, screenShotMetrics, crossCheck, DecimalMemory, blackAndWhite, findClubText, clubRegion, identifySim, type OcrLine } from './screenTiles'
 
 let failed = 0
 let passed = 0
@@ -274,6 +274,55 @@ check('regions: two panels kept apart', regs.length === 2 && regs.every((r) => r
   const r = readScreen(tm, { value: 'below' })
   const m = r.metrics
   check('trackman extras read as standard numbers', m.spinLoft === 24.5 && m.swingPlane === 62.1 && m.lowPoint === 3.9 && m.hangTime === 6.1 && m.dynamicLie === 0.8 && m.curve === -6.3 && !Object.keys(r.extra).length, { m, extra: r.extra })
+}
+
+// ── Dec 10 2026, Granite Links session 1 (GSPro connector): real reads that were wrong ──
+{
+  // One dotted read must not turn a whole-number tile into tenths
+  const mem = new DecimalMemory()
+  const one = (v: string): OcrLine[] => gsproPanel([['Ball Speed', '69.0'], ['VLA', '31.6'], ['Total Spin', '8515'], ['Peak Height', v]])
+  for (const v of ['53', '55', '45', '49', '5.3']) mem.observe(readScreen(one(v), { value: 'above' }))
+  check('one dotted height among whole numbers: no decimal learned', mem.formats().height === undefined, mem.formats())
+
+  const shot = (m: Record<string, number>): Record<string, number | undefined> => { const c = { ...m }; crossCheck(c); return c }
+  const gw = shot({ ballSpeed: 87.5, launchAngle: 29.7, launchDirection: 4, spinRate: 7494, spinAxis: -10.3, dynamicLoft: 63.6, spinLoft: 70.1, height: 8.3, landingAngle: 52.2, carry: 107.1, total: 109.3, curve: 83.67, sideTotal: 48.4 })
+  check('GW: loft 63.6 / spin loft 70.1 / curve 83.7 / side 48.4 dropped, apex 8.3 → 83',
+    gw.dynamicLoft === undefined && gw.spinLoft === undefined && gw.curve === undefined && gw.sideTotal === undefined && gw.height === 83 && gw.carry === 107.1, gw)
+  const nine = shot({ ballSpeed: 100.4, launchAngle: 23.1, launchDirection: -0.6, spinAxis: -10.8, dynamicLoft: 4, spinLoft: 36.1, carry: 130.6, total: 132.9, height: 85, landingAngle: 49.3 })
+  check('9i: dynamic loft 4 dropped, good apex 85 ft and spin loft kept', nine.dynamicLoft === undefined && nine.spinLoft === 36.1 && nine.height === 85, nine)
+  const seven = shot({ ballSpeed: 118.7, launchAngle: 22.4, dynamicLoft: 27.8, spinLoft: -8.2, carry: 162.3, height: 120, landingAngle: 53.9 })
+  check('7i: spin loft −8.2 dropped', seven.spinLoft === undefined && seven.dynamicLoft === 27.8, seven)
+  const pw = shot({ ballSpeed: 96.1, launchAngle: 27.6, carry: 121.5, height: 2, landingAngle: 52.6 })
+  check('PW: apex 2 ft dropped', pw.height === undefined, pw)
+  const dr = shot({ ballSpeed: 156.9, clubSpeed: 104.3, smashFactor: 1.5, launchAngle: 18.2, launchDirection: 3.1, spinAxis: 2.4, dynamicLoft: 20.3, spinLoft: 14.6, attackAngle: 7.05, carry: 258.3, total: 264.4, height: 162, landingAngle: 51.6, sideTotal: 20 })
+  check('a good driver keeps every number', JSON.stringify(dr) === JSON.stringify({ ballSpeed: 156.9, clubSpeed: 104.3, smashFactor: 1.5, launchAngle: 18.2, launchDirection: 3.1, spinAxis: 2.4, dynamicLoft: 20.3, spinLoft: 14.6, attackAngle: 7.05, carry: 258.3, total: 264.4, height: 162, landingAngle: 51.6, sideTotal: 20 }), dr)
+  const smash = shot({ ballSpeed: 61.5, clubSpeed: 64, smashFactor: 0.6 })
+  check('smash that disagrees with ball ÷ club is worked out', smash.smashFactor === 0.96, smash)
+}
+
+// ── Dec 10 2026, Granite Links: Trackman's full-screen numbers screen (taken for the GSPro connector) ──
+{
+  // 3 rows × 7 big tiles over a 1920×1080 screen: label on top, number, unit underneath
+  const tiles: Array<[string, string, string]> = [
+    ['Club Speed', '83.2', 'mph'], ['Ball Speed', '116.6', 'mph'], ['Smash Fac.', '1.40', ''], ['Launch Ang.', '19.9', 'deg'], ['Launch Dir.', '1.9', 'deg'], ['Spin Rate', '5387', 'rpm'], ['Spin Axis', '-4.8', 'deg'],
+    ['Attack Angle', '-3.0', 'deg'], ['Club Path', '2.4', 'deg'], ['Face Angle', '0.4', 'deg'], ['Face to Path', '-2.0', 'deg'], ['Dyn. Loft', '24.5', 'deg'], ['Spin Loft', '28.1', 'deg'], ['Low Point', '1.4A', 'in'],
+    ['Height', '101', 'ft'], ['Carry', '165.9', 'yds'], ['Total', '169.8', 'yds'], ['Side', '4.2R', 'yds'], ['Side Tot.', '', ''], ['Land. Angle', '49.0', 'deg'], ['Hang Time', '6.22', 's']
+  ]
+  const lines: OcrLine[] = []
+  tiles.forEach(([name, value, unit], i) => {
+    const col = i % 7
+    const row = Math.floor(i / 7)
+    const x = 40 + col * 270
+    const y = 120 + row * 310
+    lines.push(label(name, x + 30, y, 22))
+    if (value) lines.push({ words: [{ t: value, x: x + 60, y: y + 60, w: value.length * 28, h: 56 }] })
+    if (unit) lines.push({ words: [{ t: unit, x: x + 80, y: y + 140, w: unit.length * 11, h: 18 }] })
+  })
+  const id = identifySim(lines, 1920, 1080)
+  check('Trackman numbers screen → Trackman TPS, not the GSPro connector', id.match?.layoutId === 'trackman-tps-numbers' && id.match.scanSim === 'trackman-tps' && id.value === 'below' && !id.leftLabels, { match: id.match, value: id.value, left: id.leftLabels })
+  const m = id.read.metrics
+  check('Trackman numbers read in their own tiles', m.ballSpeed === 116.6 && m.carry === 165.9 && m.height === 101 && m.landingAngle === 49 && m.offline === 4.2 && m.spinRate === 5387 && m.hangTime === 6.22, m)
+  check('a tile with no number takes nobody else\'s (Side Tot. stays empty)', m.sideTotal === undefined, m)
 }
 
 console.log(`${passed} passed, ${failed} failed`)

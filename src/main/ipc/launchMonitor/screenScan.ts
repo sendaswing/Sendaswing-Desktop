@@ -189,8 +189,20 @@ export class ScreenScanner {
   private covered: 'mini' | 'app' | null = null
   private dir = join(tmpdir(), 'sendaswing-scan')
   private fileSeq = 0
-  /** Decimal places each tile shows, learned from readings that kept their point */
-  private decimals = new DecimalMemory()
+  /**
+   * Decimal places each tile shows, learned from readings that kept their point. One memory per
+   * screen + layout (Dec 10 2026, Granite Links: switching between Trackman's numbers screen and
+   * its sim screen carried one screen's height format over to the other: heights read at 1/10)
+   */
+  private decimalsBy = new Map<string, DecimalMemory>()
+  private get decimals(): DecimalMemory {
+    const key = `${this.detected?.displayId ?? '-'}@${this.detected?.width ?? 0}x${this.detected?.height ?? 0}|${this.detected?.layoutId ?? '-'}`
+    let m = this.decimalsBy.get(key)
+    if (!m) { m = new DecimalMemory(); this.decimalsBy.set(key, m) }
+    return m
+  }
+  /** Whole-screen pictures + what was read on them, for checking a sim's layout (<userData>/scan-debug) */
+  private debugDir: string
   /** Club reading (extra): whole-screen searches done, when, and misses in the remembered area */
   private clubSearches = 0
   private lastClubSearch = 0
@@ -207,6 +219,7 @@ export class ScreenScanner {
     private onIssue: (issue: ScanIssue | null) => void
   ) {
     this.learnedPath = join(userData, 'screen-scan.json')
+    this.debugDir = join(userData, 'scan-debug')
     try { this.learned = { regions: {}, ...JSON.parse(readFileSync(this.learnedPath, 'utf8')) } } catch { /* first time */ }
     mkdirSync(this.dir, { recursive: true })
     // Leftover pictures from earlier runs (ones Windows still held when we tried to delete them)
@@ -498,6 +511,7 @@ export class ScreenScanner {
     if (moved) this.learned.history = [det, ...(this.learned.history ?? [])].slice(0, 20)
     this.learn(this.simId(), id.read.tiles.map((t) => t.box), width, height) // also saves
     this.lastPrint = null
+    if (moved) this.saveDebug(img, displayId, id, lines)
     // The club, if the sim shows it (extra): remember where for the shots (after the sim is known: it's kept per sim)
     const club = findClubText(lines)
     if (club) this.rememberClub(img, club)
@@ -507,6 +521,31 @@ export class ScreenScanner {
     if (m && picked && picked !== 'auto' && picked !== m.scanSim) {
       this.host.log(`[scan] Settings says ${scanSim(picked).name}, but the screen looks like ${det.sim}: reading it as ${det.sim}`)
     }
+  }
+
+  /**
+   * Keep the whole-screen picture and what was read on it (Dec 10 2026, Granite Links: a
+   * Trackman screen was taken for another sim and there was no picture to measure it on).
+   * Only when the sim or tile areas change; the newest 8 are kept. Local only: the golfer can
+   * send the folder when a screen is read wrong.
+   */
+  private saveDebug(img: NativeImage, displayId: string, id: SimIdentity, lines: OcrLine[]): void {
+    try {
+      mkdirSync(this.debugDir, { recursive: true })
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      const base = join(this.debugDir, `${stamp}-${displayId.replace(/[^\w-]/g, '_')}`)
+      writeFileSync(`${base}.png`, img.toPNG())
+      writeFileSync(`${base}.json`, JSON.stringify({
+        at: new Date().toISOString(), displayId, size: img.getSize(), match: id.match, value: id.value, leftLabels: !!id.leftLabels,
+        tiles: id.read.tiles.map((t) => ({ label: t.label, key: t.key, raw: t.raw, value: t.value, box: t.box })), lines
+      }, null, 1))
+      const files = readdirSync(this.debugDir).filter((f) => /\.(png|json)$/.test(f)).sort()
+      const stems = [...new Set(files.map((f) => f.replace(/\.(png|json)$/, '')))]
+      for (const stem of stems.slice(0, Math.max(0, stems.length - 8))) {
+        for (const ext of ['png', 'json']) unlink(join(this.debugDir, `${stem}.${ext}`), () => {})
+      }
+      this.host.log(`[scan] saved a picture of screen ${displayId} and what was read on it: ${base}.png`)
+    } catch { /* not critical */ }
   }
 
   /** Find the tiles on the whole screen again (they weren't where we thought). */
@@ -728,7 +767,7 @@ export class ScreenScanner {
     if (key === this.lastKey) return
     this.lastKey = key
     // A putt, a ball being placed or a misread tile (under 20 mph): not a shot (Dec 5 2026)
-    const metrics = screenShotMetrics(read.metrics)
+    const metrics = screenShotMetrics(read.metrics, (note) => this.host.log(`[scan] ${note}`))
     if (!metrics) {
       this.host.log(`[scan] skipped a read at ${read.metrics.ballSpeed} mph (not a full swing)`)
       return
