@@ -136,10 +136,17 @@ export const V3_TUNING = {
    * per 1% of the target: a normal 15% amateur miss scored ~50. Now a gentler
    * curve over the same tilted miss zone (r = 1 is one zone width: 7% of the
    * target for mid irons, 5–6% for wedges). Points: [r, accuracy], straight
-   * lines between. For a mid iron that reads 3% → 100, 6% → 92, 10% → 80,
-   * 15% → 65, 20% → 50, 30% → 25, floor 10.
+   * lines between.
+   *
+   * Model 3.2 (Dec 10 2026, Brendan after Granite Links test 1: "make the 90s
+   * a little more strict, OK misses still in the 70s and 80s, bigger misses
+   * fill out the rest"): the 90s now need a near-perfect miss. For a mid iron:
+   * 2% → 100, 4% → 90, 7% → 80, 10.5% → 70, 15% → 58, 20% → 45, 30% → 22,
+   * floor 10 (3.1 was 3% → 100, 6% → 92, 10% → 80, 15% → 65, 20% → 50).
+   * On that session's 44 shots, with strike + flight unchanged: 90s 24 → 15,
+   * 80s 12 → 15, 70s 5 → 9, session 88 → 83.
    */
-  accuracyCurve: [[0.43, 100], [0.86, 92], [1.43, 80], [2.14, 65], [2.86, 50], [4.29, 25], [5.7, 10]] as ReadonlyArray<readonly [number, number]>,
+  accuracyCurve: [[0.3, 100], [0.6, 90], [1.0, 80], [1.5, 70], [2.14, 58], [2.86, 45], [4.29, 22], [5.7, 10]] as ReadonlyArray<readonly [number, number]>,
   /** Within this many yards of the target is full accuracy, whatever the club (was 1) */
   fullYards: 3,
   /** A zone is never narrower than this many yards (short wedges: 6% of 60 yd is only 3.6 yd) */

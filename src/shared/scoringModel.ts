@@ -15,9 +15,10 @@
  *    bump this number.
  *
  * Shared by main (master file name) and the renderer (engine, stamps).
- * History: 3.0-beta (Nov 30 – Dec 5 2026, live master, regraded history) → 3.1.
+ * History: 3.0-beta (Nov 30 – Dec 5 2026, live master, regraded history) → 3.1
+ * → 3.2 (Dec 10 2026: stricter accuracy curve, the 90s need a near-perfect miss).
  */
-export const MODEL_VERSION = '3.1'
+export const MODEL_VERSION = '3.2'
 
 /** File name of the master for a model version */
 export function masterFileName(model: string = MODEL_VERSION): string {

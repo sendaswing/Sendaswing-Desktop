@@ -225,8 +225,8 @@ export function runV3Checks(): { passed: number; failed: string[]; lines: string
   // Dec 5 2026 (BEEF session, "grades wayyyy too low"): gentler accuracy curve, a target
   // that doesn't chase the first swing, long-from-speed counts half, rating group fix
   {
-    ok(accuracyFromR(0.3) === 100 && Math.round(accuracyFromR(1.43)) === 80 && Math.round(accuracyFromR(2.14)) === 65 && accuracyFromR(9) === 10,
-      `accuracy curve: 3% → 100, 10% → 80, 15% → 65, floor 10 (mid iron)`)
+    ok(accuracyFromR(0.3) === 100 && accuracyFromR(0.6) === 90 && accuracyFromR(1.0) === 80 && Math.round(accuracyFromR(2.14)) === 58 && accuracyFromR(9) === 10,
+      `accuracy curve (model 3.2): 2% → 100, 4% → 90, 7% → 80, 15% → 58, floor 10 (mid iron)`)
     // LW: a soft first swing (61 mph) must not make the next, solid swing a big miss
     const lw = (v: number, c: number, o: number): ShotMetrics => ({ ballSpeed: v, carry: c, offline: o })
     const lws = [S('LW', lw(61.1, 64.4, -3)), S('LW', lw(64.9, 70.6, -2)), S('LW', lw(67.7, 75, -3)), S('LW', lw(64, 69, -3))]
