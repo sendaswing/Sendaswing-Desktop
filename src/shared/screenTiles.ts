@@ -45,7 +45,7 @@ export const SCAN_SIMS: ScanSim[] = [
     id: 'auto',
     name: 'Detect automatically',
     value: 'any',
-    layouts: ['gspro-range', 'gspro-course', 'trackman-tps-shot-analysis', 'trackman-range-practice', 'gspro-connect-shot-data', 'gspro-connect-visual'],
+    layouts: ['gspro-range', 'gspro-course', 'trackman-tps-numbers', 'trackman-tps-shot-analysis', 'trackman-range-practice', 'gspro-connect-shot-data', 'gspro-connect-visual'],
     tileNames: { ballSpeed: 'Ball Speed', launchAngle: 'Launch Angle', spinRate: 'Spin', carry: 'Carry', launchDirection: 'Launch Direction', spinAxis: 'Spin Axis', clubSpeed: 'Club Speed' },
     howToChange: 'Change the data tiles in your simulator so these numbers are showing.',
     plainUnits: 'Numbers drawn without units are read as yards, mph, rpm and degrees.'
@@ -66,7 +66,7 @@ export const SCAN_SIMS: ScanSim[] = [
     id: 'trackman-tps',
     name: 'Trackman (TPS)',
     value: 'below',
-    layouts: ['trackman-tps-shot-analysis', 'trackman-range-practice'],
+    layouts: ['trackman-tps-numbers', 'trackman-tps-shot-analysis', 'trackman-range-practice'],
     tileNames: {
       ballSpeed: 'Ball Speed', launchAngle: 'Launch Ang.', spinRate: 'Spin Rate', carry: 'Carry',
       launchDirection: 'Launch Dir.', spinAxis: 'Spin Axis', clubSpeed: 'Club Speed', offline: 'Side', clubPath: 'Club Path', faceAngle: 'Face Ang.'
@@ -286,6 +286,12 @@ export function readScreen(
       }
       const dy = cy(v) - cy(l)
       if (Math.abs(dy) > lh * 7 || Math.abs(dy) < lh * 0.4) continue
+      // Another label between them in the same column = the number is that tile's, not this one's
+      // (Dec 10 2026, Granite Links: a Trackman tile whose number wasn't read took the number of
+      // the tile above or below it, e.g. Side Tot. showing a landing angle)
+      const lo = Math.min(cy(l), cy(v))
+      const hi = Math.max(cy(l), cy(v))
+      if (labels.some((o) => o !== l && cy(o) > lo && cy(o) < hi && Math.abs(cx(o) - cx(v)) < Math.max(o.w, v.w) * 0.75)) continue
       const wrongSide = (opts.value === 'above' && dy > 0) || (opts.value === 'below' && dy < 0)
       pairs.push({ l, v, cost: Math.abs(dy) + dx * 0.5 + (wrongSide ? lh * 4 : 0) })
     }
@@ -604,7 +610,7 @@ export interface SimIdentity {
 
 const SCAN_SIM_OF: Record<string, ScanSimId> = {
   'gspro-range': 'gspro', 'gspro-course': 'gspro',
-  'trackman-tps-shot-analysis': 'trackman-tps', 'trackman-range-practice': 'trackman-range',
+  'trackman-tps-numbers': 'trackman-tps', 'trackman-tps-shot-analysis': 'trackman-tps', 'trackman-range-practice': 'trackman-range',
   // The Visual Data window mixes sides (top strip: number under its label; spin panels: number
   // over its label), so it's read with 'auto' (nearest number either side)
   'gspro-connect-shot-data': 'gspro-connect', 'gspro-connect-visual': 'auto'
@@ -621,29 +627,51 @@ export function identifySim(lines: OcrLine[], width: number, height: number): Si
   const below0 = readScreen(lines, { value: 'below' })
   // Left-aligned labels over wide boxes (GSPro connector): only when it finds clearly more numbers
   const belowLeft = readScreen(lines, { value: 'below', leftLabels: true })
-  const leftLabels = score(belowLeft, 'below') > score(below0, 'below') + 3
-  const below = leftLabels ? belowLeft : below0
-  const value: 'above' | 'below' = score(below, 'below') > score(above, 'above') ? 'below' : 'above'
-  const read = value === 'above' ? above : below
-  const left = value === 'below' && leftLabels
-  if (read.tiles.length < 2) return { read, value, ...(left ? { leftLabels: true } : {}), match: null }
+  const leftBetter = score(belowLeft, 'below') > score(below0, 'below') + 3
+  const pick = (left: boolean): { read: ScreenRead; value: 'above' | 'below'; left: boolean } => {
+    const below = left ? belowLeft : below0
+    const value: 'above' | 'below' = score(below, 'below') > score(above, 'above') ? 'below' : 'above'
+    return { read: value === 'above' ? above : below, value, left: value === 'below' && left }
+  }
+  let p = pick(leftBetter)
+  if (p.read.tiles.length < 2) return { read: p.read, value: p.value, ...(p.left ? { leftLabels: true } : {}), match: null }
+  let match = bestLayout(p.read, p.value, width, height)
+  // Left-aligned labels are the GSPro connector's own layout (Dec 10 2026, Granite Links: a
+  // Trackman screen read that way paired tiles with their neighbours' numbers). Anything else is
+  // read the normal way, and matched again on that reading.
+  if (p.left && !match?.layoutId.startsWith('gspro-connect')) {
+    const q = pick(false)
+    if (q.read.tiles.length >= 2) { p = q; match = bestLayout(q.read, q.value, width, height) }
+  }
+  return { read: p.read, value: p.value, ...(p.left ? { leftLabels: true } : {}), match: match && match.score >= SIM_MATCH_MIN ? match : null }
+}
 
+/**
+ * Which known screen a reading looks like. Tile NAMES count most (Dec 10 2026, Granite Links:
+ * Trackman's full-screen tiles were taken for the GSPro connector because both cover the whole
+ * screen): each sim writes its labels its own way ("Smash Fac.", "Launch Dir." vs "EFFICIENCY",
+ * "VLA"), while tile positions are the user's to change. A label that only OTHER screens use
+ * counts against a screen.
+ */
+function bestLayout(read: ScreenRead, value: 'above' | 'below', width: number, height: number): SimMatch | null {
   const centers = read.tiles.map((t) => ({ x: cx(t.box) / width, y: cy(t.box) / height }))
   const names = read.tiles.map((t) => norm(t.label))
+  const defaultsOf = new Map(SIM_LAYOUTS.map((l) => [l.id, new Set(l.regions.flatMap((r) => r.defaults ?? []).map(norm).filter(Boolean))]))
   let best: SimMatch | null = null
   for (const l of SIM_LAYOUTS) {
     const m = 0.04
     const inside = centers.filter((c) => l.regions.some((r) => c.x >= r.x - m && c.x <= r.x + r.w + m && c.y >= r.y - m && c.y <= r.y + r.h + m)).length / centers.length
-    const defaults = new Set(l.regions.flatMap((r) => r.defaults ?? []).map(norm).filter(Boolean))
+    const defaults = defaultsOf.get(l.id)!
     const named = defaults.size ? names.filter((n) => defaults.has(n)).length / names.length : 0
+    const foreign = names.filter((n) => !defaults.has(n) && [...defaultsOf].some(([id, d]) => id !== l.id && d.has(n))).length / names.length
     const sides = l.regions.map((r) => (r.label === 'below' ? 'above' : r.label === 'above' || r.label === 'header' ? 'below' : 'any'))
     const sideOk = sides.includes(value) ? 1 : sides.includes('any') ? 0.5 : 0
-    const sc = 0.5 * inside + 0.35 * named + 0.15 * sideOk
+    const sc = Math.max(0, 0.35 * inside + 0.5 * named + 0.15 * sideOk - 0.25 * foreign)
     if (!best || sc > best.score) {
       best = { layoutId: l.id, name: `${l.sim} — ${l.mode}`, scanSim: SCAN_SIM_OF[l.id] ?? 'auto', score: Math.round(sc * 100) / 100 }
     }
   }
-  return { read, value, ...(left ? { leftLabels: true } : {}), match: best && best.score >= SIM_MATCH_MIN ? best : null }
+  return best
 }
 
 /** Same numbers = same shot still on screen. */

@@ -300,5 +300,30 @@ check('regions: two panels kept apart', regs.length === 2 && regs.every((r) => r
   check('smash that disagrees with ball ÷ club is worked out', smash.smashFactor === 0.96, smash)
 }
 
+// ── Dec 10 2026, Granite Links: Trackman's full-screen numbers screen (taken for the GSPro connector) ──
+{
+  // 3 rows × 7 big tiles over a 1920×1080 screen: label on top, number, unit underneath
+  const tiles: Array<[string, string, string]> = [
+    ['Club Speed', '83.2', 'mph'], ['Ball Speed', '116.6', 'mph'], ['Smash Fac.', '1.40', ''], ['Launch Ang.', '19.9', 'deg'], ['Launch Dir.', '1.9', 'deg'], ['Spin Rate', '5387', 'rpm'], ['Spin Axis', '-4.8', 'deg'],
+    ['Attack Angle', '-3.0', 'deg'], ['Club Path', '2.4', 'deg'], ['Face Angle', '0.4', 'deg'], ['Face to Path', '-2.0', 'deg'], ['Dyn. Loft', '24.5', 'deg'], ['Spin Loft', '28.1', 'deg'], ['Low Point', '1.4A', 'in'],
+    ['Height', '101', 'ft'], ['Carry', '165.9', 'yds'], ['Total', '169.8', 'yds'], ['Side', '4.2R', 'yds'], ['Side Tot.', '', ''], ['Land. Angle', '49.0', 'deg'], ['Hang Time', '6.22', 's']
+  ]
+  const lines: OcrLine[] = []
+  tiles.forEach(([name, value, unit], i) => {
+    const col = i % 7
+    const row = Math.floor(i / 7)
+    const x = 40 + col * 270
+    const y = 120 + row * 310
+    lines.push(label(name, x + 30, y, 22))
+    if (value) lines.push({ words: [{ t: value, x: x + 60, y: y + 60, w: value.length * 28, h: 56 }] })
+    if (unit) lines.push({ words: [{ t: unit, x: x + 80, y: y + 140, w: unit.length * 11, h: 18 }] })
+  })
+  const id = identifySim(lines, 1920, 1080)
+  check('Trackman numbers screen → Trackman TPS, not the GSPro connector', id.match?.layoutId === 'trackman-tps-numbers' && id.match.scanSim === 'trackman-tps' && id.value === 'below' && !id.leftLabels, { match: id.match, value: id.value, left: id.leftLabels })
+  const m = id.read.metrics
+  check('Trackman numbers read in their own tiles', m.ballSpeed === 116.6 && m.carry === 165.9 && m.height === 101 && m.landingAngle === 49 && m.offline === 4.2 && m.spinRate === 5387 && m.hangTime === 6.22, m)
+  check('a tile with no number takes nobody else\'s (Side Tot. stays empty)', m.sideTotal === undefined, m)
+}
+
 console.log(`${passed} passed, ${failed} failed`)
 if (failed) process.exitCode = 1

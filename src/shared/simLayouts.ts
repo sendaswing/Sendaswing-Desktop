@@ -133,6 +133,29 @@ export const SIM_LAYOUTS: SimLayout[] = [
 
   // ── Trackman ───────────────────────────────────────────────────────────────
   {
+    // Dec 10 2026 (Granite Links test 1, Brendan): Trackman's full-screen numbers screen. Big
+    // tiles over the whole screen, label on top, number, unit underneath. Read better than the
+    // sim screen's small strip. It wasn't listed, so it was taken for the GSPro connector's
+    // Visual Data window (whose regions also span the screen) and read by the connector's rules.
+    // Tile names = Trackman's own; positions approximate until measured on a real screenshot.
+    id: 'trackman-tps-numbers',
+    sim: 'Trackman TPS',
+    mode: 'Numbers screen (full-screen data tiles)',
+    values: { units: 'separate', direction: ['sign', 'L/R suffix'], theme: 'light-on-dark' },
+    regions: [
+      { name: 'Data tiles (whole screen)', x: 0.0, y: 0.05, w: 1.0, h: 0.95, grid: 'list', label: 'above',
+        defaults: ['Club Speed', 'Attack Angle', 'Club Path', 'Dyn. Loft', 'Face Angle', 'Face Ang.', 'Spin Loft', 'Face to Path', 'Swing Plane', 'Swing Direction', 'Swing Dir.',
+          'Low Point', 'Ball Speed', 'Smash Factor', 'Smash Fac.', 'Launch Angle', 'Launch Ang.', 'Launch Direction', 'Launch Dir.', 'Spin Rate', 'Spin Axis',
+          'Height', 'Max Height', 'Carry', 'Total', 'Side', 'Side Tot.', 'Side Total', 'Landing Angle', 'Land. Angle', 'Land. Ang.', 'Hang Time', 'Curve',
+          'Dyn. Lie', 'Impact Height', 'Impact Offset'],
+        notes: 'Tile count and order are the user\'s choice; matched by label, never position.' }
+    ],
+    customizable: true,
+    confidence: 'approximate',
+    sources: ['Brendan, Granite Links Dec 10 2026: full-screen Trackman tiles (to be measured from a scan-debug picture)'],
+    notes: 'Units drawn under each number (mph, yds, ft, deg, rpm, s, in).'
+  },
+  {
     id: 'trackman-tps-shot-analysis',
     sim: 'Trackman TPS',
     mode: 'Shot Analysis (practice)',
