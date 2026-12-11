@@ -5,7 +5,7 @@ import { bufferedCapture, type ArmSlot } from '../lib/recording/BufferedCaptureC
 
 /**
  * Mount this on the Capture screen. While the screen is showing and the
- * capture mode is Buffered, every live camera (with an angle set) keeps a
+ * capture mode is Buffered, every live camera keeps a
  * rolling pre-roll buffer and the trigger mic listens for the strike.
  * Leaving the screen stops it all so Analyze gets the CPU for scrubbing.
  */
@@ -22,12 +22,14 @@ export function useBufferedCapture(): void {
   // Only re-arm when something that changes the recording actually changes
   const armSlots: ArmSlot[] = useMemo(() => slots
     .slice(0, visibleCount)
-    .filter((s) => s.stream && s.status === 'streaming' && s.cameraAngle)
+    // A camera with no angle picked records too, saved as Other (Dec 11 2026:
+    // a new camera with no angle was silently never armed, so no swings saved)
+    .filter((s) => s.stream && s.status === 'streaming')
     .map((s) => ({
       index: s.index,
       stream: s.stream!,
       label: s.label,
-      cameraAngle: s.cameraAngle,
+      cameraAngle: s.cameraAngle || 'Other',
       flipH: s.flipH,
       flipV: s.flipV
     })), [slots, visibleCount])

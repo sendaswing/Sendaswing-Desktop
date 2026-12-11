@@ -68,7 +68,7 @@ export function CameraCell({ slotIndex }: CameraCellProps) {
         )}
 
         {/* Buffered capture status */}
-        {slot.status === 'streaming' && slot.cameraAngle && bufferStatus !== 'off' && (
+        {slot.status === 'streaming' && bufferStatus !== 'off' && (
           bufferStatus === 'capturing' ? (
             <>
               <div className="absolute inset-0 ring-4 ring-inset ring-red-500/80 pointer-events-none" />

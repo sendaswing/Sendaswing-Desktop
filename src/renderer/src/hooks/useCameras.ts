@@ -2,6 +2,8 @@ import { useEffect, useCallback } from 'react'
 import { useCameraStore } from '../store/cameraStore'
 import { useCameraProfileStore } from '../store/cameraProfileStore'
 import { applyControls, readControls } from '../lib/camera/cameraControls'
+import { applyModePref, defaultModePref, describeMode, maxFrameRate, openConstraints } from '../lib/camera/cameraMode'
+import { logToMain } from '../components/common/ErrorBoundary'
 
 const streams = new Map<number, MediaStream>()
 
@@ -26,12 +28,7 @@ export function useCameras() {
     setSlotStatus(slotIndex, 'streaming')
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          deviceId: { exact: slot.deviceId },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-          frameRate: { ideal: 120, max: 240 }
-        },
+        video: openConstraints(slot.deviceId),
         audio: false
       })
       streams.set(slotIndex, stream)
@@ -41,6 +38,11 @@ export function useCameras() {
       const track = stream.getVideoTracks()[0]
       const deviceId = slot.deviceId
       if (track) {
+        // Size vs frame rate first: changing mode can reset the image controls
+        const profile = useCameraProfileStore.getState().profiles[deviceId]
+        const pref = profile?.modePref ?? defaultModePref(slot.label)
+        await applyModePref(track, pref)
+        logToMain('info', `[camera] ${slot.label}: ${describeMode(track)} (${pref === 'speed' ? 'fastest' : 'biggest picture'}; camera max ${maxFrameRate(track) || '?'} fps)`)
         const saved = useCameraProfileStore.getState().profiles[deviceId]?.controls
         if (saved && Object.keys(saved).length) await applyControls(track, saved)
         else useCameraProfileStore.getState().setControls(deviceId, readControls(track))

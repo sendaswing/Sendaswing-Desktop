@@ -21,6 +21,8 @@
  * ("Failed to reserve output capture buffer" in the console).
  */
 
+import { logToMain } from '../../components/common/ErrorBoundary'
+
 interface StoredChunk {
   key: boolean
   /** Encoder timestamp in µs (camera clock). */
@@ -245,6 +247,7 @@ export class BufferedRecorder {
       if (!found.length) {
         this.failed = `No H.264 encoder available for ${w}×${h}`
         console.error('[BufferedRecorder]', this.failed)
+        logToMain('error', `[BufferedRecorder] ${this.failed} @ ${this.nominalFps} fps`)
         return
       }
       this.candidates = found
@@ -270,7 +273,9 @@ export class BufferedRecorder {
     this.encoder = enc
     try {
       enc.configure(cfg)
-      console.info(`[BufferedRecorder] encoding ${cfg.width}×${cfg.height} @ ${this.nominalFps} fps with ${cfg.codec} (${cfg.hardwareAcceleration})`)
+      const msg = `[BufferedRecorder] encoding ${cfg.width}×${cfg.height} @ ${this.nominalFps} fps with ${cfg.codec} (${cfg.hardwareAcceleration})`
+      console.info(msg)
+      logToMain('info', msg)
     } catch (err) {
       this.onEncoderError(enc, err)
     }
@@ -286,6 +291,7 @@ export class BufferedRecorder {
     } else {
       this.closeEncoder()
       this.failed = `Video encoder failed: ${String((err as Error)?.message ?? err)}`
+      logToMain('error', `[BufferedRecorder] ${this.failed}`)
     }
   }
 

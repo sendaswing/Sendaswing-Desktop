@@ -23,6 +23,7 @@ import { usePlayerStore } from '../../store/playerStore'
 import type { Clip } from '../../types/clip'
 import { noteSwing } from '../scorecard/swingLink'
 import { cancelReplayReturn, scheduleReplayReturn } from './replayReturn'
+import { logToMain } from '../../components/common/ErrorBoundary'
 
 export interface ArmSlot {
   index: number
@@ -67,6 +68,9 @@ class Controller {
       this.cameras.push({ slot, recorder, fps })
     }
     this.armed = this.cameras.length > 0
+    if (this.armed) {
+      logToMain('info', `[buffered] armed ${this.cameras.map((c) => `${c.slot.cameraAngle} (${c.slot.label}, ${Math.round(c.fps * 10) / 10} fps)`).join(', ')}`)
+    }
     this.updateStatus()
     if (!this.statusTimer) {
       this.statusTimer = setInterval(() => this.reportBuffered(), 250)
@@ -120,6 +124,7 @@ class Controller {
   async trigger(at: number = performance.now()): Promise<void> {
     if (!this.armed || this.capturing || !this.cameras.length) return
     this.capturing = true
+    logToMain('info', `[buffered] trigger: saving ${this.cameras.length} camera(s)`)
     // A swing just happened: screen reading looks fast for the shot's numbers,
     // and Capture's "watching for the shot" light shows it (ShotWatchPill)
     ;(window as any).electronAPI?.launchMonitor?.scanHint?.()

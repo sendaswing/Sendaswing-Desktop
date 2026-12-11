@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import { immer } from 'zustand/middleware/immer'
 import type { CameraAngle } from '../types/camera'
 import type { CameraControls, ControlKey } from '../lib/camera/cameraControls'
+import type { CameraModePref } from '../lib/camera/cameraMode'
 
 /**
  * Remembered per physical camera (keyed by deviceId, which stays the same
@@ -16,6 +17,8 @@ export interface CameraProfile {
   flipH: boolean
   flipV: boolean
   controls: CameraControls
+  /** Biggest picture or fastest frame rate (lib/camera/cameraMode.ts). Unset = the camera's default. */
+  modePref?: CameraModePref
 }
 
 interface CameraProfileStore {

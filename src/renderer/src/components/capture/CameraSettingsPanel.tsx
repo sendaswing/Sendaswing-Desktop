@@ -3,6 +3,8 @@ import { X, FlipHorizontal, FlipVertical } from 'lucide-react'
 import { useCameraStore } from '../../store/cameraStore'
 import { useCameraProfileStore } from '../../store/cameraProfileStore'
 import { CONTROL_KEYS, nearestShutter, shutterOptions, type ControlKey } from '../../lib/camera/cameraControls'
+import { defaultModePref, describeMode, maxFrameRate, shutterLimitedFps, type CameraModePref } from '../../lib/camera/cameraMode'
+import { useCameras } from '../../hooks/useCameras'
 
 interface RangeCapability { min: number; max: number; step?: number }
 
@@ -52,6 +54,18 @@ export function CameraSettingsPanel({ slotIndex, stream, onClose }: Props) {
   const applyRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const deviceId = slot.deviceId
+  const { startStream } = useCameras()
+  const savedPref = useCameraProfileStore((s) => (deviceId ? s.profiles[deviceId]?.modePref : undefined))
+  const modePref: CameraModePref = savedPref ?? defaultModePref(slot.label)
+  const chooseMode = (pref: CameraModePref): void => {
+    if (!deviceId || pref === modePref) return
+    useCameraProfileStore.getState().updateProfile(deviceId, { modePref: pref })
+    // Reopen the camera in the new mode (this panel closes with the old stream)
+    void startStream(slotIndex)
+  }
+  const liveFps = track?.getSettings?.().frameRate ?? 0
+  const cameraMaxFps = track ? maxFrameRate(track) : 0
+  const shutterCap = settings.exposureMode === 'manual' ? shutterLimitedFps(settings.exposureTime, liveFps) : 0
 
   const apply = useCallback((key: string, value: unknown) => {
     setSettings((prev) => ({ ...prev, [key]: value }))
@@ -123,6 +137,38 @@ export function CameraSettingsPanel({ slotIndex, stream, onClose }: Props) {
               <FlipVertical size={12} /> Vertical
             </button>
           </div>
+        </div>
+
+        {/* Size vs frame rate (Dec 11 2026, global shutter camera) */}
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <span className="text-white/40 text-xs uppercase tracking-wider">Camera mode</span>
+            <span className="text-white/60 font-mono text-xs">{track ? describeMode(track) : ''}</span>
+          </div>
+          <div className="flex gap-1">
+            {([['picture', 'Biggest picture'], ['speed', 'Fastest']] as const).map(([v, label]) => (
+              <button
+                key={v}
+                onClick={() => chooseMode(v)}
+                className={`px-2 py-0.5 rounded text-xs transition-colors ${
+                  modePref === v ? 'bg-accent-500 text-black font-semibold' : 'bg-white/5 text-white/50 hover:bg-white/10'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {modePref === 'picture' && cameraMaxFps > liveFps * 1.2 && (
+            <p className="text-white/40 text-xs">This camera can go up to {Math.round(cameraMaxFps)} fps at a smaller size. Pick Fastest for that.</p>
+          )}
+          {shutterCap > 0 && (
+            <p className="text-amber-300/90 text-xs">
+              The shutter is slower than one frame, so the camera can only run about {Math.round(shutterCap)} fps. Pick a faster shutter below.
+            </p>
+          )}
+          {settings.exposureMode && settings.exposureMode !== 'manual' && (
+            <p className="text-white/40 text-xs">Auto exposure can slow the camera down in dim light. Set Exposure to manual to keep the full frame rate.</p>
+          )}
         </div>
 
         {!hasAnyControl ? (
