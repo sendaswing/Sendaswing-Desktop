@@ -439,10 +439,126 @@ Core workflows the app supports:
   `obstacles.ts` (`firstTreeHit` / `firstHitOnPath`: trunk cylinder +
   canopy ellipsoid; rocks are ground). Gen 6 checks: `checks6.ts` (run by
   checks.ts). Gen 5 vs 6 report: `npx tsx tools/course-report/compare.ts`.
-  **Sim tab** (`components/sim/SimView.tsx`) is the course preview for now:
+  **Gen 6 round 2** (Dec 10 2026, still unreleased, so changed in place):
+  `gen6.ts` = rarer doglegs, corner bunkers on some corners only, a rare
+  near-90° dogleg (~1 per 2 rounds) with a water or sand risk-reward corner,
+  fairway styles (`Fairway6`: classic / landing zones / target fairways in
+  rough / wide open), a lake along the hole, in-play features (feature trees,
+  groves, rock formations, swamps; `hole.features`). EVERY number lives in
+  `tuning.ts` (`DEFAULT_TUNING` + `TUNING_KNOBS` for the panel); codes always
+  use the defaults, other tuning is a preview (`planCourse(d, tuning)`).
+  Each gen 6 piece draws from its own `Rng(hashSeed(seed, 655x))` stream.
+  `surround.ts` `buildSurround(hole, design, aspect)` = screen-fill scenery
+  (Brendan: the full overhead view has no black space): the hole keeps its
+  height, the sides get plain woods (sea on Islands; Brendan, Dec 10: no
+  made-up holes); it never touches the hole, its checks or fingerprint.
+  Gen 6 Islands: each landing island is all fairway with a rough border
+  (`ISLAND_FAIRWAY`) and features are kept only on the islands.
+  Islands round 3 (Dec 10): `islandLayout6` in gen6.ts (own stream
+  6700): wild multi-lobe islands of every size, tee linked by stepping
+  islands or a short carry, par 5 big safe island vs small shortcut island,
+  islets, beaches (sand at the shore is allowed on gen 6 Islands), palm
+  clumps, raised tees (`islandTeeLift`); knobs in the Islands tuning group.
+  **Sim tab** = `components/sim/SimHome.tsx` (Dec 10 2026, Brendan): a quick
+  game-mode page (Quickplay, Career, Online play, Dice golf; unbuilt ones say
+  Coming soon; Quickplay links to the course preview). **Test tab** = the Sim
+  workbench (`SimWorkbench` in `components/sim/SimView.tsx`, kept there for a
+  while): Course · Trees · Rocks · Ground ·
+  Performance (section bar, last one in localStorage `sas-sim-section`;
+  each opens on first use, then stays loaded, hidden). Trees/Rocks/Ground are
+  the prototype labs as self-contained pages in `src/renderer/public/sim-labs/`
+  (own panels and saved settings, local three.js in `sim-labs/vendor/three`,
+  CC0 + old Birdies textures in each `tex/`, ~65 MB; bake scripts in
+  `tools/sim-labs/`). The Ground lab's `gen.js` is the course generator
+  bundled by `node tools/sim-labs/build-gen.mjs`: rerun after generator
+  changes. Performance = `PerformancePanel.tsx` (generator speed per biome,
+  graphics card facts).
+  **Quality tiers** (Dec 10 2026, Brendan): Ultra / High / Medium (default) /
+  Low / Potato, picked in the workbench bar, saved in localStorage
+  `sas-sim-quality`. Caps (tree + rock detail, forest/rock counts, LOD
+  distances, grass density/radius, shadows, pixel ratio, fps, texture cache)
+  live in `sim-labs/quality.js`; `lib/sim/quality.ts` is the app side (keep
+  both in step). Labs reload on a tier change and draw ONLY while their
+  section shows (`{sasActive}` message from `LabFrame`): hidden labs drawing
+  at full speed was what slowed the app.
+  **Obstacle plan + course art** (Dec 10 2026, Brendan approved): the layout
+  says WHAT goes WHERE, the generators say what it LOOKS like.
+  `src/shared/course/obstaclePlan.ts` gives every tree a role (feature / edge
+  = within 12 yd of open ground / deep woods / scenery fill) and a variant,
+  every rock blob a type from the biome's rock types (long blobs → ledge-like)
+  and a variant, all from the layout seed; it never changes the layout,
+  fingerprint or collision. `lib/sim/courseArt.ts` grows a few shapes per
+  species / rock type per course with the LABS' OWN CODE (`lib/sim/kit/
+  treeGen.js` + `rockGen.js`, generated: after changing a lab's generator run
+  `node tools/sim-labs/build-kits.mjs`), bakes one impostor atlas per
+  species, and instances them: full near, lite further, impostors for woods
+  and scenery (distances per tier in `COURSE_ART`). Shapes are cached per
+  course.
+  **Course ground** (Dec 10 2026, Brendan): `lib/sim/courseGround.ts` puts
+  the Ground lab's turf on the 3D course (CC0 photo textures + normal maps
+  per surface, mowing stripes along the line of play, green cross cut,
+  raked bunkers with a lip, bunkers and lake beds carved down, shader water,
+  blade grass round the camera on rough/fescue/fringe). Shaders, slot
+  presets and texture loader come from the lab itself (`kit/groundGen.js`,
+  made by the same `build-kits.mjs`: rerun after changing the Ground lab).
+  Texture size, blade density/radius and mesh step per tier in `COURSE_ART`.
+  **Test → Course sliders** (Dec 10 2026, Brendan): the right panel has
+  Hole & day / Tuning / **Grass**. Grass = the Ground lab's knobs (mowing
+  pattern, stripes, blades, edges, depths, a photo texture per surface),
+  `lib/sim/groundSettings.ts`, localStorage `sas-sim-ground`, blade caps
+  from the tier. Tuning → **Day, exact** = `shared/course/dayOverrides.ts`:
+  wind speed/direction, temperature (new, biome default, nothing uses it
+  yet), stimp, firmness, roll, spin grip, moisture, grass/rough, grain, laid
+  over what the day seed rolled (`withDay`); localStorage `sas-sim-day`; New
+  day clears them. Both are part of the course code (below).
+  **Course codes carry everything** (Dec 10 2026, Brendan): a code
+  is LOCKED and self-contained; editing anything = a new code. SAS1/SAS2
+  unchanged; **SAS3** (`shared/course/courseCode.ts`, `courseCode` /
+  `parseCourseCode`) = the SAS2 part + base-32 extra: exact day values,
+  grass (only what differs from defaults), the build profile's tree
+  (max 12) and rock (max 8) types as lab preset + changed numbers, and
+  generator TUNING that differs from `DEFAULT_TUNING` (fairway width,
+  green size, doglegs …: this one DOES change the layout, so the worker
+  gets `withTuning(code.tuning)`). Nothing set by hand = plain SAS2. Key
+  lists in courseCode.ts are APPEND ONLY. The look never touches layout,
+  collision or fingerprints. Gen 6 knobs `fairwayWidth` / `greenSize`
+  (× 1 = unchanged, no extra draws) are the design menu's easy sliders. Checks:
+  `courseCodeChecks.ts` (run by checks.ts). Test → Course keeps the code
+  in localStorage `sas-sim-code`; every slider (tuning too) makes a new code.
+  **Build library / profiles**: Trees and Rocks labs have Save tree / Save
+  rock (`sim-labs/buildLibrary.js` → localStorage `sas-build-library`);
+  named build profiles (`lib/sim/buildLibrary.ts`, `sas-build-profiles`)
+  are picked in **Sim → Quickplay → Design a course** (`DesignMenu.tsx`,
+  Brendan's 2nd pass: ONE menu in sections Course / Conditions / Grass /
+  Your own trees and rocks (optional, with the Trees and Rocks labs
+  embedded); each section = a few easy sliders + a "More" fold with every
+  setting; Make course → code, Preview opens Test → Course). Round 3
+  (Brendan): full width; top section = course NAME (default from the
+  layout seed + biome, `shared/course/courseName.ts`, word lists APPEND
+  ONLY; only a changed name rides in the code), big 9/18 and Par 3 /
+  Normal / Championship buttons, biome (switching resets the settings to
+  that biome's defaults, after asking). The menu embeds the labs with
+  `?simple=1` (`simpleMode` in `sim-labs/buildLibrary.js`: 3D left,
+  sliders right, Build profile on top; Test keeps the full labs); saved
+  types sit above as cards (use / stands in for / Open = postMessage
+  `sasLoadType` into the lab). Saved tree /
+  rock types keep full Ultra detail (the labs' shape sliders reach Ultra,
+  only the preview is trimmed); `courseArt.ts` trims density / branches /
+  sub / rock detail to each PC's tier (`COURSE_ART`). A
+  profile is COPIED into the code, so later edits never change a made
+  course. Each type stands in for one course species / rock type or for
+  any (`for`); `courseArt.ts` picks one per tree by its variant. The Test
+  tab keeps one section per generator (Brendan).
+  **Course section** (`CourseSection` in `components/sim/SimView.tsx`) is the course preview:
   code box, New course (biome/mode/9-18), New day (same layout, new
-  conditions), overhead map per hole (`lib/sim/drawHole.ts`). Holes are made
-  in a Web Worker (`lib/sim/courseWorker.ts` via `courseClient.ts`), never on
+  conditions), Map (`lib/sim/drawHole.ts`) or 3D (`SimScene.ts`, plain
+  three.js, lazy loaded, render on demand; cameras in `simCameras.ts`:
+  Player, Landing 45°, Green, Overhead, Free; C cycles), both filling the
+  view with the scenery. Right panel: Hole & day facts, and a deliberately
+  plain Tuning panel (seeds, every course + day setting, every tuning knob;
+  saved in localStorage `sas-sim-tuning`). Holes are made in a Web Worker
+  (`lib/sim/courseWorker.ts` via `courseClient.ts`; it caches finished holes
+  and rebuilds only the scenery when the view's shape changes), never on
   the main thread.
 - **Scorecard 3D range** (Dec 8 2026; the Scorecard's ONLY view since the
   same day, Brendan: the classic layout and its toggle are gone; its cards

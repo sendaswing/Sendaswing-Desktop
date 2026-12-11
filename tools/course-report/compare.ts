@@ -9,7 +9,7 @@ import { BiomeId, CourseMode } from '../../src/shared/course/types'
 const per = Number(process.argv[2] ?? 4)
 const biomes = [BiomeId.Parkland, BiomeId.Mountain, BiomeId.Plains, BiomeId.Islands, BiomeId.Desert]
 const modes = [CourseMode.Normal, CourseMode.Championship, CourseMode.ParThree]
-type Row = { gen: number; biome: number; mode: number; par: number; yards: number; doglegs: number; trees: number; attempts: number; fallback: boolean; ok: boolean; base: number; ms: number }
+type Row = { gen: number; biome: number; mode: number; par: number; yards: number; doglegs: number; trees: number; attempts: number; fallback: boolean; ok: boolean; base: number; ms: number; style?: string; features?: string[]; hairpin?: boolean }
 const rows: Row[] = []
 const started = Date.now()
 for (const gen of [5, 6])
@@ -29,7 +29,7 @@ for (const gen of [5, 6])
           }
           const h = r.hole
           const withBase = h.placedTrees.filter((x) => (x.base ?? 0) >= 3).length
-          rows.push({ gen, biome, mode, par: h.par, yards: h.yards, doglegs: h.doglegs.length, trees: h.placedTrees.length, attempts: r.attempts, fallback: r.fallback, ok: r.validation.ok, base: withBase, ms: Date.now() - t })
+          rows.push({ gen, biome, mode, par: h.par, yards: h.yards, doglegs: h.doglegs.length, trees: h.placedTrees.length, attempts: r.attempts, fallback: r.fallback, ok: r.validation.ok, base: withBase, ms: Date.now() - t, style: h.fairwayStyle, features: h.features.map((x) => x.kind), hairpin: h.notes.some((n) => n.startsWith('near-90')) })
         }
         process.stderr.write(`gen ${gen} biome ${biome} mode ${mode} course ${c + 1}/${per} (${((Date.now() - started) / 60000).toFixed(1)} min)\n`)
       }

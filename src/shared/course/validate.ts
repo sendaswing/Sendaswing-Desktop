@@ -173,7 +173,9 @@ function generation3(hole: Hole, reasons: string[]): void {
       if (S[i] !== Surface.Bunker) continue
       if (S[i - 1] === Surface.Water || S[i + 1] === Surface.Water || S[i - W] === Surface.Water || S[i + W] === Surface.Water) sandInWater++
     }
-  if (sandInWater > 0) reasons.push(`bunker touching water (${sandInWater} cells)`)
+  // Generation 6 island holes have beaches: sand meeting the water is the point there.
+  const beaches = hole.generation >= 6 && hole.biome === BiomeId.Islands
+  if (sandInWater > 0 && !beaches) reasons.push(`bunker touching water (${sandInWater} cells)`)
   const pinsNeeded = hole.island ? 2 : 3
   if (hole.pinCandidates.length < pinsNeeded) reasons.push(`only ${hole.pinCandidates.length} valid pin positions`)
   if (hole.par !== 3) {

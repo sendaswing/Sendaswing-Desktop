@@ -19,6 +19,7 @@ import {
 import type { ConditionProfile, DesignSettings } from './types'
 import { landingUsable, validateHole } from './validate'
 import type { Validation } from './validate'
+import type { GenTuning } from './tuning'
 import { modeName } from './codes'
 
 export * from './codes'
@@ -77,12 +78,12 @@ export function generateValidHole(seed: number, options: HoleOptions, maxAttempt
       validation.ok = validation.reasons.length === 0
     }
     if (validation.ok) {
-      if (opt.noTrees) plantTrees(hole, opt.design!)
+      if (opt.noTrees) plantTrees(hole, opt.design!, opt.tuning)
       return last
     }
     rejected.push(...validation.reasons)
   }
-  if (last!.hole.generation >= CLEAN_GENERATION) plantTrees(last!.hole, options.design!)
+  if (last!.hole.generation >= CLEAN_GENERATION) plantTrees(last!.hole, options.design!, options.tuning)
   return last!
 }
 
@@ -160,7 +161,8 @@ export interface CoursePlan {
   make(i: number): GeneratedHole
 }
 
-export function planCourse(d: DesignSettings): CoursePlan {
+/** tuning: generation 6 preview numbers (the Sim tab's tuning panel); course codes use DEFAULT_TUNING. */
+export function planCourse(d: DesignSettings, tuning?: GenTuning): CoursePlan {
   const pars =
     d.mode === CourseMode.ParThree ? new Array<number>(d.count).fill(3) : [...nineHolePars(d.seed), ...(d.count === 18 ? nineHolePars(hashSeed(d.seed, 18)) : [])]
   const arch = archetypes(d.seed, pars, d.character)
@@ -176,6 +178,7 @@ export function planCourse(d: DesignSettings): CoursePlan {
   const optionsFor = (i: number): { seed: number; options: HoleOptions } => {
     const options = holeOptions(d.biome, pars[i], i + 1, d.generation)
     options.design = d
+    if (tuning && d.generation >= CLEAN_GENERATION) options.tuning = tuning
     options.conditions = { ...profile }
     options.archetype = arch[i]
     options.island = i === island

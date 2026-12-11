@@ -1,4 +1,5 @@
 /** The Sim tab's handle on its course worker: one worker, started on first use, requests answered in order. */
+import type { GenTuning } from '../../../../shared/course/tuning'
 import type { CourseInfo, CourseRequest, CourseResponse, HoleView } from './courseTypes'
 
 let worker: Worker | null = null
@@ -26,16 +27,16 @@ function ask(body: Body): Promise<CourseResponse> {
   })
 }
 
-export async function loadCourse(code: string): Promise<CourseInfo> {
-  const r = await ask({ kind: 'course', code })
+export async function loadCourse(code: string, tuning: GenTuning | null = null): Promise<CourseInfo> {
+  const r = await ask({ kind: 'course', code, tuning })
   if (r.kind === 'error') throw new Error(r.message)
   if (r.kind !== 'course') throw new Error('Unexpected answer')
   const { id: _id, kind: _kind, ...info } = r
   return info
 }
 
-export async function loadHole(code: string, hole: number): Promise<HoleView> {
-  const r = await ask({ kind: 'hole', code, hole })
+export async function loadHole(code: string, hole: number, aspect: number, tuning: GenTuning | null = null): Promise<HoleView> {
+  const r = await ask({ kind: 'hole', code, hole, aspect, tuning })
   if (r.kind === 'error') throw new Error(r.message)
   if (r.kind !== 'hole') throw new Error('Unexpected answer')
   return r.hole

@@ -59,7 +59,12 @@ export const SPECIES: Record<number, Species[]> = {
     { key: 'joshua', name: 'Joshua tree', height: [3, 6], spread: 0.35, base: 0.4, trunk: 0.25 },
   ],
 }
-SPECIES[BiomeId.Islands] = SPECIES[BiomeId.Tropical]
+// Island courses (Dec 10, Brendan): mostly smaller palms.
+SPECIES[BiomeId.Islands] = [
+  { key: 'palm', name: 'Palm', height: [8, 13], spread: 0.22, base: 0.72, trunk: 0.18 },
+  { key: 'coconut', name: 'Coconut palm', height: [11, 17], spread: 0.2, base: 0.75, trunk: 0.2 },
+  { key: 'seagrape', name: 'Sea grape', height: [5, 8], spread: 0.5, base: 0.15, trunk: 0.2 },
+]
 
 /** Trees this close to open ground (yards) keep punch-out room under them. */
 export const PUNCH_EDGE = 8
@@ -70,7 +75,7 @@ export const PUNCH_GAP = 3
 
 /** Spacing of the planting grid per biome, yards (about a canopy across). */
 const SPACING: Record<number, number> = {
-  [BiomeId.Parkland]: 7, [BiomeId.Mountain]: 6, [BiomeId.Plains]: 8, [BiomeId.Tropical]: 7, [BiomeId.Islands]: 7, [BiomeId.Desert]: 9,
+  [BiomeId.Parkland]: 7, [BiomeId.Mountain]: 6, [BiomeId.Plains]: 8, [BiomeId.Tropical]: 7, [BiomeId.Islands]: 5, [BiomeId.Desert]: 9,
 }
 
 export interface PlacedTrees {
@@ -82,7 +87,7 @@ export interface PlacedTrees {
 const OPEN = new Set<number>([Surface.Tee, Surface.Fairway, Surface.Fringe, Surface.Green, Surface.Rough, Surface.DeepRough, Surface.Bunker])
 
 /** Distance (yards, up to `max`) from each cell to the nearest open, playable cell. */
-function openDistance(grid: TerrainGrid, max: number): Float32Array {
+export function openDistance(grid: TerrainGrid, max: number): Float32Array {
   const W = grid.width
   const H = grid.height
   const d = new Float32Array(W * H).fill(max)
@@ -115,10 +120,10 @@ function openDistance(grid: TerrainGrid, max: number): Float32Array {
 }
 
 /** Stand individual trees in the hole's tree areas. Pure: same seed, same grid → same trees. */
-export function placeTrees(seed: number, biome: BiomeId, grid: TerrainGrid, amount: CourseAmount): PlacedTrees {
+export function placeTrees(seed: number, biome: BiomeId, grid: TerrainGrid, amount: CourseAmount, spacing = 1, extra: readonly PlacedTree[] = []): PlacedTrees {
   const rng = new Rng(hashSeed(seed, 6600))
   const species = SPECIES[biome]
-  const step = SPACING[biome] * (amount === CourseAmount.Less ? 1.25 : amount === CourseAmount.More ? 0.85 : 1)
+  const step = SPACING[biome] * (amount === CourseAmount.Less ? 1.25 : amount === CourseAmount.More ? 0.85 : 1) * spacing
   const W = grid.width
   const H = grid.height
   const edge = openDistance(grid, PUNCH_EDGE + 1)
@@ -160,7 +165,10 @@ export function placeTrees(seed: number, biome: BiomeId, grid: TerrainGrid, amou
       }
       trees.push(tree)
     }
-  // Each tree-area cell takes the heights of the tree whose canopy covers it (the tallest if several).
+  // In-play feature trees stand wherever the generator put them (rough or fairway).
+  for (const tree of extra) trees.push({ ...tree, center: { ...tree.center } })
+  // Each tree-area cell takes the heights of the tree whose canopy covers it (the tallest if several);
+  // a feature tree covers whatever ground it stands over.
   const cells = new Map<number, TreeAt>()
   for (const tree of trees) {
     const reach = tree.radius + 0.5
@@ -171,7 +179,7 @@ export function placeTrees(seed: number, biome: BiomeId, grid: TerrainGrid, amou
     for (let cy = y0; cy <= y1; cy++)
       for (let cx = x0; cx <= x1; cx++) {
         const i = cy * W + cx
-        if (grid.surface[i] !== Surface.Trees) continue
+        if (grid.surface[i] !== Surface.Trees && !tree.feature) continue
         if (Math.hypot(cx + 0.5 - tree.center.x, cy + 0.5 - tree.center.y) > reach) continue
         const have = cells.get(i)
         if (!have || have.top < tree.height) cells.set(i, { top: tree.height, base: tree.base! })

@@ -7,7 +7,8 @@ import { hashSeed, valueNoise2 } from './noise'
 import { cellIndex } from './terrain'
 import type { TerrainGrid } from './terrain'
 import { HoleArchetype, LATEST_GENERATION, Surface } from './types'
-import type { BiomeId, Blob, Bunker, ConditionProfile, DesignSettings, Dogleg, HoleConditions, PlacedTree, TreeAt, WaterFeature } from './types'
+import type { BiomeId, Blob, Bunker, ConditionProfile, DesignSettings, Dogleg, HoleConditions, PlacedTree, PlayFeature, TreeAt, WaterFeature } from './types'
+import type { GenTuning } from './tuning'
 
 export interface Hole {
   /** The exact seed that rebuilds this hole with generateHole(). */
@@ -58,6 +59,9 @@ export interface Hole {
   placedTrees: PlacedTree[]
   /** Tree heights per cell for placed trees (null on generated holes). */
   treeHeights: Map<number, TreeAt> | null
+  /** Generation 6: fairway style, in-play features (feature trees, groves, rocks, swamps, lakes, the hairpin corner). */
+  fairwayStyle: string
+  features: PlayFeature[]
 }
 
 export interface HoleOptions {
@@ -76,6 +80,8 @@ export interface HoleOptions {
   interiorSandRoll: boolean
   /** Generation 6, internal: leave the trees out (the retry loop plants them once a layout passes). */
   noTrees?: boolean
+  /** Generation 6: tuning numbers (DEFAULT_TUNING when left out). */
+  tuning?: GenTuning
 }
 
 export function holeOptions(biome: BiomeId, par: number, number = 1, generation = 0): HoleOptions {
@@ -90,8 +96,11 @@ export const resolvedGeneration = (o: HoleOptions): number => (o.generation === 
 /** The tree over a point (yards above the ground), or null (Flight.TreeOver). Heights vary tree to tree. */
 export function treeOver(hole: Hole, p: Vec2): TreeAt | null {
   const i = cellIndex(hole.grid, p)
-  if (i < 0 || hole.grid.surface[i] !== Surface.Trees) return null
+  if (i < 0) return null
+  // Generation 6 feature trees stand over rough and fairway too.
   const placed = hole.treeHeights?.get(i)
+  if (placed && hole.generation >= 6) return placed
+  if (hole.grid.surface[i] !== Surface.Trees) return null
   if (placed) return placed
   // Generation 6: only real trees have a canopy; a tree-area cell outside every canopy is open above.
   if (hole.generation >= 6) return null

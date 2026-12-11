@@ -24,11 +24,13 @@ import { Rng } from './rng'
 import { DEG, Fairway2, blobValue, chance, ellipseRadius, forBlobCells, forBoxCells, intRange, lobesValue, pushClear, rangeOf, between, signOf } from './shapes'
 import { SURFACE_INFO, TerrainGrid, elevationAt, slopeAt } from './terrain'
 import { placeTrees } from './trees'
+import { FAIRWAY_STYLE_NAMES, Fairway6, IslandRole, islandLayout6, islandSmooth, cornerBunkers, hairpinCorner, inPlayFeatures, layoutSegments6, sideLake } from './gen6'
+import { DEFAULT_TUNING } from './tuning'
 import {
   BiomeId, Blob, Bunker, BunkerKind, CourseAmount, CourseLength, CourseSetup, CourseTerrain, CLEAN_GENERATION, HoleArchetype, PondPlacement, Stakes, Surface,
   WaterKind, adjust, isDesignGeneration, waterFeature,
 } from './types'
-import type { DesignSettings, Dogleg, HoleConditions, WaterFeature } from './types'
+import type { DesignSettings, Dogleg, HoleConditions, PlacedTree, PlayFeature, WaterFeature } from './types'
 
 export function generateHole(seed: number, options: HoleOptions): Hole {
   seed = seed >>> 0
@@ -49,6 +51,7 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
   // Generation 6: the layout never reads the day's conditions.
   const v6 = generation >= CLEAN_GENERATION
   const rng6 = new Rng(hashSeed(seed, 4646))
+  const tuning = options.tuning ?? DEFAULT_TUNING
   let arch = v3 ? options.archetype : HoleArchetype.Standard
   const island = v3 && options.island && par === 3 && !options.safe
   if (island) arch = HoleArchetype.Island
@@ -58,7 +61,8 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
 
   // 1. Line of play
   const yards = jsRound(rangeOf(rng, yardsFor(biome, par)))
-  const { segments, turns } = v6 ? layoutSegments6(rng6, biome, par, yards) : layoutSegments(rng, biome, par, yards)
+  const lay = v6 ? layoutSegments6(rng6, biome, par, yards, tuning) : { ...layoutSegments(rng, biome, par, yards), hairpin: false }
+  const { segments, turns } = lay
 
   let heading = -90 * DEG + (rng.next() * 2 - 1) * 6 * DEG
   const teeDirection = fromAngle(heading)
@@ -86,8 +90,10 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
   let fw2: Fairway2 | null = null
   if (v2) {
     greenR *= between(rng2, 1.08, 1.28)
-    fw2 = new Fairway2(rng2, biome, seed)
+    fw2 = v6 ? new Fairway6(rng2, biome, seed, rng6, tuning, par, yards) : new Fairway2(rng2, biome, seed)
   }
+  // Generation 6: green size × tuning.greenSize (1 = as designed, no extra draws).
+  if (v6 && (tuning.greenSize ?? 1) !== 1) greenR *= Math.min(1.6, Math.max(0.6, tuning.greenSize))
   if (v3) {
     if (arch === HoleArchetype.ShortStrategic || (par === 3 && yards < 150)) greenR *= 0.88
     if (biome.id === BiomeId.Mountain && par !== 3) fw2!.forceWide(Math.min(Gen3.teeLanding(rng3), yards - 130), between(rng3, 66, 80))
@@ -166,10 +172,30 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
     )
   }
 
-  if (v6 && par !== 3 && !options.safe && fw2 !== null) bunkers.push(...cornerBunkers(rng6, path, fw2, arch, seed))
-
   let internalBunker: Bunker | null = null
-  const islands = design?.biome === BiomeId.Islands ? islandTargets(seed, par, yards, path, green, design.water) : null
+  const islandPlan = design?.biome === BiomeId.Islands && v6 ? islandLayout6(seed, par, yards, path, green, design.water, tuning) : null
+  if (islandPlan !== null) {
+    // Nothing touches the edge of the map (Brendan, Dec 10): scattered islands that would run off
+    // it are left out (the tee, landing and green islands sit on the line of play, well inside).
+    const pad = 4
+    for (let k = islandPlan.blobs.length - 1; k >= 0; k--) {
+      const role = islandPlan.roles[k]
+      if (role !== IslandRole.Side && role !== IslandRole.Islet) continue
+      const b = islandPlan.blobs[k]
+      const r = Math.max(b.ra, b.rb) * (1 + b.wobble) + pad
+      if (b.center.x - r < 0 || b.center.y - r < 0 || b.center.x + r > width || b.center.y + r > height) {
+        islandPlan.blobs.splice(k, 1)
+        islandPlan.roles.splice(k, 1)
+      }
+    }
+  }
+  const islands = design?.biome === BiomeId.Islands ? (islandPlan?.blobs ?? islandTargets(seed, par, yards, path, green, design.water)) : null
+  // Generation 6 islands blend where lobes meet (a smooth minimum), so joins are rounded, not creased.
+  const islandField = (p: Vec2): number => (islandPlan !== null ? islandSmooth(islandPlan.blobs, p) : Math.min(...islands!.map((t) => blobValue(t, p))))
+  if (islandPlan) {
+    if (islandPlan.link !== 'carry') notes.push(islandPlan.link === 'linked' ? 'islands link the tee to the fairway' : 'short carry off the tee')
+    if (islandPlan.shortcut) notes.push('par 5 choice: big safe island or a shortcut island by the green')
+  }
   if (design !== null) {
     if (design.water === CourseAmount.None || islands !== null) water.length = 0
     if (design.sand === CourseAmount.None) bunkers.length = 0
@@ -196,11 +222,67 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
     }
   }
 
+  // Generation 6 extras (after the design menu's own changes, so None still means none).
+  const clearings: Blob[] = []
+  const groves: Blob[] = []
+  const marshRings: Blob[] = []
+  const features: PlayFeature[] = []
+  const featureTrees: PlacedTree[] = []
+  if (v6 && !options.safe && fw2 !== null && design !== null) {
+    const noSand = design.sand === CourseAmount.None
+    const waterOk = design.water !== CourseAmount.None && islands === null
+    if (par !== 3 && !noSand) bunkers.push(...cornerBunkers(rng6, path, fw2, arch, seed, tuning, lay.hairpin))
+    if (lay.hairpin) {
+      const corner = hairpinCorner(new Rng(hashSeed(seed, 6550)), path, fw2, seed, tuning, noSand ? false : !waterOk, waterOk)
+      if (!(noSand && corner.water.length === 0)) {
+        water.push(...corner.water)
+        bunkers.push(...corner.bunkers)
+        clearings.push(...corner.clearings)
+        features.push(...corner.features)
+      }
+      notes.push(`near-90° dogleg (${corner.water.length > 0 ? 'water' : 'sand'} in the corner)`)
+    }
+    if (!island && islands === null) {
+      const lake = sideLake(new Rng(hashSeed(seed, 6551)), biome, design, par, yards, path, fw2, roughW, obSide, seed, tuning)
+      water.push(...lake.water)
+      if (lake.feature) {
+        features.push(lake.feature)
+        notes.push('lake along the hole')
+      }
+    }
+    const extra = inPlayFeatures(new Rng(hashSeed(seed, 6552)), biome, design, par, yards, path, fw2, fairwayStart, green, lobes, seed, tuning)
+    featureTrees.push(...extra.trees)
+    groves.push(...extra.groves)
+    rocks.push(...extra.rocks)
+    if (waterOk) {
+      water.push(...extra.water)
+      marshRings.push(...extra.marshRings)
+    }
+    for (const f of extra.features) if (f.kind !== 'swamp' || waterOk) features.push(f)
+    if (fw2 instanceof Fairway6) notes.push(FAIRWAY_STYLE_NAMES[fw2.style] + ' fairway')
+  }
+  // Island holes: features stand on (or at the edge of) an island, never out in the water.
+  if (v6 && islands !== null) {
+    const onIsland = (c: Vec2, k = 0.9): boolean => islandField(c) <= k
+    Gen3.removeAll(bunkers, (b) => !onIsland(b.center, 0.95))
+    Gen3.removeAll(rocks, (r) => !onIsland(r.center))
+    Gen3.removeAll(groves, (g) => !onIsland(g.center, 0.8))
+    Gen3.removeAll(featureTrees, (t) => !onIsland(t.center, 0.85))
+    Gen3.removeAll(features, (f) => !onIsland(f.center, f.kind === 'grove' ? 0.8 : 0.9))
+  }
+  const inAny = (list: readonly Blob[], p: Vec2): boolean => {
+    for (const b of list) if (blobValue(b, p) <= 1) return true
+    return false
+  }
+
   // 5. Paint the surfaces
   const grid = new TerrainGrid(width, height, 1)
   const edgeNoise = field(hashSeed(seed, 10), 14, 3)
   const treeNoise = field(hashSeed(seed, 11), 22, 3)
   const smoothEdge = field(hashSeed(seed, 13), 42, 2)
+  const palmNoise = field(hashSeed(seed, 6720), 9, 2)
+  const beachNoise = field(hashSeed(seed, 6721), 34, 2)
+  const sandNoise = field(hashSeed(seed, 6722), 16, 2)
   const widthSeed = hashSeed(seed, 12)
   const treeThreshold = 0.3 - biome.treeDensity * 0.6
   const right0 = rightOf(teeDirection)
@@ -228,7 +310,7 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
         e *= 0.7
       }
       hwS = lerp(hwS, Math.max(greenR * 0.75, 9), smoothstep(yards - 70, yards - greenR, s))
-      const corridor = hwS + roughW
+      const corridor = (fw2 instanceof Fairway6 && par !== 3 ? Math.max(hwS, fw2.corridorHalf(s)) : hwS) + roughW
 
       let surface: number
       if (d <= corridor + e * 1.3) surface = Surface.Rough
@@ -250,9 +332,44 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
         if (surface === Surface.Rough && flank > 0 && d <= hwS + emphasis * 8) surface = Surface.Fairway
         if (surface === Surface.Fairway && flank < 0 && d > hwS - emphasis * 4) surface = Surface.Rough
       }
-      if (islands !== null && islands.every((t) => blobValue(t, p) > 1)) {
+      if (v6) {
+        if (clearings.length > 0 && (surface === Surface.Trees || surface === Surface.DeepRough) && inAny(clearings, p)) surface = Surface.Rough
+        if (groves.length > 0 && (surface === Surface.Rough || surface === Surface.DeepRough) && inAny(groves, p)) surface = Surface.Trees
+        if (marshRings.length > 0 && surface !== Surface.Fairway && inAny(marshRings, p)) surface = Surface.DeepRough
+      }
+      if (islands !== null && (islandPlan !== null ? islandField(p) > 1 : islands.every((t) => blobValue(t, p) > 1))) {
         surface = Surface.Water
         waterId[i] = 0
+      } else if (islands !== null && islandPlan !== null) {
+        // Generation 6: every island is a whole target, not a strip of the hole cut off by the
+        // water. Landing islands are fairway with a rough border; the tee and green islands keep
+        // rough round the tee box and the green; islets are rough. Beaches on part of the shore,
+        // palm clumps on the island edges (never by the tee).
+        let k = 0
+        let bv = Infinity
+        islands.forEach((t, j) => {
+          const v = blobValue(t, p)
+          if (v < bv) {
+            bv = v
+            k = j
+          }
+        })
+        bv = islandField(p)
+        const role = islandPlan.roles[k]
+        const landing = role === IslandRole.Landing || role === IslandRole.Shortcut || role === IslandRole.Side
+        surface = landing && bv <= ISLAND_FAIRWAY ? Surface.Fairway : Surface.Rough
+        const byTee = distance(p, tee) < 26
+        const palms = palmNoise(p.x, p.y)
+        if (!byTee && tuning.palmAmount > 0) {
+          if (role === IslandRole.Islet && bv <= 0.8 && palms > 0.35 - tuning.palmAmount) surface = Surface.Trees
+          else if (!landing || bv > ISLAND_FAIRWAY + 0.04) {
+            if (bv > 0.74 && bv < 0.9 && palms > 1.05 - tuning.palmAmount) surface = Surface.Trees
+          }
+        }
+        if (!byTee && bv > 0.88 && beachNoise(p.x, p.y) > 0.6 - tuning.beachAmount * 1.2) surface = Surface.Bunker
+        // Sandy waste areas in the rough (never on the fairway, the tee or round the green).
+        const nearGreen = distance(p, greenCenter) < greenR + 12
+        if (!byTee && !nearGreen && surface === Surface.Rough && sandNoise(p.x, p.y) > 1.05 - tuning.sandyAreas * 0.9) surface = Surface.Bunker
       }
       S[i] = surface
     }
@@ -344,7 +461,8 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
 
   let greenBase = island ? basin : baseAt(greenCenter, yards)
   if (islands !== null) greenBase = 1.5 + greenBase * 0.32
-  const teeBase = baseAt(tee, 0) + 1.5
+  // Generation 6 island tees sit up high to see the islands from the player view.
+  const teeBase = baseAt(tee, 0) + 1.5 + (islandPlan !== null ? tuning.islandTeeLift : 0)
   const greenShape = makeGreenShape(rng, biome, greenCenter, green.angle, green.ra, green.rb, greenBase + padHeight, seed)
   if (v2) greenShape.crownCap = 1.0
   if (v3) Gen3.shapeGreen(rng3, greenShape, biome, arch)
@@ -357,7 +475,8 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
       if (island) elev = lerp(elev, basin, Gen3.basinWeight(lobes, p))
       if (islands !== null) {
         let edge = Infinity
-        for (const t of islands) edge = Math.min(edge, blobValue(t, p))
+        if (islandPlan !== null) edge = islandField(p)
+        else for (const t of islands) edge = Math.min(edge, blobValue(t, p))
         const plateau = 1.5 + elev * 0.32
         elev = lerp(plateau, -2, smoothstep(0.84, 1.14, edge))
       }
@@ -435,7 +554,7 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
     conditions.spinGrip = profile.spinGrip
   }
 
-  const trees = v6 && !options.noTrees ? placeTrees(seed, biome.id, grid, design!.trees) : null
+  const trees = v6 && !options.noTrees ? placeTrees(seed, biome.id, grid, design!.trees, tuning.treeSpacing, featureTrees) : null
 
   return {
     seed,
@@ -472,14 +591,17 @@ export function generateHole(seed: number, options: HoleOptions): Hole {
     shoreRocks: g3?.shoreRocks ?? 0,
     fallback: options.safe,
     notes,
-    placedTrees: trees?.trees ?? [],
+    // With noTrees the feature trees wait here until plantTrees() stands the woods around them.
+    placedTrees: trees?.trees ?? featureTrees,
     treeHeights: trees?.cells ?? null,
+    fairwayStyle: fw2 instanceof Fairway6 ? FAIRWAY_STYLE_NAMES[fw2.style] : '',
+    features,
   }
 }
 
 /** Generation 6: plant the trees on a hole made with noTrees (the same trees generateHole would plant). */
-export function plantTrees(hole: Hole, design: DesignSettings): void {
-  const trees = placeTrees(hole.seed, hole.biome, hole.grid, design.trees)
+export function plantTrees(hole: Hole, design: DesignSettings, tuning = DEFAULT_TUNING): void {
+  const trees = placeTrees(hole.seed, hole.biome, hole.grid, design.trees, tuning.treeSpacing, hole.placedTrees.filter((t) => t.feature))
   hole.placedTrees = trees.trees
   hole.treeHeights = trees.cells
 }
@@ -526,63 +648,6 @@ function layoutSegments(rng: Rng, biome: Biome, par: number, yards: number): { s
   segments.push(one, yards - one)
   turns.push(signOf(rng) * angle())
   return { segments, turns }
-}
-
-/**
- * Generation 6 line of play: more doglegs, double doglegs on most long par 5s and some long par 4s
- * (an S-bend or a sweeping hole). Its own random stream.
- */
-function layoutSegments6(rng: Rng, biome: Biome, par: number, yards: number): { segments: number[]; turns: number[] } {
-  const angle = (): number => rangeOf(rng, biome.doglegAngle)
-  const plains = biome.id === BiomeId.Plains
-  if (par === 3) return { segments: [yards], turns: [] }
-  const doglegChance = Math.min(0.9, (par === 4 ? biome.doglegPar4 : biome.doglegPar5) + 0.15)
-  const turned = chance(rng, doglegChance)
-  const doubleChance = par === 4 ? (yards >= 420 ? (plains ? 0.15 : 0.3) : 0) : yards >= 500 ? Math.min(0.75, biome.doglegPar5Second + 0.25) : 0
-  if (turned && chance(rng, doubleChance)) {
-    // First turn where a good drive finishes, the second one shot later, at least 90 yd to the green.
-    const s1 = par === 4 ? between(rng, 215, 250) : between(rng, 235, 270)
-    let s2 = par === 4 ? between(rng, 95, 130) : between(rng, 180, 230)
-    let s3 = yards - s1 - s2
-    if (s3 < 90) {
-      s2 -= 90 - s3
-      s3 = 90
-    }
-    const scaleTurn = par === 4 ? 0.8 : 1
-    const t1 = signOf(rng) * angle() * scaleTurn
-    const t2 = (chance(rng, 0.4) ? sign(t1) : -sign(t1)) * angle() * scaleTurn
-    return { segments: [s1, s2, s3], turns: [t1, t2] }
-  }
-  if (!turned) return { segments: [yards], turns: [] }
-  const first = par === 4 ? clamp(between(rng, 225, 275), yards * 0.5, yards - 110) : chance(rng, 0.5) ? between(rng, 240, 275) : yards - between(rng, 130, 190)
-  return { segments: [first, yards - first], turns: [signOf(rng) * angle()] }
-}
-
-/**
- * Generation 6 shortcuts: at each turn, a bunker on the inside of the corner (the short, risky line
- * over it; the fairway outside it is the safe line). Every turn on a DoglegShortcut hole, half the
- * turns elsewhere.
- */
-function cornerBunkers(rng: Rng, path: Vec2[], fw: Fairway2, arch: HoleArchetype, seed: number): Bunker[] {
-  const out: Bunker[] = []
-  let walked = 0
-  for (let i = 0; i < path.length - 2; i++) {
-    walked += distance(path[i], path[i + 1])
-    const h0 = sub(path[i + 1], path[i])
-    const h1 = sub(path[i + 2], path[i + 1])
-    const turn = h0.x * h1.y - h0.y * h1.x
-    const take = arch === HoleArchetype.DoglegShortcut || chance(rng, 0.5)
-    const s = walked - between(rng, 8, 28)
-    const r = between(rng, 3.5, 5.5)
-    const stretch = between(rng, 1.6, 2.4)
-    // A DoglegShortcut hole already has its first corner bunker (generation 3 compose).
-    if (!take || Math.abs(turn) < 1e-9 || (arch === HoleArchetype.DoglegShortcut && i === 0)) continue
-    const inside = turn > 0 ? 1 : -1
-    const half = fw.halfWidth(s)
-    const center = add(pointAlong(path, s), scale(rightOf(headingAt(path, s)), inside * (half + r * 0.4) + fw.drift(s)))
-    out.push(new Bunker({ kind: BunkerKind.Fairway, center, ra: r * stretch, rb: r, angle: Math.atan2(h0.y, h0.x), wobble: 0.22, seed: hashSeed(seed, 6540 + i), depth: 3 }))
-  }
-  return out
 }
 
 function placeGreensideBunkers(rng: Rng, biome: Biome, green: Blob, forward: Vec2, seed: number): Bunker[] {
@@ -995,6 +1060,9 @@ function interiorSand(seed: number, green: Blob): Bunker | null {
     ra: 2.4, rb: 1.7, angle: green.angle, wobble: 0.12, depth: 1.4, seed: hashSeed(seed, 5205),
   })
 }
+
+/** Generation 6 landing islands: fairway inside this much of the island, rough round the edge. */
+const ISLAND_FAIRWAY = 0.72
 
 function islandTargets(seed: number, par: number, yards: number, path: Vec2[], green: Blob, water: CourseAmount): Blob[] {
   const rng = new Rng(hashSeed(seed, 5206))

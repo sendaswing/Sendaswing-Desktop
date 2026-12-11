@@ -99,7 +99,7 @@ export class Fairway2 {
   private readonly pinchWidth: number
   private wideAt: number
   private wideWidth: number
-  readonly maxHalf = 40
+  readonly maxHalf: number = 40
 
   constructor(rng: Rng, biome: Biome, seed: number) {
     const mid = (biome.fairwayWidth.min + biome.fairwayWidth.max) / 2

@@ -1,0 +1,11 @@
+/* Types for the generated kit (tools/sim-labs/build-kits.mjs): the lab code is untyped. */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export const SPECIES: Record<string, any>
+export const BIOMES: Record<string, string[]>
+export function rng(seed: number): () => number
+export function grow(p: any, seed: number): any
+export function buildBark(S: any, lod: number): import('three').BufferGeometry
+export function buildLeaves(S: any, lod: number, p: any): import('three').BufferGeometry
+export function recolor(L: any, hue: number, bright: number, autumn: number): void
+export function patchLeaf<T>(m: T): T
+export function geom(A: any, col?: boolean): import('three').BufferGeometry

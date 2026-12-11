@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rock generator</title>
+<meta name="claude:search" content="A procedural 3D rock generator for a golf course game, built with three.js. Pick a biome and rock type such as granite boulder, ledge, crag outcrop, spire, hoodoo, lava rock or basalt columns, shape it with sliders for size, fractures, strata, weathering and moss or snow cover, and reroll the seed. It shows triangle counts, low-detail and far versions, convex collision hulls, a course scatter test around a fairway and green, and exports GLB files.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a greenkeeper's workbench, practical and quiet; the rock is the star.
+   IDEA: a quarry sample tag: rock type, seed number, size, cost in triangles.
+   PICTURE: the live 3D rock on a patch of rough under open sky fills most of the screen, a flagstick beside it for scale.
+   COLOUR and TYPE: sky to haze, deep slate-green panel, lichen lime accent; Barlow Condensed tags + Inter.
+   LAYOUT: viewport left, tool panel right; below 820px viewport on top, panel underneath. */
+:root{color-scheme:light dark;--bg:light-dark(#eef1ec,#10171a);--panel:light-dark(#f6f8f4,#162126);--ink:light-dark(#152027,#e2ebe6);--mute:light-dark(#51616a,#9fb2ad);--line:light-dark(#d4ddd6,#28383d);--acc:light-dark(#3d7330,#a8d67a);--chip:light-dark(#e4eae3,#1d2c31)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 350px;height:100vh;height:100dvh}
+.view{position:relative;background:linear-gradient(#86b4dc 0%,#bcd6ea 55%,#e6eef0 100%);overflow:hidden}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.top{position:absolute;left:12px;right:12px;top:12px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}
+.top>*{pointer-events:auto}
+.seg{display:flex;flex-wrap:wrap;background:rgba(14,26,30,.74);border-radius:10px;padding:3px;gap:2px;backdrop-filter:blur(6px)}
+.seg button{font:600 13px Inter,sans-serif;color:#e0ebe6;background:none;border:0;border-radius:7px;padding:8px 11px;min-height:36px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#a8d67a;color:#122016}
+.seg button:focus-visible,.panel :focus-visible{outline:2px solid #ffd84a;outline-offset:2px}
+.tag{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);background:rgba(14,26,30,.8);color:#e6efea;border-radius:10px;padding:10px 14px;font-size:13px;backdrop-filter:blur(6px)}
+.tag b{font:700 22px/1.05 'Barlow Condensed',sans-serif;letter-spacing:.01em;display:block}
+.tag .n{font-variant-numeric:tabular-nums}
+.busy{position:absolute;right:12px;bottom:12px;background:rgba(14,26,30,.8);color:#e6efea;border-radius:8px;padding:6px 10px;font-size:12px}
+.panel{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:16px 18px 40px}
+h1{font:700 34px/1.05 'Barlow Condensed',sans-serif;margin:0 0 4px}
+.lede{color:var(--mute);margin:0 0 12px;font-size:14px}
+h2{font:700 19px/1.1 'Barlow Condensed',sans-serif;margin:20px 0 8px;letter-spacing:.01em}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{font:500 14px Inter,sans-serif;background:var(--chip);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 13px;min-height:40px;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--acc);color:light-dark(#fff,#122016);border-color:var(--acc)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;margin:8px 0}
+.row label{font-size:13.5px}
+.row output{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.row input{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28px}
+.row select{grid-column:1/-1;width:100%;font:16px Inter,sans-serif;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px;border:1px solid rgba(0,0,0,.2)}
+.seed{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seed input{width:110px;font:16px Inter,sans-serif;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.btn{font:600 14px Inter,sans-serif;background:var(--acc);color:light-dark(#fff,#122016);border:0;border-radius:9px;padding:10px 14px;min-height:44px;cursor:pointer}
+.btn.ghost{background:var(--chip);color:var(--ink);border:1px solid var(--line)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.note{font-size:13px;color:var(--mute);margin:8px 0}
+.note a{color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+td{padding:5px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:8px}
+.hide{display:none!important}
+@media(max-width:820px){body{overflow:auto}.app{display:block;height:auto}.view{height:58vh;height:58dvh;min-height:340px}.panel{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:600px){.seg button{padding:8px 7px;font-size:12px}}
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.min.js","three/addons/":"../vendor/three/addons/"}}</script>
+</head>
+<body>
+<div class="app">
+  <div class="view" id="view">
+    <div class="top">
+      <div class="seg" id="modes" role="group" aria-label="View">
+        <button data-m="full" aria-pressed="true">Full</button><button data-m="lod1">Low LOD</button><button data-m="far">Far</button><button data-m="compare">Compare</button><button data-m="collision">Collision</button><button data-m="course">Course test</button>
+      </div>
+    </div>
+    <div class="tag" id="tag"><b>Loading textures…</b><span class="n">three.js and 1K CC0 textures</span></div>
+    <div class="busy hide" id="busy"></div>
+  </div>
+  <aside class="panel">
+    <h1>Rock generator</h1>
+    <p class="lede">18 seeded, game-ready rock types for SaS Sim, with 94 rock surfaces and 15 moss, sand and snow covers to mix. Drag to orbit, pinch or scroll to zoom. The flagstick is 7 ft.</p>
+    <h2>Biome</h2>
+    <div class="chips" id="biomes"></div>
+    <h2>Rock type</h2>
+    <div class="chips" id="species"></div>
+    <h2>Textures</h2>
+    <div class="row"><label for="texSel">Rock surface</label><span class="sw" id="texSw"></span><select id="texSel"></select></div>
+    <div class="row"><label for="covSel">Top cover</label><span class="sw" id="covSw"></span><select id="covSel"></select></div>
+    <h2>Seed</h2>
+    <div class="seed"><input id="seed" type="number" inputmode="numeric" value="1" aria-label="Seed"><button class="btn" id="reroll">New seed</button><button class="btn ghost" id="reset">Reset type</button></div>
+    <h2>Shape</h2>
+    <div id="shape"></div>
+    <h2>Surface</h2>
+    <div id="colour"></div>
+    <div id="courseBox" class="hide">
+      <h2>Course test</h2>
+      <div id="courseCtl"></div>
+      <p class="note">Rocks line the rough beside the landing zone and ring the green, with more scattered out of play. Four seeds of the current type are mixed, randomly turned, scaled and shaded. Close rocks draw the full mesh, middle ones the low LOD, the rest the far version.</p>
+    </div>
+    <h2>Budget</h2>
+    <table id="budget"></table>
+    <h2>Build profile</h2>
+    <p class="note">Save this rock as a type for your own courses. Pick saved types in Sim → Quickplay → Design a course (up to 8 per course); the course code carries them.</p>
+    <div class="seed"><input id="bpName" type="text" maxlength="40" placeholder="Name" aria-label="Name for this rock type" style="width:auto;flex:1"><button class="btn" id="bpSave">Save rock</button></div>
+    <p class="note" id="bpNote"></p>
+    <h2>Collision</h2>
+    <p class="note">Each piece gets a convex hull built from its far mesh (shown in the Collision view). For ball physics that is the shape to use: a ball hitting a hull is cheap and close to the visible rock. Clusters and outcrops get one hull per piece, so gaps between stones stay open. Hull points, centres and radii go in the JSON.</p>
+    <h2>Export</h2>
+    <label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="withTex" checked> Embed textures in the GLB</label>
+    <div class="btns"><button class="btn" id="export">Download GLB (zip)</button><button class="btn ghost" id="pack">6-seed pack</button><button class="btn ghost" id="copy">Copy settings</button></div>
+    <p class="note" id="exportMsg">The zip holds a GLB with LOD0, LOD1, Far and Collision nodes, plus a JSON of the settings, triangle counts and hulls for the catalogue.</p>
+    <h2>How it compares</h2>
+    <p class="note">Rocks are a sphere pushed through fracture planes, noise, strata and weathering, then box-mapped with photo textures, so up close a scanned rock still wins on fine detail. From a golfer's camera they hold up well and cost little: about 1k–8k triangles for LOD0, 80–200 for the far version, and 1 MB or less per GLB with textures.</p>
+    <p class="note">Textures, all CC0: <a href="https://ambientcg.com" target="_blank" rel="noopener">ambientCG</a> rocks, moss, sand and snow, and <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> rock faces, sandstones and sands, resized to 1K colour and 512 normal maps by a bake script.</p>
+  </aside>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import * as SAS from '../quality.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+import {ConvexGeometry} from 'three/addons/geometries/ConvexGeometry.js';
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
+import {zipSync,strToU8} from 'three/addons/libs/fflate.module.js';
+{
+const V3=THREE.Vector3,UP=new V3(0,1,0),D2R=Math.PI/180;
+const $=id=>document.getElementById(id);
+const MAN={"rocks": [{"id": "rock001", "name": "Flat grey, moss flecks", "group": "Grey stone", "src": "ambientCG", "avg": "#74746c"}, {"id": "rock002", "name": "Flat grey", "group": "Grey stone", "src": "ambientCG", "avg": "#535554"}, {"id": "rock005", "name": "Rough grey", "group": "Grey stone", "src": "ambientCG", "avg": "#747370"}, {"id": "rock010", "name": "Grey cliff", "group": "Grey stone", "src": "ambientCG", "avg": "#4e4e4a"}, {"id": "rock013", "name": "Dark grey cliff", "group": "Grey stone", "src": "ambientCG", "avg": "#404145"}, {"id": "rock014", "name": "Grey cliff, moss", "group": "Grey stone", "src": "ambientCG", "avg": "#3b3b3a"}, {"id": "rock016", "name": "Slate grey", "group": "Grey stone", "src": "ambientCG", "avg": "#4b4a49"}, {"id": "rock022", "name": "Layered grey", "group": "Grey stone", "src": "ambientCG", "avg": "#636361"}, {"id": "rock023", "name": "Cracked grey", "group": "Grey stone", "src": "ambientCG", "avg": "#8c8b89"}, {"id": "rock024", "name": "Smooth grey", "group": "Grey stone", "src": "ambientCG", "avg": "#868681"}, {"id": "rock030", "name": "Granite cliff", "group": "Grey stone", "src": "ambientCG", "avg": "#4f4d46"}, {"id": "rock032", "name": "Fine grey", "group": "Grey stone", "src": "ambientCG", "avg": "#585854"}, {"id": "rock034", "name": "Weathered grey", "group": "Grey stone", "src": "ambientCG", "avg": "#505047"}, {"id": "rock043l", "name": "Speckled granite", "group": "Grey stone", "src": "ambientCG", "avg": "#8d8c83"}, {"id": "rock045", "name": "Jagged grey", "group": "Grey stone", "src": "ambientCG", "avg": "#8b8876"}, {"id": "rock048", "name": "Pitted grey", "group": "Grey stone", "src": "ambientCG", "avg": "#888883"}, {"id": "rock050", "name": "Slate", "group": "Grey stone", "src": "ambientCG", "avg": "#5a5956"}, {"id": "rock058", "name": "Blue slate", "group": "Grey stone", "src": "ambientCG", "avg": "#4e555b"}, {"id": "rock060", "name": "Veined grey", "group": "Grey stone", "src": "ambientCG", "avg": "#605b57"}, {"id": "rock062", "name": "Eroded grey", "group": "Grey stone", "src": "ambientCG", "avg": "#525045"}, {"id": "rock_01", "name": "Fine grey 2", "group": "Grey stone", "src": "Poly Haven", "avg": "#756a5d"}, {"id": "rock_surface", "name": "Grey surface", "group": "Grey stone", "src": "Poly Haven", "avg": "#6f6051"}, {"id": "marble_rock_01", "name": "Cracked marble", "group": "Grey stone", "src": "Poly Haven", "avg": "#978a79"}, {"id": "rock004", "name": "Pale limestone", "group": "Pale limestone", "src": "ambientCG", "avg": "#c0ba97"}, {"id": "rock017", "name": "White cliff", "group": "Pale limestone", "src": "ambientCG", "avg": "#babab6"}, {"id": "rock018", "name": "White cliff 2", "group": "Pale limestone", "src": "ambientCG", "avg": "#babbb7"}, {"id": "rock019", "name": "Chalk bands", "group": "Pale limestone", "src": "ambientCG", "avg": "#b5b6b3"}, {"id": "rock021", "name": "Wet pale", "group": "Pale limestone", "src": "ambientCG", "avg": "#aba996"}, {"id": "rock026", "name": "Limestone crag", "group": "Pale limestone", "src": "ambientCG", "avg": "#a0a09d"}, {"id": "rock027", "name": "Limestone shards", "group": "Pale limestone", "src": "ambientCG", "avg": "#848483"}, {"id": "rock042l", "name": "Beige smooth", "group": "Pale limestone", "src": "ambientCG", "avg": "#9d9380"}, {"id": "rock046l", "name": "Lichen granite", "group": "Pale limestone", "src": "ambientCG", "avg": "#908e7b"}, {"id": "marble_rock_02", "name": "Pale marble", "group": "Pale limestone", "src": "Poly Haven", "avg": "#c6b29a"}, {"id": "rock_boulder_dry", "name": "Dry boulder", "group": "Pale limestone", "src": "Poly Haven", "avg": "#a89b8c"}, {"id": "rock006", "name": "Basalt rough", "group": "Dark and volcanic", "src": "ambientCG", "avg": "#363838"}, {"id": "rock007", "name": "Basalt rough 2", "group": "Dark and volcanic", "src": "ambientCG", "avg": "#47494d"}, {"id": "rock008", "name": "Basalt rough 3", "group": "Dark and volcanic", "src": "ambientCG", "avg": "#44464e"}, {"id": "rock012", "name": "Black, moss", "group": "Dark and volcanic", "src": "ambientCG", "avg": "#222220"}, {"id": "rock020", "name": "Dark wet", "group": "Dark and volcanic", "src": "ambientCG", "avg": "#4f4e47"}, {"id": "rock031", "name": "Black cliff", "group": "Dark and volcanic", "src": "ambientCG", "avg": "#2e2e2b"}, {"id": "rock033", "name": "Black veined", "group": "Dark and volcanic", "src": "ambientCG", "avg": "#23201b"}, {"id": "rock035", "name": "Blue-black basalt", "group": "Dark and volcanic", "src": "ambientCG", "avg": "#101a1d"}, {"id": "rock037", "name": "Black gneiss", "group": "Dark and volcanic", "src": "ambientCG", "avg": "#1e211d"}, {"id": "rock041", "name": "Dark smooth", "group": "Dark and volcanic", "src": "ambientCG", "avg": "#6e685a"}, {"id": "rock047", "name": "Dark rough", "group": "Dark and volcanic", "src": "ambientCG", "avg": "#75715c"}, {"id": "dark_rock", "name": "Dark rock", "group": "Dark and volcanic", "src": "Poly Haven", "avg": "#211c17"}, {"id": "dark_rock_02", "name": "Dark rock 2", "group": "Dark and volcanic", "src": "Poly Haven", "avg": "#3a342c"}, {"id": "seaside_rock", "name": "Seaside rock", "group": "Dark and volcanic", "src": "Poly Haven", "avg": "#454037"}, {"id": "lichen_rock", "name": "Dark lichen", "group": "Dark and volcanic", "src": "Poly Haven", "avg": "#44392e"}, {"id": "rock_face_04", "name": "Dark rubble face", "group": "Dark and volcanic", "src": "Poly Haven", "avg": "#554738"}, {"id": "rock003", "name": "Beige rough", "group": "Warm and desert", "src": "ambientCG", "avg": "#8e886b"}, {"id": "rock009", "name": "Red desert", "group": "Warm and desert", "src": "ambientCG", "avg": "#534930"}, {"id": "rock029", "name": "Red sandstone", "group": "Warm and desert", "src": "ambientCG", "avg": "#7a5437"}, {"id": "rock039", "name": "Rust grey", "group": "Warm and desert", "src": "ambientCG", "avg": "#716955"}, {"id": "rock044", "name": "Tan cliff", "group": "Warm and desert", "src": "ambientCG", "avg": "#938a73"}, {"id": "rock049", "name": "Brown cliff", "group": "Warm and desert", "src": "ambientCG", "avg": "#665f4a"}, {"id": "rock052", "name": "Golden strata", "group": "Warm and desert", "src": "ambientCG", "avg": "#9e8f6b"}, {"id": "rock053", "name": "Ochre", "group": "Warm and desert", "src": "ambientCG", "avg": "#675c44"}, {"id": "rock055", "name": "Ochre cliff", "group": "Warm and desert", "src": "ambientCG", "avg": "#a07d34"}, {"id": "rock056", "name": "Golden ochre", "group": "Warm and desert", "src": "ambientCG", "avg": "#937133"}, {"id": "rock061", "name": "Brown strata", "group": "Warm and desert", "src": "ambientCG", "avg": "#5c5049"}, {"id": "cliff_side", "name": "Banded sandstone", "group": "Warm and desert", "src": "Poly Haven", "avg": "#7c5331"}, {"id": "mossy_sandstone", "name": "Sandstone", "group": "Warm and desert", "src": "Poly Haven", "avg": "#736447"}, {"id": "old_sandstone_02", "name": "Old sandstone", "group": "Warm and desert", "src": "Poly Haven", "avg": "#89683e"}, {"id": "quarry_wall", "name": "Quarry wall", "group": "Warm and desert", "src": "Poly Haven", "avg": "#564c3b"}, {"id": "quarry_wall_02", "name": "Quarry wall 2", "group": "Warm and desert", "src": "Poly Haven", "avg": "#564938"}, {"id": "rock_04", "name": "Tan pitted", "group": "Warm and desert", "src": "Poly Haven", "avg": "#8d775f"}, {"id": "rock_05", "name": "Pink granite", "group": "Warm and desert", "src": "Poly Haven", "avg": "#816b55"}, {"id": "rock_06", "name": "Orange desert", "group": "Warm and desert", "src": "Poly Haven", "avg": "#7e6146"}, {"id": "rock_08", "name": "Dusty tan", "group": "Warm and desert", "src": "Poly Haven", "avg": "#8e7c65"}, {"id": "rock_2", "name": "Pale tan", "group": "Warm and desert", "src": "Poly Haven", "avg": "#a9906f"}, {"id": "rock_3", "name": "Gritty brown", "group": "Warm and desert", "src": "Poly Haven", "avg": "#71604d"}, {"id": "rock_boulder_cracked", "name": "Cracked sandstone", "group": "Warm and desert", "src": "Poly Haven", "avg": "#bc9571"}, {"id": "rock_face", "name": "Red-brown face", "group": "Warm and desert", "src": "Poly Haven", "avg": "#614631"}, {"id": "rock_face_03", "name": "Brown face", "group": "Warm and desert", "src": "Poly Haven", "avg": "#836950"}, {"id": "rock_pitted_mossy", "name": "Pitted salmon", "group": "Warm and desert", "src": "Poly Haven", "avg": "#c39c76"}, {"id": "sandstone_cracks", "name": "Sandstone cracks", "group": "Warm and desert", "src": "Poly Haven", "avg": "#d1a174"}, {"id": "tiger_rock", "name": "Tiger rock", "group": "Warm and desert", "src": "Poly Haven", "avg": "#705341"}, {"id": "worn_rock_natural_01", "name": "Worn tan", "group": "Warm and desert", "src": "Poly Haven", "avg": "#a88f6a"}, {"id": "rock_wall_02", "name": "Mottled brown", "group": "Warm and desert", "src": "Poly Haven", "avg": "#594d36"}, {"id": "rock_wall_03", "name": "Pink weathered", "group": "Warm and desert", "src": "Poly Haven", "avg": "#907964"}, {"id": "rock_wall_05", "name": "Brown weathered", "group": "Warm and desert", "src": "Poly Haven", "avg": "#534634"}, {"id": "marble_rock_03", "name": "Fractured brown", "group": "Warm and desert", "src": "Poly Haven", "avg": "#65543f"}, {"id": "rock011", "name": "Grey-green", "group": "Mossy", "src": "ambientCG", "avg": "#4d4d45"}, {"id": "rock015", "name": "Teal moss", "group": "Mossy", "src": "ambientCG", "avg": "#49534d"}, {"id": "rock028", "name": "Green streaks", "group": "Mossy", "src": "ambientCG", "avg": "#4e4d43"}, {"id": "rock036", "name": "Moss streaks", "group": "Mossy", "src": "ambientCG", "avg": "#5c5c3e"}, {"id": "rock038", "name": "Mossy grey", "group": "Mossy", "src": "ambientCG", "avg": "#6e6959"}, {"id": "rock040", "name": "Yellow lichen", "group": "Mossy", "src": "ambientCG", "avg": "#b6b194"}, {"id": "rock051", "name": "Green layered", "group": "Mossy", "src": "ambientCG", "avg": "#767261"}, {"id": "rock057", "name": "Moss covered", "group": "Mossy", "src": "ambientCG", "avg": "#7b7b3a"}, {"id": "rock059", "name": "Green film", "group": "Mossy", "src": "ambientCG", "avg": "#555947"}, {"id": "rock063", "name": "Moss ledges", "group": "Mossy", "src": "ambientCG", "avg": "#817831"}, {"id": "mossy_rock", "name": "Lichen patches", "group": "Mossy", "src": "Poly Haven", "avg": "#6c6b57"}], "covers": [{"id": "moss001", "name": "Moss, short", "group": "Moss and grass", "src": "ambientCG", "avg": "#83825e"}, {"id": "moss002", "name": "Moss, lush", "group": "Moss and grass", "src": "ambientCG", "avg": "#4a6519"}, {"id": "moss003", "name": "Moss, fine", "group": "Moss and grass", "src": "ambientCG", "avg": "#39571a"}, {"id": "moss004", "name": "Moss, deep", "group": "Moss and grass", "src": "ambientCG", "avg": "#335017"}, {"id": "ground037", "name": "Grass and moss", "group": "Moss and grass", "src": "ambientCG", "avg": "#989358"}, {"id": "forest_ground_04", "name": "Forest litter", "group": "Moss and grass", "src": "Poly Haven", "avg": "#6a5a44"}, {"id": "ground054", "name": "Sand", "group": "Sand", "src": "ambientCG", "avg": "#9c8b6e"}, {"id": "ground080", "name": "Desert sand", "group": "Sand", "src": "ambientCG", "avg": "#b59e71"}, {"id": "ground093c", "name": "Pale sand", "group": "Sand", "src": "ambientCG", "avg": "#cbb893"}, {"id": "coast_sand_01", "name": "Beach sand", "group": "Sand", "src": "Poly Haven", "avg": "#82725b"}, {"id": "sand_01", "name": "Dune sand", "group": "Sand", "src": "Poly Haven", "avg": "#a5956f"}, {"id": "snow002", "name": "Snow", "group": "Snow", "src": "ambientCG", "avg": "#e4eff8"}, {"id": "snow006", "name": "Snow crust", "group": "Snow", "src": "ambientCG", "avg": "#c8c9c9"}, {"id": "snow010a", "name": "Fresh snow", "group": "Snow", "src": "ambientCG", "avg": "#dfeffc"}, {"id": "snow_02", "name": "Old snow", "group": "Snow", "src": "Poly Haven", "avg": "#a5a5a7"}]};
+const ROCKTEX=MAN.rocks,COVTEX=[{id:'',name:'None',group:'None',avg:'#888888'},...MAN.covers];
+const texInfo=id=>ROCKTEX.find(t=>t.id===id)||ROCKTEX[0],covInfo=id=>COVTEX.find(t=>t.id===id)||COVTEX[0];
+
+const DEF={kind:'blob',length:2,height:.6,width:.75,round:.5,irreg:.5,facets:6,cut:.25,noise:.06,freq:1.2,ridge:.2,grain:.4,strata:0,bands:6,taper:0,undercut:0,flatTop:0,pits:0,erosion:.3,tilt:0,embed:.15,count:1,spread:1,sides:6,detail:14,tex:'rock030',cover:'moss001',coverAmt:0,texScale:1.6,bright:1,warm:0,ao:.6,rough:.9};
+const SP=o=>({...DEF,...o});
+const SPECIES={
+ boulder:SP({name:'Granite boulder',length:2.2,height:.68,width:.8,round:.5,facets:7,cut:.3,noise:.06,ridge:.2,erosion:.35,tex:'rock043l',coverAmt:.12}),
+ mossy:SP({name:'Mossy boulder',length:1.9,height:.62,width:.85,round:.7,facets:4,cut:.2,noise:.07,erosion:.6,tex:'rock038',cover:'moss002',coverAmt:.55,warm:.1}),
+ field:SP({name:'Field stone',length:1.1,height:.45,width:.7,round:.8,facets:3,cut:.15,noise:.05,erosion:.8,embed:.3,tex:'rock024',coverAmt:.15,detail:12}),
+ cluster:SP({name:'Rock cluster',kind:'cluster',count:6,spread:1,length:1.7,height:.62,round:.5,facets:6,cut:.3,erosion:.35,tex:'rock030',coverAmt:.15,detail:12}),
+ ledge:SP({name:'Ledge',length:4.5,height:.32,width:.45,round:.2,facets:5,cut:.2,strata:.5,bands:4,tilt:10,embed:.35,erosion:.2,tex:'rock022',coverAmt:.25}),
+ slab:SP({name:'Slab',length:2.6,height:.18,width:.8,round:.15,facets:6,cut:.2,strata:.2,bands:2,erosion:.25,embed:.25,tex:'rock050',coverAmt:.1,tilt:6}),
+ alpine:SP({name:'Alpine boulder',length:2.8,height:.75,width:.8,round:.35,facets:9,cut:.35,ridge:.5,erosion:.15,tex:'rock030',cover:'snow002',coverAmt:.4,warm:-.15}),
+ crag:SP({name:'Crag outcrop',kind:'outcrop',count:5,spread:1,length:3.8,height:.55,width:.7,round:.2,facets:7,cut:.3,strata:.35,bands:5,ridge:.4,erosion:.15,embed:.2,tex:'rock034',cover:'moss003',coverAmt:.15}),
+ spire:SP({name:'Spire',length:1.6,height:2.6,width:.9,round:.3,taper:.55,facets:7,cut:.3,ridge:.6,strata:.3,bands:7,embed:.1,erosion:.1,tex:'rock010',coverAmt:.1}),
+ scree:SP({name:'Scree pile',kind:'cluster',count:14,spread:1.3,length:.7,height:.55,round:.25,facets:8,cut:.4,erosion:.05,ridge:.4,tex:'rock045',detail:9}),
+ desertB:SP({name:'Desert boulder',length:2,height:.65,width:.8,round:.65,facets:5,cut:.25,erosion:.55,strata:.15,bands:5,tex:'rock_06',cover:'ground080',coverAmt:.2,warm:.15}),
+ butte:SP({name:'Sandstone block',length:4,height:.8,width:.8,round:.2,flatTop:.6,strata:.8,bands:6,facets:5,cut:.2,erosion:.3,tex:'cliff_side',cover:'ground080',coverAmt:.06,texScale:2.4}),
+ hoodoo:SP({name:'Hoodoo',length:1.4,height:2.8,width:.9,round:.55,undercut:.7,strata:.7,bands:9,facets:4,cut:.2,erosion:.5,noise:.05,embed:.08,tex:'rock029',texScale:2}),
+ sandLedge:SP({name:'Sandstone ledge',length:4.2,height:.35,width:.5,round:.25,facets:5,cut:.2,strata:.8,bands:4,tilt:8,embed:.35,erosion:.35,tex:'rock052',cover:'ground080',coverAmt:.3}),
+ rubble:SP({name:'Desert rubble',kind:'cluster',count:9,spread:1.2,length:1.1,height:.55,round:.45,facets:6,cut:.3,erosion:.4,tex:'rock_08',cover:'ground080',coverAmt:.15,detail:10,warm:.1}),
+ lava:SP({name:'Lava rock',length:1.8,height:.6,width:.8,round:.45,noise:.1,ridge:.7,pits:.7,facets:4,cut:.2,erosion:.1,tex:'rock006',texScale:1.2,bright:1.2}),
+ columns:SP({name:'Basalt columns',kind:'columns',length:3.2,height:.8,count:19,spread:.6,sides:6,noise:.4,grain:.3,embed:.05,tex:'rock035',coverAmt:0,texScale:1.2,bright:1.35}),
+ beach:SP({name:'Beach stones',kind:'cluster',count:9,spread:1.2,length:1,height:.42,round:.9,erosion:1,facets:2,cut:.1,noise:.03,embed:.25,tex:'seaside_rock',cover:'coast_sand_01',coverAmt:.08,detail:10}),
+ coastal:SP({name:'Coastal boulder',length:2.4,height:.7,width:.8,round:.6,erosion:.7,pits:.35,facets:5,cut:.25,tex:'rock048',coverAmt:0,bright:1.1})
+};
+const BIOMES={parkland:['boulder','mossy','field','cluster','ledge'],plains:['field','slab','ledge','cluster','boulder'],mountain:['alpine','crag','spire','scree','slab'],desert:['desertB','butte','hoodoo','sandLedge','rubble'],islands:['lava','columns','beach','coastal']};
+const SHAPE=[['length','Length',.3,12,.05,'m'],['height','Height',.1,4,.01,'×L'],['width','Width',.2,1.5,.01,'×L'],['round','Roundness',0,1,.01],['irreg','Irregularity',0,1,.01],['facets','Fracture planes',0,16,1],['cut','Fracture depth',0,.7,.01],['noise','Lumpiness',0,.25,.005],['freq','Lump scale',.3,4,.05],['ridge','Sharp ridges',0,1,.01],['grain','Surface grain',0,1,.01],['strata','Strata',0,1,.01],['bands','Strata bands',2,16,1],['taper','Taper',0,1,.01],['undercut','Undercut (hoodoo)',0,1,.01],['flatTop','Flat top',0,1,.01],['pits','Pitting',0,1,.01],['erosion','Weathering',0,1,.01],['tilt','Tilt',0,40,1,'°'],['embed','Buried',0,.6,.01,'%'],['count','Pieces',2,30,1],['spread','Spread',.3,2.5,.01],['sides','Column sides',4,8,1],['detail','Mesh detail',6,24,1]];
+const COLOUR=[['texScale','Texture tile size',.4,5,.05,'m'],['coverAmt','Cover amount',0,1,.01],['bright','Brightness',.5,1.6,.01],['warm','Cool → warm',-1,1,.01],['ao','Crevice shading',0,1,.01],['rough','Roughness',.4,1,.01]];
+const LABELS={cluster:{length:'Largest piece'},outcrop:{length:'Main block'},columns:{length:'Footprint',height:'Tallest column',count:'Columns',spread:'Edge drop-off',noise:'Broken tops'}};
+const HIDE={blob:['count','spread','sides'],cluster:['sides'],outcrop:['sides'],columns:['width','round','irreg','facets','cut','freq','ridge','strata','bands','taper','undercut','flatTop','pits','erosion','detail']};
+const COURSE_ROWS=[['count','Rocks',50,3000,25,''],['near','Full mesh within',5,150,1,'m'],['mid','Low LOD within',10,400,5,'m']];
+
+const COURSE=SAS.capRows(COURSE_ROWS,SAS.Q.rocks.course);SAS.capRows(SHAPE,SAS.TIERS.ultra.rocks.shape);/* shape sliders reach Ultra: saved rocks keep full detail, the preview is trimmed to the tier */
+let state={biome:'parkland',species:'boulder',seed:1,p:{...SPECIES.boulder},mode:'full',course:{count:300,near:35,mid:110}};
+try{const s=JSON.parse(localStorage.getItem('rockgen.v1')||'null');if(s&&SPECIES[s.species])state={...state,...s,p:{...SPECIES[s.species],...s.p},course:{...state.course,...s.course}}}catch(e){}
+const save=()=>{try{localStorage.setItem('rockgen.v1',JSON.stringify(state))}catch(e){}};
+
+// ---------- RNG + noise ----------
+function rng(seed){let a=(seed*2654435761)>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function perlin(seed){const R=rng(seed),p=new Uint8Array(512),q=[...Array(256).keys()];
+ for(let i=255;i>0;i--){const j=Math.floor(R()*(i+1));[q[i],q[j]]=[q[j],q[i]]}for(let i=0;i<512;i++)p[i]=q[i&255];
+ const fade=t=>t*t*t*(t*(t*6-15)+10),L=(a,b,t)=>a+t*(b-a),G=(h,x,y,z)=>{h&=15;const u=h<8?x:y,v=h<4?y:h===12||h===14?x:z;return((h&1)?-u:u)+((h&2)?-v:v)};
+ return(x,y,z)=>{let X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z);x-=X;y-=Y;z-=Z;X&=255;Y&=255;Z&=255;const u=fade(x),v=fade(y),w=fade(z);
+  const A=p[X]+Y,AA=p[A]+Z,AB=p[A+1]+Z,B=p[X+1]+Y,BA=p[B]+Z,BB=p[B+1]+Z;
+  return L(L(L(G(p[AA],x,y,z),G(p[BA],x-1,y,z),u),L(G(p[AB],x,y-1,z),G(p[BB],x-1,y-1,z),u),v),L(L(G(p[AA+1],x,y,z-1),G(p[BA+1],x-1,y,z-1),u),L(G(p[AB+1],x,y-1,z-1),G(p[BB+1],x-1,y-1,z-1),u),v),w)}}
+const fbm=(n,x,y,z,o)=>{let s=0,a=.5,f=1;for(let i=0;i<o;i++){s+=a*n(x*f,y*f,z*f);a*=.5;f*=2.03}return s};
+const ridged=(n,x,y,z,o)=>{let s=0,a=.5,f=1;for(let i=0;i<o;i++){const r=1-Math.abs(n(x*f,y*f,z*f));s+=a*r*r;a*=.5;f*=2.1}return s};
+function hash3(x,y,z,s){let h=Math.imul(x,73856093)^Math.imul(y,19349663)^Math.imul(z,83492791)^s;h=Math.imul(h^(h>>>16),0x45d9f3b);h^=h>>>16;return h>>>0}
+function worley(x,y,z,s){const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z);let d1=9;
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++){let h=hash3(X+i,Y+j,Z+k,s);const fx=X+i+(h&1023)/1023;h=Math.imul(h,1664525)+1013904223>>>0;const fy=Y+j+(h&1023)/1023;h=Math.imul(h,1664525)+1013904223>>>0;const fz=Z+k+(h&1023)/1023;
+  const d=(fx-x)**2+(fy-y)**2+(fz-z)**2;if(d<d1)d1=d}return Math.sqrt(d1)}
+const sstep=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+
+// ---------- base spheres ----------
+const sphCache={};
+function sphere(d){if(sphCache[d])return sphCache[d];let g=new THREE.IcosahedronGeometry(1,d);g.deleteAttribute('normal');g.deleteAttribute('uv');g=mergeVertices(g,1e-5);
+ const P=g.attributes.position.array.slice(),I=g.index.array.slice(),n=P.length/3,nb=Array.from({length:n},()=>new Set());
+ for(let t=0;t<I.length;t+=3){const a=I[t],b=I[t+1],c=I[t+2];nb[a].add(b).add(c);nb[b].add(a).add(c);nb[c].add(a).add(b)}
+ for(let i=0;i<n;i++){const l=Math.hypot(P[i*3],P[i*3+1],P[i*3+2]);P[i*3]/=l;P[i*3+1]/=l;P[i*3+2]/=l}
+ return sphCache[d]={P,I,nb:nb.map(s=>Int32Array.from(s))}}
+
+// ---------- rock plan (seeded, shared by every LOD) ----------
+function plan(p,seed){
+ const R=rng(seed+7),r=(a,b)=>a+(b-a)*R(),parts=[];
+ const mk=(scale,x,z,stack,extraTilt)=>{const L=p.length*scale*r(.9,1.1);
+  const az=r(0,6.283),ta=(p.tilt+(extraTilt||0))*D2R*r(.6,1.2);
+  return{L,sx:L/2,sy:L*p.height*r(.88,1.12)/2,sz:L*p.width*r(.88,1.12)/2,rotY:r(0,6.283),tiltAxis:new V3(Math.cos(az),0,Math.sin(az)),tilt:ta,x,z,stack,ns:Math.floor(R()*1e6),scale,planes:null,yOff:null,clampY:null}};
+ if(p.kind==='columns'){
+  const n=Math.round(p.count),cw=p.length/(Math.sqrt(n)*1.05),rad=cw/2,cells=[];
+  for(let q=-8;q<=8;q++)for(let s=-8;s<=8;s++){const x=(q+s/2)*cw*1.02,z=s*cw*.866*1.02;cells.push({x:x+r(-.04,.04)*cw,z:z+r(-.04,.04)*cw,d:Math.hypot(x,z)+r(0,cw*.6)})}
+  cells.sort((a,b)=>a.d-b.d);const use=cells.slice(0,n),dmax=Math.max(...use.map(c=>c.d))||1,Hm=p.length*p.height;
+  for(const c of use){const f=c.d/dmax,h=Math.max(.15,Hm*(1-p.spread*f*f*r(.6,1))*r(.72,1));
+   parts.push({col:true,r:rad*r(.93,1),h,x:c.x,z:c.z,rotY:r(0,1)*Math.PI/3,a:r(-1,1)*p.noise*.35,b:r(-1,1)*p.noise*.35,ns:Math.floor(R()*1e6),scale:1})}
+  return parts}
+ parts.push(mk(1,0,0,false));
+ const n=p.kind==='blob'?1:Math.round(p.count);
+ for(let k=1;k<n;k++){const az=k*2.39996+r(-.5,.5);
+  if(p.kind==='cluster'){const s=r(.3,.75)*(1-k/n*.3),d=p.spread*(p.length*.5+p.length*s*.5)*r(.75,1.35);parts.push(mk(s,Math.cos(az)*d,Math.sin(az)*d,false,r(0,15)))}
+  else{const st=R()<.35,s=r(.4,.8),d=p.spread*p.length*(st?r(0,.25):r(.25,.65));parts.push(mk(s,Math.cos(az)*d,Math.sin(az)*d,st,r(5,25)))}}
+ return parts}
+
+// ---------- one piece ----------
+function shapeVerts(p,sp,d){
+ const S=sphere(d),n=S.P.length/3,P=new Float32Array(n*3),nz=perlin(sp.ns),nz2=perlin(sp.ns+11),L=sp.L,q=2+(1-p.round)*4.5,nz3=perlin(sp.ns+23);
+ const fr=p.freq/L;
+ for(let i=0;i<n;i++){const x=S.P[i*3],y=S.P[i*3+1],z=S.P[i*3+2];
+  const rr=Math.pow(Math.abs(x)**q+Math.abs(y)**q+Math.abs(z)**q,-1/q)*Math.max(.35,1+p.irreg*.55*fbm(nz3,x*1.1+1.7,y*1.1,z*1.1,2));
+  let px=x*rr*sp.sx,py=y*rr*sp.sy,pz=z*rr*sp.sz;const t=(py/sp.sy+1)/2;
+  let k=(1-p.taper*t*.85);
+  if(p.undercut>0){const u=p.undercut;k*=(1+u*.2*(1-sstep(0,.18,t)))*(1-u*.5*sstep(.08,.3,t)*(1-sstep(.74,.84,t)))*(1+u*.55*sstep(.8,.9,t))}
+  px*=k;pz*=k;
+  // lumps along an ellipsoid normal
+  let ex=px/(sp.sx*sp.sx),ey=py/(sp.sy*sp.sy),ez=pz/(sp.sz*sp.sz);const el=Math.hypot(ex,ey,ez)||1;ex/=el;ey/=el;ez/=el;
+  const f=fbm(nz,px*fr+3.1,py*fr,pz*fr,4),rg=ridged(nz2,px*fr*.8,py*fr*.8+5,pz*fr*.8,3);
+  const disp=p.noise*L*(f*(1-p.ridge)*1.6+p.ridge*(rg-.45)*1.4);
+  px+=ex*disp;py+=ey*disp;pz+=ez*disp;
+  if(p.strata>0){const b=(py+sp.sy)/(2*sp.sy)*p.bands+fbm(nz,px*fr*.5,7,pz*fr*.5,2)*.6,lay=Math.floor(b),fb=b-lay;
+   const h=hash3(lay,sp.ns&1023,3,9)/4294967296,inset=p.strata*(.11*h+.07*(1-sstep(0,.14,fb))+.03*(sstep(.86,1,fb)));px*=1-inset;pz*=1-inset}
+  P[i*3]=px;P[i*3+1]=py;P[i*3+2]=pz}
+ return{P,S}}
+function piece(p,sp,d){
+ if(sp.col)return column(p,sp,d);
+ if(!sp.planes){const c=shapeVerts(p,sp,4).P,R=rng(sp.ns+3),pl=[];
+  const sup=n=>{let m=-1e9;for(let i=0;i<c.length;i+=3)m=Math.max(m,c[i]*n.x+c[i+1]*n.y+c[i+2]*n.z);return m};
+  for(let k=0;k<Math.round(p.facets);k++){const az=R()*6.283,el=-.3+R()*1.25,n=new V3(Math.cos(az)*Math.cos(el),Math.sin(el),Math.sin(az)*Math.cos(el));pl.push({n,o:sup(n)*(1-p.cut*(.25+.75*R()))})}
+  if(p.flatTop>0){const n=UP.clone();pl.push({n,o:sup(n)*(1-p.flatTop*.3)})}
+  sp.planes=pl}
+ const {P,S}=shapeVerts(p,sp,d),n=P.length/3,gz=perlin(sp.ns+5),L=sp.L,gf=9/L,wf=5/L;
+ for(let i=0;i<n;i++){let x=P[i*3],y=P[i*3+1],z=P[i*3+2];
+  for(const {n:nn,o} of sp.planes){const dd=x*nn.x+y*nn.y+z*nn.z-o;if(dd>0){x-=nn.x*dd;y-=nn.y*dd;z-=nn.z*dd}}
+  const l=Math.hypot(x,y,z)||1,g=p.grain*.012*L*fbm(gz,x*gf,y*gf,z*gf,3)-(p.pits>0?p.pits*.035*L*(1-sstep(.05,.42,worley(x*wf,y*wf,z*wf,sp.ns))):0);
+  P[i*3]=x+x/l*g;P[i*3+1]=y+y/l*g;P[i*3+2]=z+z/l*g}
+ const it=Math.round(p.erosion*7);if(it){const T=new Float32Array(P.length);
+  for(let k=0;k<it*2;k++){const f=k%2?-.53:.5;for(let i=0;i<n;i++){const nb=S.nb[i];let ax=0,ay=0,az=0;for(const j of nb){ax+=P[j*3];ay+=P[j*3+1];az+=P[j*3+2]}const m=nb.length;
+    T[i*3]=P[i*3]+f*(ax/m-P[i*3]);T[i*3+1]=P[i*3+1]+f*(ay/m-P[i*3+1]);T[i*3+2]=P[i*3+2]+f*(az/m-P[i*3+2])}P.set(T)}}
+ // place
+ const v=new V3(),Q=new THREE.Quaternion().setFromAxisAngle(sp.tiltAxis,sp.tilt).premultiply(new THREE.Quaternion().setFromAxisAngle(UP,sp.rotY));
+ let lo=1e9,hi=-1e9;for(let i=0;i<n;i++){v.fromArray(P,i*3).applyQuaternion(Q);v.toArray(P,i*3);lo=Math.min(lo,v.y);hi=Math.max(hi,v.y)}
+ if(sp.yOff===null){const h=hi-lo;sp.h=h;sp.yOff=sp.stack?(sp.base||0)-lo-h*.3:-lo-p.embed*h;sp.clampY=sp.stack?-1e9:-Math.max(.02,p.embed*h*.5)}
+ for(let i=0;i<n;i++){P[i*3]+=sp.x;P[i*3+1]=Math.max(sp.clampY,P[i*3+1]+sp.yOff);P[i*3+2]+=sp.z}
+ return{P,I:S.I}}
+function column(p,sp,d){
+ const segs=d>8?4:d>4?2:1,g=new THREE.CylinderGeometry(sp.r,sp.r*1.03,sp.h,Math.round(p.sides),segs).toNonIndexed(),P=g.attributes.position.array.slice(),nz=perlin(sp.ns);
+ const top=sp.h/2-1e-4;
+ for(let i=0;i<P.length;i+=3){let x=P[i],y=P[i+1],z=P[i+2];
+  if(y>=top)y+=sp.a*x/sp.r*sp.r+sp.b*z/sp.r*sp.r;
+  const g2=p.grain*.04*sp.r*nz(x*6+sp.x,y*3,z*6+sp.z);const l=Math.hypot(x,z)||1;if(y<top){x+=x/l*g2;z+=z/l*g2}
+  const c=Math.cos(sp.rotY),s=Math.sin(sp.rotY);P[i]=x*c-z*s+sp.x;P[i+1]=Math.max(-.05,y+sp.h/2-p.embed*sp.h);P[i+2]=x*s+z*c+sp.z}
+ g.dispose();return{P,I:null}}
+function assemble(parts){let nv=0,ni=0;for(const q of parts){nv+=q.P.length/3;ni+=q.I?q.I.length:q.P.length/3}
+ const P=new Float32Array(nv*3),I=new Uint32Array(ni);let ov=0,oi=0;
+ for(const q of parts){P.set(q.P,ov*3);const m=q.P.length/3;if(q.I)for(let k=0;k<q.I.length;k++)I[oi++]=q.I[k]+ov;else for(let k=0;k<m;k++)I[oi++]=ov+k;ov+=m}
+ return{P,I}}
+
+// ---------- decorate: AO, cover, box UVs ----------
+function decorate(raw,p,far){
+ const {P,I}=raw,n=P.length/3,tmp=new THREE.BufferGeometry();tmp.setAttribute('position',new THREE.BufferAttribute(P,3));tmp.setIndex(new THREE.BufferAttribute(I,1));tmp.computeVertexNormals();
+ const N=tmp.attributes.normal.array;tmp.dispose();
+ const avg=new Float32Array(n*3),cnt=new Float32Array(n);let el=0;
+ for(let t=0;t<I.length;t+=3)for(let e=0;e<3;e++){const a=I[t+e],b=I[t+(e+1)%3];for(let k=0;k<3;k++){avg[a*3+k]+=P[b*3+k];avg[b*3+k]+=P[a*3+k]}cnt[a]++;cnt[b]++;el+=Math.hypot(P[a*3]-P[b*3],P[a*3+1]-P[b*3+1],P[a*3+2]-P[b*3+2])}
+ el=el/(I.length)||.1;
+ let top=0;for(let i=1;i<P.length;i+=3)top=Math.max(top,P[i]);
+ const tn=perlin(31),cn=perlin(57),rc=new THREE.Color(texInfo(p.tex).avg),cc=new THREE.Color(covInfo(p.cover).avg),hasCov=p.cover&&p.coverAmt>0;
+ const cm=Math.max(cc.r,cc.g,cc.b)||1,ctint=[cc.r/cm,cc.g/cm,cc.b/cm],warm=[1+.12*p.warm,1+.02*p.warm,1-.12*p.warm];
+ const col=new Float32Array(n*3),W=new Float32Array(n),rockC=new Float32Array(n*3);
+ for(let i=0;i<n;i++){const x=P[i*3],y=P[i*3+1],z=P[i*3+2],nx=N[i*3],ny=N[i*3+1],nz=N[i*3+2],c=cnt[i]||1;
+  const cav=(nx*(x-avg[i*3]/c)+ny*(y-avg[i*3+1]/c)+nz*(z-avg[i*3+2]/c))/el;
+  let sh=1+p.ao*Math.max(-.55,Math.min(.2,cav*.9));
+  sh*=1-p.ao*.45*(1-sstep(-.05,top*.25+.12,y));sh*=1+.12*tn(x*.6,y*.6,z*.6);sh*=p.bright;
+  let w=0;if(hasCov&&y>.01){const thr=1-p.coverAmt*1.5,val=ny+fbm(cn,x*.9,y*.9,z*.9,3)*.9+.15*y/(top||1);w=sstep(thr-.12,thr+.12,val)}W[i]=w;
+  for(let k=0;k<3;k++){rockC[i*3+k]=sh*warm[k]*(1+(ctint[k]-1)*w*.55);col[i*3+k]=sh*warm[k]}}
+ if(far){const C=new Float32Array(n*3);for(let i=0;i<n;i++){const w=W[i];C[i*3]=(rc.r*rockC[i*3]*(1-w)+cc.r*col[i*3]*w)*1.3;C[i*3+1]=(rc.g*rockC[i*3+1]*(1-w)+cc.g*col[i*3+1]*w)*1.3;C[i*3+2]=(rc.b*rockC[i*3+2]*(1-w)+cc.b*col[i*3+2]*w)*1.15}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(P.slice(),3));g.setAttribute('normal',new THREE.BufferAttribute(N.slice(),3));g.setAttribute('color',new THREE.BufferAttribute(C,3));g.setIndex(new THREE.BufferAttribute(I.slice(),1));g.computeBoundingSphere();g.computeBoundingBox();return g}
+ const map=new Map(),OP=[],ON=[],OU=[],OC=[],L0=[],L1=[],ts=p.texScale,ax=[0,0,0];
+ const A=new V3(),B=new V3(),Cc=new V3(),fn=new V3();
+ for(let t=0;t<I.length;t+=3){const a=I[t],b=I[t+1],c=I[t+2];A.fromArray(P,a*3);B.fromArray(P,b*3);Cc.fromArray(P,c*3);fn.crossVectors(B.sub(A),Cc.sub(A));
+  const fx=Math.abs(fn.x),fy=Math.abs(fn.y),fz=Math.abs(fn.z),axis=fx>fy&&fx>fz?0:fy>fz?1:2,mat=hasCov&&(W[a]+W[b]+W[c])/3>.5?1:0;ax[axis]++;
+  for(const v of [a,b,c]){const key=v*6+axis*2+mat;let id=map.get(key);
+   if(id===undefined){id=OP.length/3;map.set(key,id);const x=P[v*3],y=P[v*3+1],z=P[v*3+2];OP.push(x,y,z);ON.push(N[v*3],N[v*3+1],N[v*3+2]);
+    const o=axis*.37;OU.push(((axis===0?z:x)/ts)+o,((axis===1?z:y)/ts)+o);const src=mat?col:rockC;OC.push(src[v*3],src[v*3+1],src[v*3+2])}
+   (mat?L1:L0).push(id)}}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(OP,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(ON,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(OU,2));g.setAttribute('color',new THREE.Float32BufferAttribute(OC,3));
+ g.setIndex(L0.concat(L1));g.addGroup(0,L0.length,0);if(L1.length)g.addGroup(L0.length,L1.length,1);g.computeBoundingSphere();g.computeBoundingBox();return g}
+
+// ---------- build all LODs + hulls for one seed ----------
+function makeRock(p,seed){
+ const parts=plan(p,seed),D=Math.round(p.detail),det=(sp,lod)=>{const s=Math.sqrt(sp.scale||1);return lod===0?Math.max(4,Math.round(D*s)):lod===1?Math.max(2,Math.round(D*.42*s)):(sp.scale<.5?1:2)};
+ const raw=[[],[],[]];
+ for(const sp of parts){if(sp.stack)sp.base=parts[0].h!==undefined?parts[0].h*(1-p.embed)*.75:0;raw[0].push(piece(p,sp,det(sp,0)))}
+ for(const sp of parts){raw[1].push(piece(p,sp,det(sp,1)));raw[2].push(piece(p,sp,det(sp,2)))}
+ const hulls=raw[2].map((q,i)=>{const pts=[];for(let k=0;k<q.P.length;k+=3)pts.push(new V3(q.P[k],Math.max(0,q.P[k+1]),q.P[k+2]));
+  let g=new ConvexGeometry(pts);g.deleteAttribute('uv');g.deleteAttribute('normal');g=mergeVertices(g,1e-4);g.computeVertexNormals();g.computeBoundingSphere();return g});
+ const g0=decorate(assemble(raw[0]),p),g1=decorate(assemble(raw[1]),p),g2=decorate(assemble(raw[2]),p,true);
+ return{g:{l0:g0,l1:g1,l2:g2},hulls,parts:parts.length}}
+
+// ---------- three setup ----------
+const view=$('view'),renderer=new THREE.WebGLRenderer({antialias:SAS.Q.antialias,alpha:true});
+renderer.setPixelRatio(SAS.pixelRatio());renderer.setClearColor(0,0);
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;view.prepend(renderer.domElement);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(42,1,.05,3000);
+const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.495;
+const hemi=new THREE.HemisphereLight(0xd6e8ff,0x75875a,1.3),sun=new THREE.DirectionalLight(0xfff0d8,2.8);
+sun.position.set(-22,42,32);sun.castShadow=true;sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;scene.add(hemi,sun,sun.target);SAS.setupShadows(THREE,renderer,sun);
+function grassTex(base,stripes){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,256,256);
+ if(stripes){g.fillStyle='rgba(255,255,255,.07)';g.fillRect(0,0,128,256)}
+ for(let i=0;i<5000;i++){const l=36+Math.random()*30;g.fillStyle=`hsla(${86+Math.random()*22},42%,${l}%,.33)`;g.fillRect(Math.random()*256,Math.random()*256,2,2)}
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
+const gTex=grassTex('#5a8a3b');gTex.repeat.set(16,16);
+const ground=new THREE.Mesh(new THREE.CircleGeometry(40,48).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({map:gTex,roughness:1}));ground.receiveShadow=true;scene.add(ground);
+// flagstick + ball for scale
+const flag=new THREE.Group();{const pole=new THREE.Mesh(new THREE.CylinderGeometry(.0125,.0125,2.13,8).translate(0,1.065,0),new THREE.MeshStandardMaterial({color:0xf2f2f2,roughness:.5}));
+ const cloth=new THREE.Mesh(new THREE.PlaneGeometry(.5,.35).translate(.25,1.9,0),new THREE.MeshStandardMaterial({color:0xf2c230,side:THREE.DoubleSide,roughness:.8}));
+ const ball=new THREE.Mesh(new THREE.SphereGeometry(.02135,16,12).translate(0,.02135,0),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.35}));ball.position.set(-.4,0,.6);
+ for(const m of [pole,cloth,ball]){m.castShadow=true;flag.add(m)}}
+scene.add(flag);
+// course ground
+const course=new THREE.Group();course.visible=false;scene.add(course);
+{const rT=grassTex('#557f36');rT.repeat.set(90,90);course.add(new THREE.Mesh(new THREE.PlaneGeometry(1400,1400).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({map:rT,roughness:1})));
+ const fT=grassTex('#6da747',true);fT.repeat.set(1,40);const fw=new THREE.Mesh(new THREE.PlaneGeometry(40,330).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({map:fT,roughness:.95}));fw.position.set(0,.03,85);course.add(fw);
+ const gT=grassTex('#7fbe55',true);gT.repeat.set(4,4);const gr=new THREE.Mesh(new THREE.CircleGeometry(15,48).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({map:gT,roughness:.9}));gr.position.set(0,.05,250);course.add(gr);
+ const f2=flag.clone();f2.position.set(2,.05,252);f2.scale.setScalar(1.6);course.add(f2)}
+
+// ---------- textures + materials ----------
+const loader=new THREE.TextureLoader(),texCache={};
+async function tex(prefix,id){const k=prefix+id;if(texCache[k])return SAS.touch(texCache,k);
+ const [c,n]=await Promise.all([loader.loadAsync(`tex/${prefix}_${id}_c.jpg`),loader.loadAsync(`tex/${prefix}_${id}_n.jpg`)]);
+ for(const t of [c,n]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=SAS.Q.anisotropy;t.userData.mimeType='image/jpeg'}c.colorSpace=THREE.SRGBColorSpace;return texCache[k]={c,n}}
+const rockMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9,metalness:0,name:'rock'});
+const covMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,metalness:0,name:'cover'});
+const farMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,metalness:0,name:'far'});
+const mats=[rockMat,covMat];
+const ghostMat=new THREE.MeshStandardMaterial({color:0xbfc6c2,transparent:true,opacity:.35,depthWrite:false,roughness:1});
+const hullMat=new THREE.MeshBasicMaterial({color:0xff7a1a,wireframe:true}),hullFill=new THREE.MeshStandardMaterial({color:0xff9a3d,transparent:true,opacity:.22,depthWrite:false});
+
+// ---------- build ----------
+let cur=null;const rockRoot=new THREE.Group();scene.add(rockRoot);
+const tris=g=>g.index?g.index.count/3:g.attributes.position.count/3;
+const disposeRock=r=>{if(!r)return;for(const k in r.g)r.g[k].dispose();r.hulls.forEach(h=>h.dispose())};
+async function rebuild(){
+ SAS.clampObj(state.course,SAS.Q.rocks.course);
+ const p=SAS.clampObj({...state.p},SAS.Q.rocks.shape);$('busy').textContent='Building…';$('busy').classList.remove('hide');
+ const [rt,ct]=await Promise.all([tex('rock',p.tex),p.cover?tex('cover',p.cover):null]);
+ rockMat.map=rt.c;rockMat.normalMap=rt.n;rockMat.roughness=p.rough;rockMat.needsUpdate=true;
+ if(ct){covMat.map=ct.c;covMat.normalMap=ct.n;covMat.needsUpdate=true}SAS.trimTex(texCache,[rt.c,ct&&ct.c]);
+ const r=makeRock(p,state.seed|0);disposeRock(cur);cur=r;variants.forEach(disposeRock);variants=[];
+ layout();updateBudget();if(state.mode==='course')scatter();$('busy').classList.add('hide');
+}
+function mesh(geo,mat){const m=new THREE.Mesh(geo,mat);m.castShadow=true;m.receiveShadow=true;return m}
+function rockGroup(level){const G=new THREE.Group(),g=cur.g;
+ if(level===0)G.add(mesh(g.l0,mats));else if(level===1)G.add(mesh(g.l1,mats));else if(level===2)G.add(mesh(g.l2,farMat));
+ else{G.add(new THREE.Mesh(g.l0,ghostMat));cur.hulls.forEach(h=>{G.add(new THREE.Mesh(h,hullFill),new THREE.Mesh(h,hullMat))})}
+ return G}
+let lastFrame='';
+function layout(){
+ rockRoot.clear();if(!cur)return;const m=state.mode,co=m==='course';
+ ground.visible=!co;flag.visible=!co;course.visible=co;rockRoot.visible=!co;scatterG.visible=co;
+ scene.fog=co?new THREE.Fog(0xcfe0ea,200,1000):null;sun.castShadow=!co;
+ const bb=cur.g.l0.boundingBox,W=Math.max(bb.max.x-bb.min.x,bb.max.z-bb.min.z,1)*1.25;
+ if(m==='compare')[0,1,2].forEach(l=>{const G=rockGroup(l);G.position.x=(l-1)*W;rockRoot.add(G)});
+ else if(!co)rockRoot.add(rockGroup(m==='full'?0:m==='lod1'?1:m==='far'?2:3));
+ flag.position.set((m==='compare'?W*1.5:bb.max.x)+.9,0,(bb.min.z+bb.max.z)/2+.4);
+ const span=Math.max(m==='compare'?W*3:W,(bb.max.y)*1.2,3);
+ sun.shadow.camera.left=sun.shadow.camera.bottom=-span-2;sun.shadow.camera.right=sun.shadow.camera.top=span+2;sun.shadow.camera.far=200;sun.shadow.camera.updateProjectionMatrix();
+ ground.scale.setScalar(Math.max(1,span/12));
+ const fk=m+'|'+state.species;if(fk!==lastFrame){lastFrame=fk;
+  if(co){camera.position.set(4,7,30);controls.target.set(0,1,150)}
+  else{const hgt=Math.max(bb.max.y,2.3),wid=m==='compare'?W*3:Math.max(bb.max.x-bb.min.x,bb.max.z-bb.min.z)+1.5,fov=camera.fov*D2R/2,need=Math.max(hgt/2/Math.tan(fov),wid/2/(Math.tan(fov)*Math.min(1.6,camera.aspect)))*1.25+(m==='compare'?0:wid*.25);
+   camera.position.set(need*.6,hgt*.55+need*.32,need*.75);controls.target.set(m==='compare'?0:(bb.min.x+bb.max.x)/2,hgt*.3,m==='compare'?0:(bb.min.z+bb.max.z)/2)}}
+ updateTag()}
+
+// ---------- course scatter ----------
+const scatterG=new THREE.Group();scene.add(scatterG);scatterG.visible=false;
+let variants=[],inst=[],spots=[],cstats=[0,0,0],lodTick=0;
+function scatter(){
+ scatterG.clear();inst.flat().forEach(m=>m.dispose());inst=[];
+ if(!variants.length)variants=[1,2,3].map(k=>makeRock(SAS.clampObj({...state.p},SAS.Q.rocks.shape),(state.seed|0)+k*7919));
+ const all=[cur,...variants],N=state.course.count,R=rng(99);spots=[];
+ while(spots.length<N){const u=R();let x,z;
+  if(u<.45){x=(R()<.5?-1:1)*(22+R()*26);z=60+R()*130}
+  else if(u<.7){const a=R()*6.283,d=19+R()*16;x=Math.cos(a)*d;z=250+Math.sin(a)*d}
+  else{x=(R()*2-1)*420;z=-200+R()*700;if(Math.abs(x)<24&&z>-90&&z<270)continue}
+  spots.push({x,z,r:R()*6.28,s:.6+R()*.8,c:.82+R()*.3,v:Math.floor(R()*all.length)})}
+ const mk=(geo,mat)=>{const m=new THREE.InstancedMesh(geo,mat,N);m.frustumCulled=false;m.count=0;m.castShadow=false;m.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(N*3).fill(1),3);scatterG.add(m);return m};
+ inst=all.map(r=>[mk(r.g.l0,mats),mk(r.g.l1,mats),mk(r.g.l2,farMat)]);lodTick=99}
+const M=new THREE.Matrix4(),Qm=new THREE.Quaternion(),Sv=new V3(),Pv=new V3(),Cv=new THREE.Color();
+function updateCourse(){if(!inst.length)return;const cp=camera.position,{near,mid}=state.course,n=inst.map(()=>[0,0,0]);cstats=[0,0,0];
+ for(const s of spots){const d=Math.hypot(s.x-cp.x,s.z-cp.z),l=d<near?0:d<Math.max(mid,near)?1:2;
+  Qm.setFromAxisAngle(UP,s.r);Sv.setScalar(s.s);Pv.set(s.x,0,s.z);M.compose(Pv,Qm,Sv);Cv.setScalar(s.c);const m=inst[s.v][l],i=n[s.v][l]++;m.setMatrixAt(i,M);m.setColorAt(i,Cv);cstats[l]++}
+ inst.forEach((row,v)=>row.forEach((m,l)=>{m.count=n[v][l];m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true}))}
+
+// ---------- UI ----------
+const fmt=(v,u)=>u==='%'?Math.round(v*100)+'%':u==='°'?Math.round(v)+'°':(Number.isInteger(v)?String(v):Math.abs(v)>=10?(+v).toFixed(1):(+v).toFixed(2))+(u==='×L'?' ×L':u?' '+u:'');
+function sliders(el,defs,obj,key){el.innerHTML=defs.map(([k,l,a,b,s])=>`<div class="row" data-k="${k}"><label for="${key}_${k}">${l}</label><output id="${key}_${k}_o"></output><input type="range" id="${key}_${k}" min="${a}" max="${b}" step="${s}"></div>`).join('');
+ for(const [k,,,,,u] of defs){const i=$(`${key}_${k}`),o=$(`${key}_${k}_o`);
+  i.addEventListener('input',()=>{obj()[k]=+i.value;o.textContent=fmt(+i.value,u);if(key==='f'){if(k==='count')queue(true);else save()}else queue()})}}
+function syncSliders(){const kind=SPECIES[state.species].kind;
+ for(const [defs,key,obj] of [[SHAPE,'s',state.p],[COLOUR,'c',state.p],[COURSE,'f',state.course]])for(const [k,l,,,,u] of defs){const i=$(`${key}_${k}`);if(!i)continue;i.value=obj[k];$(`${key}_${k}_o`).textContent=fmt(+obj[k],u);
+  if(key==='s'){const row=i.closest('.row');row.classList.toggle('hide',(HIDE[kind]||[]).includes(k));row.querySelector('label').textContent=(LABELS[kind]||{})[k]||l}}}
+sliders($('shape'),SHAPE,()=>state.p,'s');sliders($('colour'),COLOUR,()=>state.p,'c');sliders($('courseCtl'),COURSE,()=>state.course,'f');
+function chips(){
+ $('biomes').innerHTML=Object.keys(BIOMES).map(b=>`<button data-b="${b}" aria-pressed="${b===state.biome}">${b[0].toUpperCase()+b.slice(1)}</button>`).join('');
+ $('species').innerHTML=BIOMES[state.biome].map(s=>`<button data-s="${s}" aria-pressed="${s===state.species}">${SPECIES[s].name}</button>`).join('');
+ document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===state.mode));
+ $('courseBox').classList.toggle('hide',state.mode!=='course');$('seed').value=state.seed}
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const opts=list=>{const g={};list.forEach(x=>(g[x.group]=g[x.group]||[]).push(x));return Object.entries(g).map(([k,v])=>`<optgroup label="${esc(k)}">${v.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</optgroup>`).join('')};
+$('texSel').innerHTML=opts(ROCKTEX);$('covSel').innerHTML=opts(COVTEX);
+function syncSel(){$('texSel').value=state.p.tex;$('covSel').value=state.p.cover||'';$('texSw').style.background=texInfo(state.p.tex).avg;$('covSw').style.background=state.p.cover?covInfo(state.p.cover).avg:'transparent'}
+$('texSel').addEventListener('change',()=>{state.p.tex=$('texSel').value;syncSel();queue()});
+$('covSel').addEventListener('change',()=>{state.p.cover=$('covSel').value;if(state.p.cover&&!state.p.coverAmt){state.p.coverAmt=.35;syncSliders()}syncSel();queue()});
+function setSpecies(s){state.species=s;state.p={...SPECIES[s]};chips();syncSliders();syncSel();queue()}
+$('biomes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.biome=b.dataset.b;const list=BIOMES[state.biome];setSpecies(list.includes(state.species)?state.species:list[0])});
+$('species').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setSpecies(b.dataset.s)});
+$('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.mode=b.dataset.m;chips();if(state.mode==='course'&&cur)scatter();layout();save()});
+$('reroll').addEventListener('click',()=>{state.seed=1+Math.floor(Math.random()*99999);$('seed').value=state.seed;queue()});
+$('seed').addEventListener('change',()=>{state.seed=Math.max(0,parseInt($('seed').value)||0);queue()});
+$('reset').addEventListener('click',()=>setSpecies(state.species));
+let pending=0,busy=false,again=false,rescatter=false;
+function queue(scat){if(scat)rescatter=true;clearTimeout(pending);pending=setTimeout(run,60)}
+async function run(){if(busy){again=true;return}busy=true;
+ try{if(rescatter&&state.mode==='course'&&cur){rescatter=false;scatter()}else await rebuild();save()}catch(e){console.error(e);$('busy').classList.add('hide');$('tag').innerHTML='<b>Something went wrong</b><span class="n"></span>';$('tag').querySelector('.n').textContent=String(e.message||e)}
+ busy=false;if(again){again=false;run()}}
+function dims(){const b=cur.g.l0.boundingBox;return{x:b.max.x-b.min.x,y:b.max.y,z:b.max.z-b.min.z}}
+function updateBudget(){const g=cur.g,f=n=>Math.round(n).toLocaleString(),d=dims(),ft=v=>Math.round(v*3.281);
+ const hv=cur.hulls.reduce((a,h)=>a+h.attributes.position.count,0);
+ const rows=[['LOD0 triangles',f(tris(g.l0))],['LOD1 triangles',f(tris(g.l1))],['Far triangles',f(tris(g.l2))],['Pieces',cur.parts],['Collision hulls',cur.hulls.length+' ('+f(hv)+' points)'],['Size above ground',`${d.x.toFixed(1)} × ${d.z.toFixed(1)} × ${d.y.toFixed(1)} m`],['',`${ft(d.x)} × ${ft(d.z)} × ${ft(d.y)} ft`],['Draw calls per rock',(g.l0.groups.length)+' (far 1)'],['Textures','rock 1K + normal'+(state.p.cover&&state.p.coverAmt?', cover 1K + normal':'')]];
+ $('budget').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}
+let fps=60,fpsT=performance.now(),frames=0;
+function updateTag(){if(!cur)return;const g=cur.g,f=n=>Math.round(n).toLocaleString(),sp=SPECIES[state.species],m=state.mode;let line;
+ if(m==='course'){const i=renderer.info.render;line=`${f(spots.length)} rocks · ${f(cstats[0])} full, ${f(cstats[1])} low, ${f(cstats[2])} far · ${f(i.triangles)} tris/frame · ${i.calls} draw calls · ${Math.round(fps)} fps`}
+ else if(m==='compare')line=`Left LOD0 ${f(tris(g.l0))} · middle LOD1 ${f(tris(g.l1))} · right far ${f(tris(g.l2))} triangles, vertex colour only`;
+ else if(m==='collision')line=`${cur.hulls.length} convex hull${cur.hulls.length>1?'s':''} · ${f(cur.hulls.reduce((a,h)=>a+tris(h),0))} triangles total`;
+ else{const d=dims();line=`${m==='full'?'LOD0':m==='lod1'?'LOD1':'Far'} · ${f(tris(m==='full'?g.l0:m==='lod1'?g.l1:g.l2))} triangles · ${d.x.toFixed(1)} × ${d.z.toFixed(1)} × ${d.y.toFixed(1)} m`}
+ $('tag').innerHTML='<b></b><span class="n"></span>';$('tag').querySelector('b').textContent=`${sp.name} · seed ${state.seed}`;$('tag').querySelector('.n').textContent=line}
+
+// ---------- export ----------
+let downloads=null;window.claude?.use?.('downloads').then(d=>{downloads=d}).catch(()=>{});
+const r3=v=>Math.round(v*1000)/1000;
+function rockNode(r,name,texOn){const root=new THREE.Group();root.name=name;
+ const rm=texOn?mats:[new THREE.MeshStandardMaterial({color:texInfo(state.p.tex).avg,vertexColors:true,name:'rock'}),new THREE.MeshStandardMaterial({color:covInfo(state.p.cover).avg,vertexColors:true,name:'cover'})];
+ const add=(n,geo,mat)=>{const G=new THREE.Group();G.name=n;const x=new THREE.Mesh(geo,mat);x.name=n.toLowerCase()+'_mesh';G.add(x);root.add(G)};
+ add('LOD0',r.g.l0,rm);add('LOD1',r.g.l1,rm);add('Far',r.g.l2,farMat);
+ const C=new THREE.Group();C.name='Collision';C.visible=false;r.hulls.forEach((h,i)=>{const x=new THREE.Mesh(h,new THREE.MeshBasicMaterial({color:0xff7a1a,name:'collision'}));x.name='COL_hull_'+i;x.userData={collision:'convex'};C.add(x)});root.add(C);
+ return root}
+function meta(r,seed){const b=r.g.l0.boundingBox;return{generator:'SaS rock generator 0.1',type:state.species,seed,rockTexture:state.p.tex,coverTexture:state.p.cover,params:state.p,
+ triangles:{lod0:tris(r.g.l0),lod1:tris(r.g.l1),far:tris(r.g.l2)},aabb:{min:b.min.toArray().map(r3),max:b.max.toArray().map(r3)},
+ collision:r.hulls.map(h=>{const s=h.boundingSphere,a=h.attributes.position.array;return{type:'convex',center:s.center.toArray().map(r3),radius:r3(s.radius),points:Array.from(a,r3)}}),
+ lodHint:{lod0:'< 35 m',lod1:'35–110 m',far:'> 110 m'}}}
+async function saveZip(name,files,msg){msg.textContent='Waiting for you to confirm the download…';await downloads.save({filename:name+'.zip',data:zipSync(files,{level:0})})}
+$('export').addEventListener('click',async()=>{const msg=$('exportMsg');if(!cur)return;
+ if(!downloads){msg.textContent='Downloads are not available in this view. Open the page on claude.ai in a browser, or use Copy settings.';return}
+ msg.textContent='Building GLB…';
+ try{const name=`sas_rock_${state.species}_${state.seed}`,root=rockNode(cur,name,$('withTex').checked),m=meta(cur,state.seed);root.userData=m;
+  const glb=await new GLTFExporter().parseAsync(root,{binary:true});const mb=(glb.byteLength/1048576).toFixed(2);
+  await saveZip(name,{[name+'.glb']:new Uint8Array(glb),[name+'.json']:strToU8(JSON.stringify(m,null,2))},msg);msg.textContent=`Saved ${name}.zip (GLB ${mb} MB).`}
+ catch(e){msg.textContent=e&&e.code==='declined'?'Download cancelled.':'Export failed: '+(e.message||e.code||e)}});
+$('pack').addEventListener('click',async()=>{const msg=$('exportMsg');if(!cur)return;
+ if(!downloads){msg.textContent='Downloads are not available in this view. Open the page on claude.ai in a browser.';return}
+ msg.textContent='Building 6 seeds…';const made=[];
+ try{const base=state.seed|0,name=`sas_rocks_${state.species}_${base}_x6`,root=new THREE.Group();root.name=name;const ms=[];
+  for(let k=0;k<6;k++){const s=base+k,r=k?makeRock(state.p,s):cur;if(k)made.push(r);const n=rockNode(r,'seed_'+s,$('withTex').checked);n.position.x=k*(state.p.length*2.2+1);root.add(n);ms.push(meta(r,s))}
+  root.userData={pack:ms.map(m=>m.seed)};
+  const glb=await new GLTFExporter().parseAsync(root,{binary:true});const mb=(glb.byteLength/1048576).toFixed(2);
+  await saveZip(name,{[name+'.glb']:new Uint8Array(glb),[name+'.json']:strToU8(JSON.stringify(ms,null,2))},msg);msg.textContent=`Saved ${name}.zip (GLB ${mb} MB, 6 rocks sharing textures).`}
+ catch(e){msg.textContent=e&&e.code==='declined'?'Download cancelled.':'Export failed: '+(e.message||e.code||e)}
+ made.forEach(disposeRock)});
+$('copy').addEventListener('click',async()=>{const t=JSON.stringify({type:state.species,seed:state.seed,params:state.p});try{await navigator.clipboard.writeText(t);$('exportMsg').textContent='Settings copied.'}catch(e){$('exportMsg').textContent=t}});
+
+// ---------- loop ----------
+function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(view);resize();
+SAS.loop(renderer,t=>{controls.update();
+ if(state.mode==='course'&&++lodTick>8){lodTick=0;updateCourse()}
+ renderer.render(scene,camera);frames++;if(t-fpsT>1000){fps=frames*1000/(t-fpsT);frames=0;fpsT=t;if(state.mode==='course')updateTag()}});
+chips();syncSliders();syncSel();run();
+window.__rock={state,get cur(){return cur},renderer,rebuild,layout,makeRock};
+
+// ---------- build profile (Dec 10 2026): save this rock as a type for course codes ----------
+{
+  const BL=await import('../buildLibrary.js');
+  const note=()=>{const n=BL.readLibrary().rocks.length;document.getElementById('bpNote').textContent=n?`${n} rock type${n===1?'':'s'} saved.`:'No rock types saved yet.'};
+  note();
+  document.getElementById('bpSave').onclick=()=>{
+    const el=document.getElementById('bpName');const preset=SPECIES[state.species];
+    BL.saveType('rocks',el.value||preset.name,state.species,state.p,preset);el.value='';note();
+    const b=document.getElementById('bpSave');b.textContent='Saved';setTimeout(()=>b.textContent='Save rock',1200);
+  };
+  window.addEventListener('storage',e=>{if(e.key==='sas-build-library')note()});
+  BL.simpleMode(['Course test','Collision','Budget','Export','How it compares']);
+  BL.onLoadType(t=>{if(!SPECIES[t.base])return;const b=Object.keys(BIOMES).find(k=>BIOMES[k].includes(t.base));if(b)state.biome=b;
+    state.species=t.base;state.p={...SPECIES[t.base],...t.p};document.getElementById('bpName').value=t.name||'';chips();syncSliders();syncSel();queue()});
+}
+}
+</script>
+</body>
+</html>

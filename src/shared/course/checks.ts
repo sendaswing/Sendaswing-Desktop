@@ -15,6 +15,7 @@ import { holeFingerprint } from './identity'
 import { ARCHETYPE_NAMES } from './types'
 import { runRecipeChecks } from './recipeChecks'
 import { runGeneration6Checks } from './checks6'
+import { runCourseCodeChecks } from './courseCodeChecks'
 
 interface Fixture {
   code: string
@@ -86,6 +87,7 @@ console.log(`course generator: ${passed} of ${picked.length} recorded holes iden
 
 failures += runRecipeChecks(DATA, all)
 failures += runGeneration6Checks()
+failures += runCourseCodeChecks()
 
 if (failures > 0) {
   console.log(`course checks: ${failures} failed`)
