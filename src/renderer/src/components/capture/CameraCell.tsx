@@ -59,6 +59,9 @@ export function CameraCell({ slotIndex }: CameraCellProps) {
           </div>
         )}
 
+        {/* Camera opened but no picture (Standard driver mode black screen, Dec 11 2026) */}
+        {slot.status === 'streaming' && slot.pictureIssue && <NoPictureNotice issue={slot.pictureIssue} />}
+
         {/* Recording elapsed badge */}
         {recState.status === 'recording' && (
           <div className="absolute top-2 right-2 flex items-center gap-1.5 bg-red-600/90 rounded px-2 py-0.5">
@@ -123,6 +126,42 @@ export function CameraCell({ slotIndex }: CameraCellProps) {
         <span className="text-xs text-white/40 font-medium">CAM {slotIndex + 1}</span>
         <CameraSelector slotIndex={slotIndex} />
       </div>
+    </div>
+  )
+}
+
+/**
+ * Shown over a camera that opened but gives no picture. In Standard driver
+ * mode the usual cure is Compatibility mode (DirectShow), which needs a restart.
+ */
+function NoPictureNotice({ issue }: { issue: 'black' | 'no-frames' }) {
+  const [running, setRunning] = useState<'standard' | 'compatibility' | null>(null)
+  useEffect(() => {
+    ;(window as any).electronAPI?.settings?.getCameraBackend?.()
+      .then((b: { running: 'standard' | 'compatibility' }) => setRunning(b.running))
+      .catch(() => setRunning(null))
+  }, [])
+  const switchAndRestart = async (): Promise<void> => {
+    const api = (window as any).electronAPI
+    await api?.settings?.setCameraBackend?.('compatibility')
+    await api?.app?.relaunch?.()
+  }
+  return (
+    <div className="absolute inset-x-3 bottom-3 rounded bg-black/85 border border-amber-400/40 px-3 py-2 text-xs text-white/80 space-y-1.5">
+      <p>
+        {issue === 'no-frames' ? 'This camera opened but sends no frames.' : 'This camera is sending a black picture.'}
+        {running === 'standard'
+          ? ' Some cameras only work in Compatibility driver mode.'
+          : ' Check the lens cap and the USB cable, or try another USB port.'}
+      </p>
+      {running === 'standard' && (
+        <button
+          onClick={() => { void switchAndRestart() }}
+          className="px-2 py-0.5 rounded bg-accent-500 text-black font-semibold"
+        >
+          Switch to Compatibility and restart
+        </button>
+      )}
     </div>
   )
 }

@@ -3,8 +3,8 @@ import { X, FlipHorizontal, FlipVertical } from 'lucide-react'
 import { useCameraStore } from '../../store/cameraStore'
 import { useCameraProfileStore } from '../../store/cameraProfileStore'
 import { CONTROL_KEYS, nearestShutter, shutterOptions, type ControlKey } from '../../lib/camera/cameraControls'
-import { defaultModePref, describeMode, maxFrameRate, shutterLimitedFps, type CameraModePref } from '../../lib/camera/cameraMode'
-import { useCameras } from '../../hooks/useCameras'
+import { DEFAULT_MODE_PREF, describeMode, maxFrameRate, shutterLimitedFps, type CameraModePref } from '../../lib/camera/cameraMode'
+import { retryFastMode, useCameras } from '../../hooks/useCameras'
 
 interface RangeCapability { min: number; max: number; step?: number }
 
@@ -56,9 +56,10 @@ export function CameraSettingsPanel({ slotIndex, stream, onClose }: Props) {
   const deviceId = slot.deviceId
   const { startStream } = useCameras()
   const savedPref = useCameraProfileStore((s) => (deviceId ? s.profiles[deviceId]?.modePref : undefined))
-  const modePref: CameraModePref = savedPref ?? defaultModePref(slot.label)
+  const modePref: CameraModePref = savedPref ?? DEFAULT_MODE_PREF
   const chooseMode = (pref: CameraModePref): void => {
     if (!deviceId || pref === modePref) return
+    if (pref === 'speed') retryFastMode(deviceId)
     useCameraProfileStore.getState().updateProfile(deviceId, { modePref: pref })
     // Reopen the camera in the new mode (this panel closes with the old stream)
     void startStream(slotIndex)

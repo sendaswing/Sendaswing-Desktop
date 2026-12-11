@@ -6,20 +6,22 @@
  * camera that does 1280×800 @ 90 but 1920×1080 @ 60 lands on 1080p/60 (Dec 11
  * 2026: the global shutter camera opened at ~62 fps instead of 90).
  *
- *  - 'picture' — biggest picture (up to 1080p), then the fastest rate at that
- *    size. What every camera did before; the ELP range cams stay 1080p/60.
  *  - 'speed'   — fastest frame rate the camera has at 720p or taller, then
- *    the biggest picture at that rate. Default for global shutter cameras.
+ *    the biggest picture at that rate. The default for EVERY camera (Brendan,
+ *    Dec 11 2026: swing video wants frame rate; decided from what the camera
+ *    reports, never from its name). ELP range cams: 1280×720 @ 120.
+ *  - 'picture' — biggest picture (up to 1080p), then the fastest rate at that
+ *    size (the pre-Dec 11 behaviour; ELP range cams: 1080p @ 60).
  *
  * Saved per camera (cameraProfileStore `modePref`), picked in the camera's
- * settings panel.
+ * settings panel. If the fast mode gives no picture (some drivers can't
+ * deliver every format, lib/camera/pictureCheck.ts), useCameras falls back to
+ * 'picture' for that run.
  */
 export type CameraModePref = 'picture' | 'speed'
 
-/** Global shutter cameras are bought for frame rate: open them fastest-first. */
-export function defaultModePref(label: string): CameraModePref {
-  return /global\s*shutter/i.test(label) ? 'speed' : 'picture'
-}
+/** Mode for a camera that has no saved choice: fastest first, for every camera. */
+export const DEFAULT_MODE_PREF: CameraModePref = 'speed'
 
 /** getUserMedia video constraints for the first open (both modes start here). */
 export function openConstraints(deviceId: string): MediaTrackConstraints {

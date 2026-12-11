@@ -746,6 +746,18 @@ electron.vite.config.ts  Path aliases: @renderer @lib @store @hooks @components
   Settings → Camera Driver Mode flips it back. All disabled Chromium features
   must share ONE `disable-features` switch. `useRestoreCameras` also skips
   auto-restore if the app died mid-restore last launch.
+- **Camera mode + picture check** (Dec 11 2026, Brendan): Chromium weighs size
+  as much as frame rate, so "1080p, ideal 120 fps" opened a 90 fps camera at
+  1080p/60. `lib/camera/cameraMode.ts`: every camera opens **Fastest** by
+  default (top frame rate at 720p or taller; ELPs → 720p/120), or **Biggest
+  picture** (old behaviour), chosen per camera in its settings panel
+  (`CameraProfile.modePref`); decided from what the camera reports, never its
+  name. `lib/camera/pictureCheck.ts` reads a few frames after opening: a black
+  picture or no frames (some cameras in Standard/Media Foundation mode) →
+  reopen once in Biggest picture, then the cell offers "Switch to
+  Compatibility and restart". The panel warns when the shutter (longer than a
+  frame) or auto exposure caps the frame rate. Buffered mode arms cameras
+  with no angle too (saved as Other). `[camera]` / `[buffered]` lines in main.log.
 - **Camera controls on Windows** (`lib/camera/cameraControls.ts`): Chromium
   reports `exposureTime` in 100 µs units and the driver only takes
   power-of-two steps (156.25 = 1/64 s, 78.125 = 1/128 s … 1.22 = 1/8192 s);

@@ -14,6 +14,7 @@ interface CameraStore {
   setGridLayout: (layout: GridLayout) => void
   setCameraAngle: (slotIndex: number, angle: CameraAngle) => void
   setFlip: (slotIndex: number, axis: 'H' | 'V', value: boolean) => void
+  setPictureIssue: (slotIndex: number, issue: CameraSlot['pictureIssue']) => void
 }
 
 const defaultSlot = (index: number): CameraSlot => ({
@@ -25,7 +26,8 @@ const defaultSlot = (index: number): CameraSlot => ({
   error: null,
   cameraAngle: '',
   flipH: false,
-  flipV: false
+  flipV: false,
+  pictureIssue: null
 })
 
 export const useCameraStore = create<CameraStore>()(
@@ -75,6 +77,7 @@ export const useCameraStore = create<CameraStore>()(
       set((state) => {
         state.slots[slotIndex].stream = stream
         state.slots[slotIndex].status = stream ? 'streaming' : 'idle'
+        state.slots[slotIndex].pictureIssue = null
       })
     },
 
@@ -82,6 +85,12 @@ export const useCameraStore = create<CameraStore>()(
       set((state) => {
         state.slots[slotIndex].status = status
         state.slots[slotIndex].error = error ?? null
+      })
+    },
+
+    setPictureIssue: (slotIndex, issue) => {
+      set((state) => {
+        state.slots[slotIndex].pictureIssue = issue
       })
     },
 

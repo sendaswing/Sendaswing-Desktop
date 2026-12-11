@@ -11,4 +11,6 @@ export interface CameraSlot {
   cameraAngle: CameraAngle
   flipH: boolean
   flipV: boolean
+  /** The camera opened but shows no picture (lib/camera/pictureCheck.ts). */
+  pictureIssue?: 'black' | 'no-frames' | null
 }
