@@ -567,12 +567,21 @@ Core workflows the app supports:
   scrollable pictures, no drop-downs). Labs: `sim-labs/tiles.js` turns each
   texture `<select>` into a tile panel; the hidden select stays the source of
   truth, so lab code is untouched. Grass: `TexturePicker.tsx` (design menu
-  page 3 → Textures tab, and Test → Course → Grass) with two layouts to
-  compare: **One surface** (pick the surface, or click the 3D hole, then one
-  grid) and **All surfaces** (a sideways strip each), remembered in
-  localStorage `sas-texture-layout`. Pictures = each lab's `thumb/` from
+  page 3 → Textures tab, and Test → Course → Grass); two layouts to
+  compare at first; Brendan's pick (same day): **the hole chooses the
+  surface**. A click on the 3D hole (`SimScene.pickSurface`: scenery too, a
+  tree = the ground it stands on) sets the surface, it glows gold, "Editing
+  <surface>" stays on the view, and texture clicks change that surface until
+  another is clicked. Test → Course has surface chips instead. Pictures = each lab's `thumb/` from
   `tools/sim-labs/bake_thumbs.py`: rerun after adding a texture.
   `kit/groundBiomes.ts` (each biome's own textures) comes from build-kits.
+  **No build profiles** (Dec 11 2026, Brendan; replaces what's said above):
+  ticking a saved tree / rock is the only choice (`Ticked` in
+  `lib/sim/buildLibrary.ts`; none ticked = the biome's own). The library is
+  per PC; each type has `by` = the golfer who saved it, and the list has
+  Mine / Everyone. The labs list every species / rock type in one
+  `POPULAR` order (no biome step); simple mode = seed, save, species, then
+  Textures | Shape and colour tabs. Quality picker on every designer page.
   **Course section** (`CourseSection` in `components/sim/SimView.tsx`) is the course preview:
   code box, New course (biome/mode/9-18), New day (same layout, new
   conditions), Map (`lib/sim/drawHole.ts`) or 3D (`SimScene.ts`, plain

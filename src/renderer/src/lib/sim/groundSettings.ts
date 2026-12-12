@@ -38,7 +38,7 @@ export const DEFAULT_GROUND: GroundSettings = {
 export const PATTERNS = ['Straight stripes', 'Diamonds (cross cut)', 'Checkerboard', 'None']
 
 /** The ground's surface slots, in the lab's order (mask channel = index). */
-export const GROUND_SLOTS = ['Fairway', 'Green', 'Fringe (collar)', 'Tee', 'Rough (first cut)', 'Deep rough / native', 'Bunker sand', 'Under trees', 'Rock', 'Out of bounds', 'Lake bed']
+export const GROUND_SLOTS = ['Fairway', 'Green', 'Fringe (collar)', 'Tee', 'Rough (first cut)', 'Deep rough / native', 'Bunker sand', 'Woods (under trees)', 'Rock', 'Out of bounds', 'Lake bed']
 
 /** The generator's surface id for each slot (the kit's SLOTS), so a spot on a hole names its slot. */
 export const SLOT_SURFACE = [2, 4, 3, 1, 5, 6, 7, 9, 10, 0, 8]

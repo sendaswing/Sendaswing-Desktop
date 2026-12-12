@@ -11,6 +11,7 @@
 import { qualitySpec } from '../../lib/sim/quality'
 import { CourseArtKit, Forest, buildRocks } from '../../lib/sim/courseArt'
 import { CourseGround } from '../../lib/sim/courseGround'
+import { SLOT_SURFACE } from '../../lib/sim/groundSettings'
 import type { GroundSettings } from '../../lib/sim/groundSettings'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -66,6 +67,9 @@ export class SimScene {
   private anim: { pts: THREE.Vector3[]; lens: number[]; total: number; split: number; flight: number; roll: number; start: number; done?: () => void } | null = null
   /** A click on the ground (not a drag), in hole yards. */
   onPick: ((p: P2) => void) | null = null
+  /** A click on any surface, scenery included (design menu): its GROUND_SLOTS number. It glows. */
+  onSurface: ((slot: number) => void) | null = null
+  private glow: { slot: number; start: number } | null = null
   private down: { x: number; y: number } | null = null
   // Arrow keys held down, and when the last moving frame was drawn.
   private keys = new Set<string>()
@@ -107,7 +111,16 @@ export class SimScene {
     el.addEventListener('pointerup', (e) => {
       const d = this.down
       this.down = null
-      if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4 || !this.onPick) return
+      if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return
+      if (this.onSurface) {
+        const slot = this.pickSurface(e.clientX, e.clientY)
+        if (slot !== null) {
+          this.glow = { slot, start: performance.now() }
+          this.onSurface(slot)
+          this.invalidate()
+        }
+      }
+      if (!this.onPick) return
       const p = this.pickGround(e.clientX, e.clientY)
       if (p) this.onPick(p)
     })
@@ -294,19 +307,19 @@ export class SimScene {
     return new THREE.Vector3(wx, y + lift, wz)
   }
 
-  /** The point on the ground under the mouse (march along the ray), in hole yards. */
-  pickGround(clientX: number, clientY: number): P2 | null {
-    const h = this.hole
-    if (!h) return null
+  private rayAt(clientX: number, clientY: number): THREE.Ray {
     const r = this.renderer.domElement.getBoundingClientRect()
     const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1)
     const ray = new THREE.Raycaster()
     ray.setFromCamera(ndc, this.camera)
-    const o = ray.ray.origin, d = ray.ray.direction
+    return ray.ray
+  }
+
+  /** How far along the ray it meets the ground (marching), or null. */
+  private marchGround({ origin: o, direction: d }: THREE.Ray): number | null {
     let prev = 0
     for (let t = 0.5; t < 4000; t += Math.max(0.5, t * 0.01)) {
-      const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t
-      if (y < this.groundAt(x, z)) {
+      if (o.y + d.y * t < this.groundAt(o.x + d.x * t, o.z + d.z * t)) {
         // Halve back to the surface
         let lo = prev, hi = t
         for (let i = 0; i < 12; i++) {
@@ -314,14 +327,54 @@ export class SimScene {
           if (o.y + d.y * m < this.groundAt(o.x + d.x * m, o.z + d.z * m)) hi = m
           else lo = m
         }
-        const px = o.x + d.x * hi - h.surround.hole.x
-        const py = o.z + d.z * hi - h.surround.hole.y
-        if (px < 0 || py < 0 || px >= h.width || py >= h.height) return null
-        return { x: px, y: py }
+        return hi
       }
       prev = t
     }
     return null
+  }
+
+  /** The point on the ground under the mouse, in hole yards. */
+  pickGround(clientX: number, clientY: number): P2 | null {
+    const h = this.hole
+    if (!h) return null
+    const ray = this.rayAt(clientX, clientY)
+    const t = this.marchGround(ray)
+    if (t === null) return null
+    const px = ray.origin.x + ray.direction.x * t - h.surround.hole.x
+    const py = ray.origin.z + ray.direction.z * t - h.surround.hole.y
+    return px < 0 || py < 0 || px >= h.width || py >= h.height ? null : { x: px, y: py }
+  }
+
+  /** The surface under the mouse (GROUND_SLOTS number). A click on a tree = the ground it stands on. */
+  private pickSurface(clientX: number, clientY: number): number | null {
+    const h = this.hole
+    if (!h) return null
+    const S = h.surround
+    const ray = this.rayAt(clientX, clientY)
+    const o = ray.origin, d = ray.direction
+    let t = this.marchGround(ray) ?? Infinity
+    let x = o.x + d.x * t, z = o.z + d.z * t
+    if (this.trees) {
+      // Canopies as ellipsoids, the same shapes the ball meets (shared/course/obstacles.ts).
+      for (const [list, ox, oy] of [[h.trees, S.hole.x, S.hole.y], [S.trees, 0, 0]] as const)
+        for (let i = 0; i + 5 < list.length; i += 6) {
+          const cx = list[i] + ox, cz = list[i + 1] + oy, r = list[i + 2], top = list[i + 3], base = list[i + 4]
+          const ry = (top - base) / 2
+          if (r <= 0 || ry <= 0) continue
+          const ax = (o.x - cx) / r, az = (o.z - cz) / r, ay = (o.y - this.groundAt(cx, cz) - base - ry) / ry
+          const dx = d.x / r, dy = d.y / ry, dz = d.z / r
+          const a = dx * dx + dy * dy + dz * dz, b = ax * dx + ay * dy + az * dz, c = ax * ax + ay * ay + az * az - 1
+          const disc = b * b - a * c
+          if (c <= 0 || disc < 0) continue
+          const hit = (-b - Math.sqrt(disc)) / a
+          if (hit > 0 && hit < t) { t = hit; x = cx; z = cz }
+        }
+    }
+    const gx = Math.floor(x), gz = Math.floor(z)
+    if (!(gx >= 0 && gz >= 0 && gx < S.width && gz < S.height)) return null
+    const slot = SLOT_SURFACE.indexOf(S.surface[gz * S.width + gx])
+    return slot < 0 ? null : slot
   }
 
   /** d20 Quickplay: where the ball is and where it's aimed (null hides them). */
@@ -497,6 +550,13 @@ export class SimScene {
     }
     if (this.stepMove()) busy = true
     if (this.stepAnim()) busy = true
+    if (this.glow) {
+      const t = (performance.now() - this.glow.start) / 1300
+      // Two soft pulses, then off, so the texture itself is easy to judge.
+      this.ground.highlight(this.glow.slot, t >= 1 ? 0 : 0.65 * Math.sin(t * Math.PI * 2) ** 2)
+      if (t >= 1) this.glow = null
+      else busy = true
+    }
     // Keep the ball visible from far away (a real ball is a few pixels at 100 yards).
     if (this.play.visible) this.ballMesh.scale.setScalar(Math.max(1, this.camera.position.distanceTo(this.ballMesh.position) / 25))
     this.controls.update()

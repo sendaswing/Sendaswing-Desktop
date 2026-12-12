@@ -1,33 +1,32 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Check, ChevronDown, Copy, Dices, Eye, PencilLine, RotateCcw, Save, Shuffle, Trash2, Wand2 } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Copy, Dices, Eye, PencilLine, RotateCcw, Shuffle, Trash2, Wand2 } from 'lucide-react'
 import { useUiStore } from '../../store/uiStore'
 import { DESIGN_BIOMES, makeDesign } from '../../../../shared/course/codes'
 import { BIOME_NAMES, BiomeId, CourseMode } from '../../../../shared/course/types'
 import type { DesignSettings } from '../../../../shared/course/types'
-import { SPECIES } from '../../../../shared/course/trees'
-import { ROCK_TYPES } from '../../../../shared/course/obstaclePlan'
 import { MAX_ROCK_TYPES, MAX_TREE_TYPES, courseCode, parseCourseCode } from '../../../../shared/course/courseCode'
 import type { DayOverrides } from '../../../../shared/course/dayOverrides'
 import { DEFAULT_TUNING, TUNING_KNOBS, tuningDiff } from '../../../../shared/course/tuning'
 import type { GenTuning } from '../../../../shared/course/tuning'
 import { courseName } from '../../../../shared/course/courseName'
-import { COURSE_ART, getQuality } from '../../lib/sim/quality'
-import { DEFAULT_GROUND, PATTERNS, groundFromBag, groundToBag } from '../../lib/sim/groundSettings'
+import { COURSE_ART, QUALITY_TIERS, getQuality, setQuality } from '../../lib/sim/quality'
+import type { QualityTier } from '../../lib/sim/quality'
+import { usePlayerStore } from '../../store/playerStore'
+import { DEFAULT_GROUND, GROUND_SLOTS, PATTERNS, groundFromBag, groundToBag } from '../../lib/sim/groundSettings'
 import type { GroundSettings } from '../../lib/sim/groundSettings'
-import {
-  LIBRARY_KEYS, deleteProfile, deleteType, newId, profileLook, readLibrary, readProfiles, saveProfile,
-} from '../../lib/sim/buildLibrary'
-import type { BuildLibrary, BuildProfile, ProfileType } from '../../lib/sim/buildLibrary'
+import { LIBRARY_KEYS, NONE_TICKED, deleteType, newId, readLibrary, tickedLook } from '../../lib/sim/buildLibrary'
+import type { BuildLibrary, SavedType, Ticked, TickedType } from '../../lib/sim/buildLibrary'
 import { LiveHole } from './LiveHole'
 import { SimRange } from './SimRange'
 import { TexturePicker } from './TexturePicker'
-import { Btn, DaySliders, GrassPanel, LabFrame, SECTION_KEY, SIM_CODE_KEY, SeedRow, Section, hex, randomSeed, selectCls } from './SimView'
+import { Btn, DaySliders, GrassPanel, LabFrame, SECTION_KEY, SIM_CODE_KEY, SeedRow, Section, hex, randomSeed } from './SimView'
 
 /**
  * Course design menu (Dec 10 2026, Brendan; three pages since Dec 11): 1 Course (setup, layout,
  * conditions), 2 Trees and rocks (the generators, optional), 3 Grass (sliders beside this course's
  * own holes in 3D, LiveHole). Each panel shows the few sliders most people want and folds the rest
- * away under "More". Randomize (on every page) rolls a new LAYOUT SEED and touches nothing else.
+ * away under "More". Ticking a saved tree or rock is all it takes to use it; clicking the hole picks
+ * the surface whose texture is edited. Randomize (on every page) rolls a new LAYOUT SEED and touches nothing else.
  * Make course turns it all into ONE locked course code (courseCode.ts): layout, tuning, day, grass
  * and tree/rock types, so anyone with the code gets the same course. Editing = load a code, change
  * it, make a new code.
@@ -56,18 +55,15 @@ const PAGES: { id: Page; label: string }[] = [
   { id: 'grass', label: 'Grass' },
 ]
 
-const emptyProfile = (): BuildProfile => ({ id: '', name: '', trees: [], rocks: [], ground: {} })
-
 export function DesignMenu({ onBack }: { onBack: () => void }) {
   const setRoute = useUiStore((s) => s.setRoute)
   const [design, setDesign] = useState<DesignSettings>(() => makeDesign({ seed: randomSeed(), conditionsSeed: randomSeed(), biome: DESIGN_BIOMES[0], mode: CourseMode.Normal, count: 18 }))
   const [tuning, setTuning] = useState<GenTuning>({ ...DEFAULT_TUNING })
   const [day, setDay] = useState<DayOverrides>({})
   const [ground, setGround] = useState<GroundSettings>(() => groundFromBag({}))
-  const [ownAssets, setOwnAssets] = useState(false)
   const [lib, setLib] = useState<BuildLibrary>(readLibrary)
-  const [profiles, setProfiles] = useState<BuildProfile[]>(readProfiles)
-  const [profile, setProfile] = useState<BuildProfile>(emptyProfile)
+  // The saved trees and rocks ticked for this course. None ticked = the biome's own.
+  const [ticked, setTicked] = useState<Ticked>(NONE_TICKED)
   const [loadText, setLoadText] = useState('')
   const [made, setMade] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -78,8 +74,14 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
   // A page loads the first time it's opened, then stays (hidden), so nothing is lost going back and forth.
   const [page, setPage] = useState<Page>('course')
   const [opened, setOpened] = useState<Partial<Record<Page, boolean>>>({})
-  const [grassTab, setGrassTab] = useState<'mow' | 'tex'>('mow')
-  const [slot, setSlot] = useState(0)
+  const [grassTab, setGrassTab] = useState<'mow' | 'tex'>('tex')
+  // The surface being edited: chosen by clicking the hole, kept until another one is clicked.
+  const [slot, setSlot] = useState<number | null>(null)
+  const [quality, setQ] = useState<QualityTier>(getQuality)
+  const pickQuality = (t: QualityTier): void => {
+    setQuality(t) // the generators hear this through the storage event and reload themselves
+    setQ(t)
+  }
   const [present, setPresent] = useState<Set<number> | null>(null)
   // A click on the 3D hole opens that spot's textures.
   const pickSurface = useCallback((i: number) => {
@@ -93,10 +95,7 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
 
   // The labs save into the same storage: keep the lists fresh.
   useEffect(() => {
-    const refresh = (): void => {
-      setLib(readLibrary())
-      setProfiles(readProfiles())
-    }
+    const refresh = (): void => setLib(readLibrary())
     const onStorage = (e: StorageEvent): void => {
       if (e.key && LIBRARY_KEYS.includes(e.key)) refresh()
     }
@@ -123,10 +122,7 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
     dirty()
   }
 
-  const look = useMemo(() => {
-    const g = groundToBag(ground)
-    return ownAssets ? profileLook({ ...profile, ground: g }, lib) : { ground: g, trees: [], rocks: [] }
-  }, [ownAssets, profile, lib, ground])
+  const look = useMemo(() => tickedLook(ticked, groundToBag(ground), lib), [ticked, lib, ground])
   const code = useMemo(() => {
     try {
       return courseCode({ design, day, look, tuning: tuningDiff(tuning), name: name ?? undefined })
@@ -148,7 +144,7 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
       if (f.look.trees.length > 0 || f.look.rocks.length > 0) {
         // The code's own types go in as library entries, so they can be kept or swapped.
         const l = readLibrary()
-        const add = (kind: 'trees' | 'rocks'): ProfileType[] =>
+        const add = (kind: 'trees' | 'rocks'): TickedType[] =>
           f.look[kind].map((t) => {
             const found = l[kind].find((s) => s.base === t.base && JSON.stringify(s.p) === JSON.stringify(t.p))
             if (found) return { id: found.id, for: t.for }
@@ -160,9 +156,8 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
         const rocks = add('rocks')
         localStorage.setItem('sas-build-library', JSON.stringify(l))
         setLib(readLibrary())
-        setProfile({ ...emptyProfile(), trees, rocks, ground: f.look.ground })
-        setOwnAssets(true)
-      } else setOwnAssets(false)
+        setTicked({ trees, rocks })
+      } else setTicked(NONE_TICKED)
       setError(null)
       dirty()
     } catch (e) {
@@ -232,7 +227,7 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
           </div>
           <div className="text-[#b5c2b8] mt-1">
             {BIOME_NAMES[design.biome]} · {design.count} holes{design.mode === CourseMode.ParThree ? ' · par 3' : design.mode === CourseMode.Championship ? ' · championship' : ''} ·{' '}
-            {ownAssets && (look.trees.length || look.rocks.length)
+            {look.trees.length || look.rocks.length
               ? `${look.trees.length} tree type${look.trees.length === 1 ? '' : 's'} and ${look.rocks.length} rock type${look.rocks.length === 1 ? '' : 's'} of your own`
               : "biome's own trees and rocks"}
             {customTuning > 0 && ` · ${customTuning} course slider${customTuning === 1 ? '' : 's'} moved`}
@@ -272,8 +267,8 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
       </header>
 
       {/* ---------------- Pages, and the Randomizer (a new layout seed, nothing else) ---------------- */}
-      <nav className="shrink-0 flex flex-wrap items-center gap-x-6 gap-y-2 px-6 border-b border-white/10" aria-label="Course design pages">
-        <div className="flex gap-2">
+      <nav className="shrink-0 grid grid-cols-[1fr_auto_1fr] items-center gap-x-4 px-6 border-b border-white/10" aria-label="Course design pages">
+        <div className="flex gap-2 whitespace-nowrap">
           {PAGES.map((p, i) => (
             <button
               key={p.id}
@@ -285,7 +280,16 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
             </button>
           ))}
         </div>
-        <div className="ml-auto flex items-center gap-3 py-2">
+        <div className="text-center text-base font-medium text-gold-200">{page === 'grass' && 'Click surface to edit texture'}</div>
+        <div className="justify-self-end flex items-center gap-3 py-2 whitespace-nowrap">
+          <label className="flex items-center gap-2 text-[#b5c2b8]" title={QUALITY_TIERS.find((t) => t.id === quality)?.blurb}>
+            Quality
+            <select value={quality} onChange={(e) => pickQuality(e.target.value as QualityTier)} className="h-9 px-2 rounded-lg bg-[#101613] border border-[#4a5a50] text-[#f4efdf] outline-none focus:border-gold-400">
+              {QUALITY_TIERS.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+            </select>
+          </label>
           <span className="text-[#b5c2b8]">Seed <span className="font-mono text-[#f4efdf]">{hex(design.seed)}</span></span>
           <button
             onClick={() => change({ seed: randomSeed() })}
@@ -373,11 +377,7 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
           <div className={`absolute inset-0 overflow-y-auto p-5 ${page === 'assets' ? '' : 'invisible'}`}>
             <OwnAssets
               active={page === 'assets'}
-              inUse={ownAssets} setInUse={(v) => { setOwnAssets(v); dirty() }}
-              biome={design.biome} lib={lib} setLib={setLib} profile={profile}
-              setProfile={(p) => { setProfile(p); dirty() }}
-              profiles={profiles} setProfiles={setProfiles}
-              ground={ground} setGround={(g) => { setGround(g); dirty() }}
+              lib={lib} setLib={setLib} ticked={ticked} setTicked={(t) => { setTicked(t); dirty() }}
             />
           </div>
         )}
@@ -385,10 +385,10 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
         {/* ---------------- Page 3: grass, shown live on this course's own holes ---------------- */}
         {opened.grass && (
           <div className={`absolute inset-0 p-5 grid grid-cols-[minmax(0,1fr)_380px] 2xl:grid-cols-[minmax(0,1fr)_460px] grid-rows-[minmax(0,1fr)] gap-4 ${page === 'grass' ? '' : 'invisible'}`}>
-            <LiveHole design={design} tuning={tuning} day={day} ground={ground} look={look} active={page === 'grass'} onSurface={pickSurface} onHole={setPresent} />
+            <LiveHole design={design} tuning={tuning} day={day} ground={ground} look={look} active={page === 'grass'} quality={quality} editing={slot === null ? null : GROUND_SLOTS[slot]} onSurface={pickSurface} onHole={setPresent} />
             <div className="min-h-0 flex flex-col rounded-xl bg-[#1c2521] border border-white/10">
               <div className="shrink-0 flex items-center gap-2 px-5 border-b border-white/10">
-                {([['mow', 'Mowing and blades'], ['tex', 'Textures']] as const).map(([id, l]) => (
+                {([['tex', 'Textures'], ['mow', 'Mowing and blades']] as const).map(([id, l]) => (
                   <button key={id} onClick={() => setGrassTab(id)} aria-pressed={grassTab === id} className={`px-2 pt-3 pb-2.5 text-base border-b-[3px] -mb-px ${grassTab === id ? 'border-gold-500' : 'border-transparent text-[#b5c2b8] hover:text-white'}`}>
                     {l}
                   </button>
@@ -408,7 +408,7 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
                     </More>
                   </>
                 ) : (
-                  <TexturePicker ground={ground} setGround={(g) => { setGround(g); dirty() }} biome={design.biome} slot={slot} setSlot={setSlot} present={present} canClick />
+                  <TexturePicker ground={ground} setGround={(g) => { setGround(g); dirty() }} biome={design.biome} slot={slot} present={present} />
                 )}
               </div>
             </div>
@@ -563,94 +563,21 @@ function GrassSimple({ ground, setGround }: { ground: GroundSettings; setGround:
   )
 }
 
-function OwnAssets({
-  active, inUse, setInUse, biome, lib, setLib, profile, setProfile, profiles, setProfiles, ground, setGround,
-}: {
-  active: boolean
-  inUse: boolean
-  setInUse: (v: boolean) => void
-  biome: BiomeId
-  lib: BuildLibrary
-  setLib: (l: BuildLibrary) => void
-  profile: BuildProfile
-  setProfile: (p: BuildProfile) => void
-  profiles: BuildProfile[]
-  setProfiles: (p: BuildProfile[]) => void
-  ground: GroundSettings
-  setGround: (g: GroundSettings) => void
-}) {
-  const [tab, setTab] = useState<'trees' | 'rocks'>('trees')
+type Kind = 'trees' | 'rocks'
+const MAX: Record<Kind, number> = { trees: MAX_TREE_TYPES, rocks: MAX_ROCK_TYPES }
+const SHOW_KEY = 'sas-library-show'
+
+function OwnAssets({ active, lib, setLib, ticked, setTicked }: { active: boolean; lib: BuildLibrary; setLib: (l: BuildLibrary) => void; ticked: Ticked; setTicked: (t: Ticked) => void }) {
+  const [tab, setTab] = useState<Kind>('trees')
   // Each generator loads the first time its tab is opened, then stays loaded (hidden) while the menu is open.
   const [opened, setOpened] = useState<Record<string, boolean>>({ trees: true })
-  const speciesFor = SPECIES[biome] ?? []
-  const rocksFor = ROCK_TYPES[biome] ?? []
-  const toggle = (kind: 'trees' | 'rocks', id: string): void => {
-    const list = profile[kind]
-    const max = kind === 'trees' ? MAX_TREE_TYPES : MAX_ROCK_TYPES
-    const next = list.some((t) => t.id === id) ? list.filter((t) => t.id !== id) : list.length < max ? [...list, { id, for: '' }] : list
-    setProfile({ ...profile, [kind]: next })
-    // Ticking a type means "use it"; unticking the last one goes back to the biome's own.
-    const left = next.length + profile[kind === 'trees' ? 'rocks' : 'trees'].length
-    setInUse(left > 0)
+  const toggle = (kind: Kind, id: string): void => {
+    const list = ticked[kind]
+    setTicked({ ...ticked, [kind]: list.some((t) => t.id === id) ? list.filter((t) => t.id !== id) : list.length < MAX[kind] ? [...list, { id, for: '' }] : list })
   }
-  const setFor = (kind: 'trees' | 'rocks', id: string, v: string): void => setProfile({ ...profile, [kind]: profile[kind].map((t) => (t.id === id ? { ...t, for: v } : t)) })
 
   return (
     <div className="h-full min-h-[560px] flex flex-col gap-4">
-      {/* Build profile */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span>Build profile</span>
-        <select
-          value={profile.id}
-          onChange={(e) => {
-            const p = profiles.find((x) => x.id === e.target.value)
-            setProfile(p ? { ...p } : emptyProfile())
-            if (p) setGround(groundFromBag(p.ground))
-            setInUse(!!p && p.trees.length + p.rocks.length > 0)
-          }}
-          className={selectCls}
-        >
-          <option value="">New profile</option>
-          {profiles.map((p) => (
-            <option key={p.id} value={p.id}>{p.name}</option>
-          ))}
-        </select>
-        <input
-          value={profile.name}
-          onChange={(e) => setProfile({ ...profile, name: e.target.value.slice(0, 40) })}
-          placeholder="Profile name"
-          className="w-44 px-2.5 py-1.5 text-xs rounded-lg bg-[#101613] border border-[#4a5a50] focus:border-gold-400 outline-none"
-          data-no-global-hotkeys
-        />
-        <Btn
-          title="Save these tree types, rock types and the grass as a profile to use again"
-          onClick={() => {
-            const p = { ...profile, id: profile.id || newId(), name: profile.name.trim() || 'My profile', ground: groundToBag(ground) }
-            saveProfile(p)
-            setProfile(p)
-            setProfiles(readProfiles())
-          }}
-        >
-          <Save size={12} /> Save profile
-        </Btn>
-        {profile.id && (
-          <Btn
-            title="Delete this profile (courses already made keep their look)"
-            onClick={() => {
-              deleteProfile(profile.id)
-              setProfiles(readProfiles())
-              setProfile(emptyProfile())
-            }}
-          >
-            <Trash2 size={12} />
-          </Btn>
-        )}
-        <label className="ml-auto flex items-center gap-3 cursor-pointer whitespace-nowrap" title="Off = the biome's own trees and rocks. Your ticks are kept.">
-          {inUse ? 'Using the ones you ticked' : <span className="text-[#b5c2b8]">Using the biome's own trees and rocks</span>}
-          <input type="checkbox" role="switch" aria-label="Use my own trees and rocks" className="sim-switch" checked={inUse} onChange={(e) => setInUse(e.target.checked)} />
-        </label>
-      </div>
-
       <div className="flex gap-6 border-b border-white/10">
         {(['trees', 'rocks'] as const).map((t) => (
           <button
@@ -658,7 +585,7 @@ function OwnAssets({
             onClick={() => { setTab(t); setOpened({ ...opened, [t]: true }) }}
             className={`px-3 pb-2.5 text-base border-b-[3px] -mb-px ${tab === t ? 'border-gold-500' : 'border-transparent text-[#b5c2b8] hover:text-white'}`}
           >
-            {t === 'trees' ? 'Trees' : 'Rocks'} <span className="ml-1.5 text-gold-400">{profile[t].length}/{t === 'trees' ? MAX_TREE_TYPES : MAX_ROCK_TYPES}</span>
+            {t === 'trees' ? 'Trees' : 'Rocks'} <span className="ml-1.5 text-gold-400">{ticked[t].length}/{MAX[t]}</span>
           </button>
         ))}
       </div>
@@ -666,17 +593,19 @@ function OwnAssets({
       <div className="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-4 lg:flex-1 lg:min-h-0 lg:grid-rows-[minmax(0,1fr)]">
         <SavedStrip
           kind={tab}
-          saved={tab === 'trees' ? lib.trees : lib.rocks}
-          picked={profile[tab]}
-          max={tab === 'trees' ? MAX_TREE_TYPES : MAX_ROCK_TYPES}
-          forOptions={tab === 'trees' ? [['', 'Any tree'], ...speciesFor.map((x) => [x.key, x.name] as [string, string])] : [['', 'Any rock'], ...rocksFor.map((r) => [r, label(r)] as [string, string])]}
+          saved={lib[tab]}
+          picked={ticked[tab]}
+          max={MAX[tab]}
           onToggle={(id) => toggle(tab, id)}
-          onFor={(id, v) => setFor(tab, id, v)}
           onOpen={(t) => {
             const frame = document.querySelector<HTMLIFrameElement>(`iframe[title="${tab === 'trees' ? 'Tree generator' : 'Rock generator'}"]`)
             frame?.contentWindow?.postMessage({ sasLoadType: { base: t.base, p: t.p, name: t.name } }, '*')
           }}
-          onDelete={(id) => { deleteType(tab, id); setLib(readLibrary()) }}
+          onDelete={(id) => {
+            deleteType(tab, id)
+            setLib(readLibrary())
+            if (ticked[tab].some((t) => t.id === id)) toggle(tab, id)
+          }}
         />
         <div className="relative h-[640px] lg:h-full rounded-xl overflow-hidden border border-white/10 bg-black">
           {(['trees', 'rocks'] as const).map((t) =>
@@ -693,26 +622,28 @@ function OwnAssets({
 }
 
 /** Saved types beside the generator: tick to use on this course, open one to start from it. */
-function SavedStrip({
-  kind, saved, picked, max, forOptions, onToggle, onFor, onOpen, onDelete,
-}: {
-  kind: 'trees' | 'rocks'
-  saved: { id: string; name: string; base: string; p: Record<string, number | string> }[]
-  picked: ProfileType[]
-  max: number
-  forOptions: [string, string][]
-  onToggle: (id: string) => void
-  onFor: (id: string, v: string) => void
-  onOpen: (t: { base: string; p: Record<string, number | string>; name: string }) => void
-  onDelete: (id: string) => void
-}) {
+function SavedStrip({ kind, saved, picked, max, onToggle, onOpen, onDelete }: { kind: Kind; saved: SavedType[]; picked: TickedType[]; max: number; onToggle: (id: string) => void; onOpen: (t: SavedType) => void; onDelete: (id: string) => void }) {
   const one = kind === 'trees' ? 'tree' : 'rock'
+  const me = usePlayerStore((s) => s.activePlayer) ?? 'Guest'
+  const [mineOnly, setMineOnly] = useState(() => localStorage.getItem(SHOW_KEY) === 'mine')
+  const show = (mine: boolean): void => {
+    setMineOnly(mine)
+    localStorage.setItem(SHOW_KEY, mine ? 'mine' : 'all')
+  }
+  const isMine = (t: SavedType): boolean => t.by?.toLowerCase() === me.toLowerCase()
+  const list = mineOnly ? saved.filter(isMine) : saved
+  const hiddenPicks = picked.filter((p) => !list.some((t) => t.id === p.id)).length
   return (
     <div className="min-h-0 flex flex-col gap-3 rounded-xl border border-white/10 bg-[#151d19] p-4">
       <div className="text-base font-semibold">{kind === 'trees' ? 'Tree' : 'Rock'} library</div>
+      <div><Segmented label="Whose to show" options={['Mine', 'Everyone']} value={mineOnly ? 0 : 1} onChange={(v) => show(v === 0)} /></div>
       <div className="flex-1 min-h-0 max-h-[320px] lg:max-h-none overflow-y-auto flex flex-col gap-2">
-        {saved.length === 0 && <div className="text-[#b5c2b8]">No saved {kind} yet. Shape one, name it under Build profile and press Save {one}. It shows up here.</div>}
-        {saved.map((t) => {
+        {list.length === 0 && (
+          <div className="text-[#b5c2b8]">
+            {saved.length > 0 ? `None saved by ${me} yet. Everyone shows the ${saved.length} on this PC.` : `No saved ${kind} yet. Shape one, name it at the top of the panel and press Save ${one}. It shows up here.`}
+          </div>
+        )}
+        {list.map((t) => {
           const p = picked.find((x) => x.id === t.id)
           const full = !p && picked.length >= max
           return (
@@ -720,17 +651,10 @@ function SavedStrip({
               <div className="flex items-start gap-2">
                 <div className="flex-1 min-w-0">
                   <div className="truncate font-medium">{t.name}</div>
-                  <div className="text-[#b5c2b8]">From {label(t.base)}</div>
+                  <div className="text-[#b5c2b8] truncate">{label(t.base)}{t.by && ` · by ${isMine(t) ? 'you' : t.by}`}</div>
                 </div>
                 <input type="checkbox" className="sim-check" aria-label={`Use ${t.name} on this course`} title="Use it on this course" checked={!!p} disabled={full} onChange={() => onToggle(t.id)} />
               </div>
-              {p && (
-                <select value={p.for} onChange={(e) => onFor(t.id, e.target.value)} className={selectCls} title="Which trees or rocks on the course it draws">
-                  {forOptions.map(([k, n]) => (
-                    <option key={k} value={k}>Stands in for: {n}</option>
-                  ))}
-                </select>
-              )}
               <div className="flex gap-1.5">
                 <Btn onClick={() => onOpen(t)} title="Load it into the generator to tweak it (save it again as a new one)">Open</Btn>
                 <Btn onClick={() => onDelete(t.id)} title="Delete from your saved list (courses already made keep it)"><Trash2 size={14} /></Btn>
@@ -739,7 +663,7 @@ function SavedStrip({
           )
         })}
       </div>
-      <div className="text-[#b5c2b8]">{picked.length} of {max} selected</div>
+      <div className="text-[#b5c2b8]">{picked.length === 0 ? `None ticked: the course uses the biome's own ${kind}.` : `${picked.length} of ${max} ticked${hiddenPicks ? ` (${hiddenPicks} not shown here)` : ''}`}</div>
     </div>
   )
 }

@@ -603,8 +603,8 @@ export function GrassPanel({ ground, setGround, look, clearTypes, biome }: { gro
       <Section title="Tree and rock types in this code">
         <div className="text-white/60">
           {look.trees.length || look.rocks.length
-            ? `${look.trees.length} tree type${look.trees.length === 1 ? '' : 's'}, ${look.rocks.length} rock type${look.rocks.length === 1 ? '' : 's'} from a build profile.`
-            : "The biome's own trees and rocks. Pick your own in Sim → Quickplay → Advanced."}
+            ? `${look.trees.length} tree type${look.trees.length === 1 ? '' : 's'}, ${look.rocks.length} rock type${look.rocks.length === 1 ? '' : 's'} of your own.`
+            : "The biome's own trees and rocks. Tick your own in Sim → Quickplay → Design a course."}
         </div>
         {(look.trees.length > 0 || look.rocks.length > 0) && (
           <div>
@@ -715,7 +715,7 @@ function HoleMap({ hole, trees, features }: { hole: HoleView; trees: boolean; fe
 }
 
 /** three.js view; the scene (and three.js itself) loads only when 3D is first opened. */
-export function Hole3D({ hole, trees, camera, ground, look, windMph, onPick }: { hole: HoleView; trees: boolean; camera: SimCamera; ground: GroundSettings; look: CourseLook; windMph: number; onPick?: (p: { x: number; y: number }) => void }) {
+export function Hole3D({ hole, trees, camera, ground, look, windMph, onSurface }: { hole: HoleView; trees: boolean; camera: SimCamera; ground: GroundSettings; look: CourseLook; windMph: number; onSurface?: (slot: number) => void }) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<SimScene | null>(null)
   const [ready, setReady] = useState(false)
@@ -740,8 +740,8 @@ export function Hole3D({ hole, trees, camera, ground, look, windMph, onPick }: {
     if (ready) scene.current?.setWind(windMph)
   }, [ready, windMph])
   useEffect(() => {
-    if (ready && scene.current) scene.current.onPick = onPick ?? null
-  }, [ready, onPick])
+    if (ready && scene.current) scene.current.onSurface = onSurface ?? null
+  }, [ready, onSurface])
   const lookKey = JSON.stringify([look.trees, look.rocks])
   useEffect(() => {
     if (ready) scene.current?.setHole(hole, trees, look)

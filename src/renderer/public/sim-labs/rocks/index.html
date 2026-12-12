@@ -76,8 +76,6 @@ td{padding:5px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:ri
   <aside class="panel">
     <h1>Rock generator</h1>
     <p class="lede">18 seeded, game-ready rock types for SaS Sim, with 94 rock surfaces and 15 moss, sand and snow covers to mix. Drag to orbit, pinch or scroll to zoom. The flagstick is 7 ft.</p>
-    <h2>Biome</h2>
-    <div class="chips" id="biomes"></div>
     <h2>Rock type</h2>
     <div class="chips" id="species"></div>
     <h2>Textures</h2>
@@ -96,8 +94,8 @@ td{padding:5px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:ri
     </div>
     <h2>Budget</h2>
     <table id="budget"></table>
-    <h2>Build profile</h2>
-    <p class="note">Save this rock as a type for your own courses. Pick saved types in Sim → Quickplay → Design a course (up to 8 per course); the course code carries them.</p>
+    <h2>Save this rock</h2>
+    <p class="note">Saved rocks show in the rock library in Sim → Quickplay → Design a course. Tick the ones a course should use.</p>
     <div class="seed"><input id="bpName" type="text" maxlength="40" placeholder="Name" aria-label="Name for this rock type" style="width:auto;flex:1"><button class="btn" id="bpSave">Save rock</button></div>
     <p class="note" id="bpNote"></p>
     <h2>Collision</h2>
@@ -403,9 +401,11 @@ function syncSliders(){const kind=SPECIES[state.species].kind;
  for(const [defs,key,obj] of [[SHAPE,'s',state.p],[COLOUR,'c',state.p],[COURSE,'f',state.course]])for(const [k,l,,,,u] of defs){const i=$(`${key}_${k}`);if(!i)continue;i.value=obj[k];$(`${key}_${k}_o`).textContent=fmt(+obj[k],u);
   if(key==='s'){const row=i.closest('.row');row.classList.toggle('hide',(HIDE[kind]||[]).includes(k));row.querySelector('label').textContent=(LABELS[kind]||{})[k]||l}}}
 sliders($('shape'),SHAPE,()=>state.p,'s');sliders($('colour'),COLOUR,()=>state.p,'c');sliders($('courseCtl'),COURSE,()=>state.course,'f');
+const POPULAR=['boulder','field','mossy','cluster','ledge','slab','alpine','beach','coastal','crag','desertB','scree','butte','sandLedge','rubble','lava','columns','hoodoo','spire'];
 function chips(){
- $('biomes').innerHTML=Object.keys(BIOMES).map(b=>`<button data-b="${b}" aria-pressed="${b===state.biome}">${b[0].toUpperCase()+b.slice(1)}</button>`).join('');
- $('species').innerHTML=BIOMES[state.biome].map(s=>`<button data-s="${s}" aria-pressed="${s===state.species}">${SPECIES[s].name}</button>`).join('');
+ // Every one, most popular on golf courses first (Dec 11 2026, Brendan: no biome step).
+ const all=[...POPULAR.filter(s=>SPECIES[s]),...Object.keys(SPECIES).filter(s=>!POPULAR.includes(s))];
+ $('species').innerHTML=all.map(s=>`<button data-s="${s}" aria-pressed="${s===state.species}">${SPECIES[s].name}</button>`).join('');
  document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===state.mode));
  $('courseBox').classList.toggle('hide',state.mode!=='course');$('seed').value=state.seed}
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -415,7 +415,6 @@ function syncSel(){$('texSel').value=state.p.tex;$('covSel').value=state.p.cover
 $('texSel').addEventListener('change',()=>{state.p.tex=$('texSel').value;syncSel();queue()});
 $('covSel').addEventListener('change',()=>{state.p.cover=$('covSel').value;if(state.p.cover&&!state.p.coverAmt){state.p.coverAmt=.35;syncSliders()}syncSel();queue()});
 function setSpecies(s){state.species=s;state.p={...SPECIES[s]};chips();syncSliders();syncSel();queue()}
-$('biomes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.biome=b.dataset.b;const list=BIOMES[state.biome];setSpecies(list.includes(state.species)?state.species:list[0])});
 $('species').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setSpecies(b.dataset.s)});
 $('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.mode=b.dataset.m;chips();if(state.mode==='course'&&cur)scatter();layout();save()});
 $('reroll').addEventListener('click',()=>{state.seed=1+Math.floor(Math.random()*99999);$('seed').value=state.seed;queue()});
@@ -481,7 +480,7 @@ SAS.loop(renderer,t=>{controls.update();
 chips();syncSliders();syncSel();run();
 window.__rock={state,get cur(){return cur},renderer,rebuild,layout,makeRock};
 
-// ---------- build profile (Dec 10 2026): save this rock as a type for course codes ----------
+// ---------- save to the library (Dec 10 2026): save this rock as a type for course codes ----------
 {
   const BL=await import('../buildLibrary.js');
   const note=()=>{const n=BL.readLibrary().rocks.length;document.getElementById('bpNote').textContent=n?`${n} rock type${n===1?'':'s'} saved.`:'No rock types saved yet.'};
@@ -493,7 +492,7 @@ window.__rock={state,get cur(){return cur},renderer,rebuild,layout,makeRock};
   };
   window.addEventListener('storage',e=>{if(e.key==='sas-build-library')note()});
   BL.simpleMode(['Course test','Collision','Budget','Export','How it compares']);
-  BL.onLoadType(t=>{if(!SPECIES[t.base])return;const b=Object.keys(BIOMES).find(k=>BIOMES[k].includes(t.base));if(b)state.biome=b;
+  BL.onLoadType(t=>{if(!SPECIES[t.base])return;
     state.species=t.base;state.p={...SPECIES[t.base],...t.p};document.getElementById('bpName').value=t.name||'';chips();syncSliders();syncSel();queue()});
 }
 }

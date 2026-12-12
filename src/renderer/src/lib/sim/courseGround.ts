@@ -38,6 +38,13 @@ export class CourseGround {
   constructor(private tier: CourseArt) {
     this.kit = createGroundKit(tier.groundTex, tier.normalTex, new URL('sim-labs/ground/tex/', document.baseURI).href)
     this.kit.groundMat.uniforms.uFogR.value.set(600, 2200)
+    // The surface just clicked glows gold for a moment (highlight()).
+    const gm = this.kit.groundMat
+    gm.uniforms.uHiSlot = { value: 0 }
+    gm.uniforms.uHiK = { value: 0 }
+    gm.fragmentShader = gm.fragmentShader
+      .replace('void main(){', 'uniform int uHiSlot;uniform float uHiK;\n  void main(){')
+      .replace('gl_FragColor=vec4(col,1.);', 'if(uHiK>0.){float hw=0.;for(int i=0;i<11;i++)if(i==uHiSlot)hw=w[i];col=mix(col,vec3(1.,.62,.16),uHiK*hw);}\n    gl_FragColor=vec4(col,1.);')
     this.apply(this.settings)
   }
 
@@ -83,6 +90,13 @@ export class CourseGround {
   setWind(mph: number): void {
     this.windMph = mph
     this.kit.bladeMat.uniforms.uWind.value = this.settings.sway * Math.max(0.15, Math.min(3, mph / 10))
+  }
+
+  /** Tints one surface gold, k = 0 (off) to 1. */
+  highlight(slot: number, k: number): void {
+    const u = this.kit.groundMat.uniforms
+    u.uHiSlot.value = slot
+    u.uHiK.value = k
   }
 
   /** Biome look: textures per surface, tints, blade heights, sky and water colours. */

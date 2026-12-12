@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { designCode } from '../../../../shared/course/codes'
 import type { DesignSettings } from '../../../../shared/course/types'
@@ -19,9 +19,10 @@ import type { SimCamera } from './simCameras'
  * The course being designed, one hole at a time in 3D (Dec 11 2026, Brendan: the grass page "will
  * show the live seed as it's being changed"). Grass changes show at once; a new seed or layout
  * setting rebuilds the hole a moment later, and the old hole stays up (marked) until the new one is
- * ready. While `active` is false nothing is built.
+ * ready. While `active` is false nothing is built. A click on the hole picks the surface to edit
+ * (`onSurface`); it glows for a moment and `editing` stays named at the bottom of the view.
  */
-export function LiveHole({ design, tuning, day, ground, look, active, onSurface, onHole }: { design: DesignSettings; tuning: GenTuning; day: DayOverrides; ground: GroundSettings; look: CourseLook; active: boolean; onSurface?: (slot: number) => void; onHole?: (slots: Set<number>) => void }) {
+export function LiveHole({ design, tuning, day, ground, look, active, quality, editing, onSurface, onHole }: { design: DesignSettings; tuning: GenTuning; day: DayOverrides; ground: GroundSettings; look: CourseLook; active: boolean; quality: string; editing: string | null; onSurface?: (slot: number) => void; onHole?: (slots: Set<number>) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const [aspect, setAspect] = useState<number | null>(null)
   const [index, setIndex] = useState(0)
@@ -77,27 +78,19 @@ export function LiveHole({ design, tuning, day, ground, look, active, onSurface,
   }, [active, key, shownKey, code, at, aspect, tuningKey])
 
   const hole = shown?.hole
-  // Which surfaces this hole has, and a click on the ground = that spot's surface.
+  // Which surfaces are in view, scenery included (all of it can be clicked).
   useEffect(() => {
     if (!hole || !onHole) return
-    const ids = new Set(hole.surface)
+    const ids = new Set(hole.surround.surface)
     onHole(new Set(SLOT_SURFACE.map((s, i) => (ids.has(s) ? i : -1)).filter((i) => i >= 0)))
   }, [hole, onHole])
-  const pick = useCallback(
-    (p: { x: number; y: number }) => {
-      if (!hole) return
-      const slot = SLOT_SURFACE.indexOf(hole.surface[Math.floor(p.y) * hole.width + Math.floor(p.x)])
-      if (slot >= 0) onSurface?.(slot)
-    },
-    [hole, onSurface],
-  )
   const busy = shownKey !== key && !error
   const step = (d: number): void => setIndex((at + d + design.count) % design.count)
   const pill = 'rounded-lg bg-[#101613]/90 border border-[#4a5a50]'
   return (
     <div ref={box} className="relative h-full w-full overflow-hidden rounded-xl border border-white/10 bg-[#151d19]">
       {hole && (
-        <Hole3D hole={hole} trees camera={camera} ground={ground} look={look} windMph={withDay(rolledDay(hole.conditions, hole.biome), day).windMph} onPick={pick} />
+        <Hole3D key={quality} hole={hole} trees camera={camera} ground={ground} look={look} windMph={withDay(rolledDay(hole.conditions, hole.biome), day).windMph} onSurface={onSurface} />
       )}
       <div className="absolute inset-x-3 top-3 flex flex-wrap justify-between gap-2 pointer-events-none">
       <div className={`pointer-events-auto flex items-center gap-1 px-1 h-10 ${pill}`}>
@@ -120,6 +113,13 @@ export function LiveHole({ design, tuning, day, ground, look, active, onSurface,
         ))}
       </div>
       </div>
+      {editing && (
+        <div className="absolute inset-x-0 bottom-3 flex justify-center pointer-events-none" aria-live="polite">
+          <div className="rounded-lg bg-[#101613]/95 border-2 border-gold-500 px-5 py-2 text-base">
+            <span className="text-[#b5c2b8]">Editing</span> <span className="font-semibold text-gold-200">{editing}</span>
+          </div>
+        </div>
+      )}
       {(busy || error) && (
         <div className={`absolute left-3 bottom-3 flex items-center gap-2 px-3 h-9 ${pill} ${error ? 'text-red-300' : ''}`}>
           {error ? `This hole couldn't be built: ${error}` : <><Loader2 size={14} className="animate-spin text-gold-400" /> Building the hole…</>}
