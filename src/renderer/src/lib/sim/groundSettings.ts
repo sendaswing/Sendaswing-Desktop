@@ -8,6 +8,7 @@
  * No three.js here, so the panel can use it without loading the 3D chunk.
  */
 import type { Bag } from '../../../../shared/course/courseCode'
+import { BIOME_TEXTURES } from './kit/groundBiomes'
 
 export interface GroundSettings {
   /** 0 straight stripes, 1 diamonds, 2 checkerboard, 3 none. */
@@ -38,6 +39,23 @@ export const PATTERNS = ['Straight stripes', 'Diamonds (cross cut)', 'Checkerboa
 
 /** The ground's surface slots, in the lab's order (mask channel = index). */
 export const GROUND_SLOTS = ['Fairway', 'Green', 'Fringe (collar)', 'Tee', 'Rough (first cut)', 'Deep rough / native', 'Bunker sand', 'Under trees', 'Rock', 'Out of bounds', 'Lake bed']
+
+/** The generator's surface id for each slot (the kit's SLOTS), so a spot on a hole names its slot. */
+export const SLOT_SURFACE = [2, 4, 3, 1, 5, 6, 7, 9, 10, 0, 8]
+
+/** Library groups that suit each slot best, shown first in the texture tiles. */
+export const SLOT_GROUPS: string[][] = [
+  ['Turf grass', 'Old Birdies set'], ['Turf grass', 'Old Birdies set'], ['Turf grass', 'Old Birdies set'], ['Turf grass', 'Old Birdies set'],
+  ['Turf grass', 'Wild grass'], ['Wild grass', 'Turf grass', 'Old Birdies set'], ['Sand'], ['Woods floor', 'Wild grass'],
+  ['Desert and rock'], ['Wild grass', 'Desert and rock', 'Sand'], ['Lake bed', 'Sand'],
+]
+
+/** Course biome id → the Ground lab's biome preset (Tropical uses Islands). */
+export const LAB_BIOME: Record<number, number> = { 0: 0, 1: 1, 2: 2, 3: 4, 4: 4, 5: 5 }
+/** The biome's own texture per slot. */
+export const biomeTextures = (biome: number): string[] => BIOME_TEXTURES[LAB_BIOME[biome] ?? 0] ?? BIOME_TEXTURES[0]
+/** A texture's small picture (tools/sim-labs/bake_thumbs.py). */
+export const textureThumb = (id: string): string => new URL(`sim-labs/ground/thumb/${id}.jpg`, document.baseURI).href
 
 type NumKey = Exclude<keyof GroundSettings, 'blades' | 'textures' | 'pattern'>
 export interface GroundKnob {

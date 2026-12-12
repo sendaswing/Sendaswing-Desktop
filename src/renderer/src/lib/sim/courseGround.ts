@@ -14,13 +14,10 @@ import { createGroundKit } from './kit/groundGen'
 import type { GroundKit } from './kit/groundGen'
 import type { CourseArt } from './quality'
 import type { HoleView } from './courseTypes'
-import { DEFAULT_GROUND } from './groundSettings'
+import { DEFAULT_GROUND, LAB_BIOME } from './groundSettings'
 import type { GroundSettings } from './groundSettings'
 
 const WATER = 8
-
-/** Course biome id → the Ground lab's biome preset (Tropical uses Islands). */
-const LAB_BIOME: Record<number, number> = { 0: 0, 1: 1, 2: 2, 3: 4, 4: 4, 5: 5 }
 
 export class CourseGround {
   readonly group = new THREE.Group()

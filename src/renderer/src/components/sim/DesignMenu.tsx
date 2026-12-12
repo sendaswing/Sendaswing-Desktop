@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Check, ChevronDown, Copy, Dices, Eye, PencilLine, RotateCcw, Save, Shuffle, Trash2, Wand2 } from 'lucide-react'
 import { useUiStore } from '../../store/uiStore'
 import { DESIGN_BIOMES, makeDesign } from '../../../../shared/course/codes'
@@ -20,6 +20,7 @@ import {
 import type { BuildLibrary, BuildProfile, ProfileType } from '../../lib/sim/buildLibrary'
 import { LiveHole } from './LiveHole'
 import { SimRange } from './SimRange'
+import { TexturePicker } from './TexturePicker'
 import { Btn, DaySliders, GrassPanel, LabFrame, SECTION_KEY, SIM_CODE_KEY, SeedRow, Section, hex, randomSeed, selectCls } from './SimView'
 
 /**
@@ -77,6 +78,14 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
   // A page loads the first time it's opened, then stays (hidden), so nothing is lost going back and forth.
   const [page, setPage] = useState<Page>('course')
   const [opened, setOpened] = useState<Partial<Record<Page, boolean>>>({})
+  const [grassTab, setGrassTab] = useState<'mow' | 'tex'>('mow')
+  const [slot, setSlot] = useState(0)
+  const [present, setPresent] = useState<Set<number> | null>(null)
+  // A click on the 3D hole opens that spot's textures.
+  const pickSurface = useCallback((i: number) => {
+    setSlot(i)
+    setGrassTab('tex')
+  }, [])
   const goTo = (p: Page): void => {
     setPage(p)
     setOpened((o) => ({ ...o, [p]: true }))
@@ -375,18 +384,33 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
 
         {/* ---------------- Page 3: grass, shown live on this course's own holes ---------------- */}
         {opened.grass && (
-          <div className={`absolute inset-0 p-5 grid grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_400px] grid-rows-[minmax(0,1fr)] gap-4 ${page === 'grass' ? '' : 'invisible'}`}>
-            <LiveHole design={design} tuning={tuning} day={day} ground={ground} look={look} active={page === 'grass'} />
-            <div className="min-h-0 overflow-y-auto">
-              <Card
-                title="Grass"
-                right={groundChanged > 0 ? <Btn onClick={() => { setGround(groundFromBag({})); dirty() }}><RotateCcw size={14} /> Default grass</Btn> : <span className="text-[#b5c2b8]">Default</span>}
-              >
-                <GrassSimple ground={ground} setGround={(g) => { setGround(g); dirty() }} />
-                <More label="More grass settings" count={groundChanged}>
-                  <GrassPanel ground={ground} setGround={(g) => { setGround(g); dirty() }} />
-                </More>
-              </Card>
+          <div className={`absolute inset-0 p-5 grid grid-cols-[minmax(0,1fr)_380px] 2xl:grid-cols-[minmax(0,1fr)_460px] grid-rows-[minmax(0,1fr)] gap-4 ${page === 'grass' ? '' : 'invisible'}`}>
+            <LiveHole design={design} tuning={tuning} day={day} ground={ground} look={look} active={page === 'grass'} onSurface={pickSurface} onHole={setPresent} />
+            <div className="min-h-0 flex flex-col rounded-xl bg-[#1c2521] border border-white/10">
+              <div className="shrink-0 flex items-center gap-2 px-5 border-b border-white/10">
+                {([['mow', 'Mowing and blades'], ['tex', 'Textures']] as const).map(([id, l]) => (
+                  <button key={id} onClick={() => setGrassTab(id)} aria-pressed={grassTab === id} className={`px-2 pt-3 pb-2.5 text-base border-b-[3px] -mb-px ${grassTab === id ? 'border-gold-500' : 'border-transparent text-[#b5c2b8] hover:text-white'}`}>
+                    {l}
+                  </button>
+                ))}
+                {groundChanged > 0 && (
+                  <button onClick={() => { setGround(groundFromBag({})); dirty() }} title="All grass settings and textures back to the defaults" className="ml-auto flex items-center gap-1.5 text-gold-400 hover:text-gold-300">
+                    <RotateCcw size={13} /> Default
+                  </button>
+                )}
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col gap-4">
+                {grassTab === 'mow' ? (
+                  <>
+                    <GrassSimple ground={ground} setGround={(g) => { setGround(g); dirty() }} />
+                    <More label="More grass settings" count={groundChanged - Object.keys(ground.textures).length}>
+                      <GrassPanel ground={ground} setGround={(g) => { setGround(g); dirty() }} />
+                    </More>
+                  </>
+                ) : (
+                  <TexturePicker ground={ground} setGround={(g) => { setGround(g); dirty() }} biome={design.biome} slot={slot} setSlot={setSlot} present={present} canClick />
+                )}
+              </div>
             </div>
           </div>
         )}

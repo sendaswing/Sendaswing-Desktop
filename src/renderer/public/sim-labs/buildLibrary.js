@@ -43,7 +43,7 @@ export function simpleMode(hide) {
   document.documentElement.classList.add('sas-simple')
   // Always 3D on the left, sliders on the right, even in a narrow frame.
   const css = document.createElement('style')
-  css.textContent = 'html.sas-simple body{overflow:hidden}html.sas-simple .app{display:grid!important;grid-template-columns:minmax(0,1fr) min(340px,45%)!important;height:100vh!important}html.sas-simple .view{height:auto!important;min-height:0!important}html.sas-simple .panel{border-top:0!important;border-left:1px solid var(--line)!important}'
+  css.textContent = 'html.sas-simple body{overflow:hidden}html.sas-simple .app{display:grid!important;grid-template-columns:minmax(0,1fr) min(380px,45%)!important;height:100vh!important}html.sas-simple .view{height:auto!important;min-height:0!important}html.sas-simple .panel{border-top:0!important;border-left:1px solid var(--line)!important}'
   document.head.appendChild(css)
   const panel = document.querySelector('.panel')
   for (const sel of ['.top', '#perf', '.panel h1', '.panel .lede']) document.querySelectorAll(sel).forEach((el) => el.classList.add('hide'))

@@ -563,6 +563,16 @@ Core workflows the app supports:
   `#1c2521` on `#101613`, gold = active only. Sliders = `SimRange.tsx`,
   switches/ticks = `.sim-ui` in globals.css; the labs get the same look from
   `sim-labs/theme.css` + `theme.js`, loaded after each lab's own styles.
+  **Texture tiles** (Dec 11 2026, Brendan: every texture as tiled,
+  scrollable pictures, no drop-downs). Labs: `sim-labs/tiles.js` turns each
+  texture `<select>` into a tile panel; the hidden select stays the source of
+  truth, so lab code is untouched. Grass: `TexturePicker.tsx` (design menu
+  page 3 → Textures tab, and Test → Course → Grass) with two layouts to
+  compare: **One surface** (pick the surface, or click the 3D hole, then one
+  grid) and **All surfaces** (a sideways strip each), remembered in
+  localStorage `sas-texture-layout`. Pictures = each lab's `thumb/` from
+  `tools/sim-labs/bake_thumbs.py`: rerun after adding a texture.
+  `kit/groundBiomes.ts` (each biome's own textures) comes from build-kits.
   **Course section** (`CourseSection` in `components/sim/SimView.tsx`) is the course preview:
   code box, New course (biome/mode/9-18), New day (same layout, new
   conditions), Map (`lib/sim/drawHole.ts`) or 3D (`SimScene.ts`, plain

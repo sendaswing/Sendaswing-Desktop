@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { designCode } from '../../../../shared/course/codes'
 import type { DesignSettings } from '../../../../shared/course/types'
@@ -9,6 +9,7 @@ import type { DayOverrides } from '../../../../shared/course/dayOverrides'
 import type { CourseLook } from '../../../../shared/course/courseCode'
 import { loadHole } from '../../lib/sim/courseClient'
 import type { HoleView } from '../../lib/sim/courseTypes'
+import { SLOT_SURFACE } from '../../lib/sim/groundSettings'
 import type { GroundSettings } from '../../lib/sim/groundSettings'
 import { Hole3D } from './SimView'
 import { SIM_CAMERAS } from './simCameras'
@@ -20,7 +21,7 @@ import type { SimCamera } from './simCameras'
  * setting rebuilds the hole a moment later, and the old hole stays up (marked) until the new one is
  * ready. While `active` is false nothing is built.
  */
-export function LiveHole({ design, tuning, day, ground, look, active }: { design: DesignSettings; tuning: GenTuning; day: DayOverrides; ground: GroundSettings; look: CourseLook; active: boolean }) {
+export function LiveHole({ design, tuning, day, ground, look, active, onSurface, onHole }: { design: DesignSettings; tuning: GenTuning; day: DayOverrides; ground: GroundSettings; look: CourseLook; active: boolean; onSurface?: (slot: number) => void; onHole?: (slots: Set<number>) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const [aspect, setAspect] = useState<number | null>(null)
   const [index, setIndex] = useState(0)
@@ -76,13 +77,27 @@ export function LiveHole({ design, tuning, day, ground, look, active }: { design
   }, [active, key, shownKey, code, at, aspect, tuningKey])
 
   const hole = shown?.hole
+  // Which surfaces this hole has, and a click on the ground = that spot's surface.
+  useEffect(() => {
+    if (!hole || !onHole) return
+    const ids = new Set(hole.surface)
+    onHole(new Set(SLOT_SURFACE.map((s, i) => (ids.has(s) ? i : -1)).filter((i) => i >= 0)))
+  }, [hole, onHole])
+  const pick = useCallback(
+    (p: { x: number; y: number }) => {
+      if (!hole) return
+      const slot = SLOT_SURFACE.indexOf(hole.surface[Math.floor(p.y) * hole.width + Math.floor(p.x)])
+      if (slot >= 0) onSurface?.(slot)
+    },
+    [hole, onSurface],
+  )
   const busy = shownKey !== key && !error
   const step = (d: number): void => setIndex((at + d + design.count) % design.count)
   const pill = 'rounded-lg bg-[#101613]/90 border border-[#4a5a50]'
   return (
     <div ref={box} className="relative h-full w-full overflow-hidden rounded-xl border border-white/10 bg-[#151d19]">
       {hole && (
-        <Hole3D hole={hole} trees camera={camera} ground={ground} look={look} windMph={withDay(rolledDay(hole.conditions, hole.biome), day).windMph} />
+        <Hole3D hole={hole} trees camera={camera} ground={ground} look={look} windMph={withDay(rolledDay(hole.conditions, hole.biome), day).windMph} onPick={pick} />
       )}
       <div className="absolute inset-x-3 top-3 flex flex-wrap justify-between gap-2 pointer-events-none">
       <div className={`pointer-events-auto flex items-center gap-1 px-1 h-10 ${pill}`}>

@@ -2,6 +2,7 @@ import { nameOf } from '../../../../shared/course/courseName'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Copy, Dices, Flag, Gauge, Layers, Loader2, Map as MapIcon, Mountain, RotateCcw, Sparkles, Sun, Trees } from 'lucide-react'
 import { SimRange } from './SimRange'
+import { TexturePicker } from './TexturePicker'
 import { PerformancePanel } from './PerformancePanel'
 import { QUALITY_TIERS, getQuality, setQuality } from '../../lib/sim/quality'
 import type { QualityTier } from '../../lib/sim/quality'
@@ -20,10 +21,10 @@ import type { SimScene } from './SimScene'
 import { DAY_KNOBS, rolledDay, withDay } from '../../../../shared/course/dayOverrides'
 import type { DayConditions, DayKey, DayOverrides } from '../../../../shared/course/dayOverrides'
 import { COURSE_ART } from '../../lib/sim/quality'
-import { DEFAULT_GROUND, GROUND_KNOBS, GROUND_SLOTS, PATTERNS, groundFromBag, groundLibrary, groundToBag } from '../../lib/sim/groundSettings'
+import { DEFAULT_GROUND, GROUND_KNOBS, PATTERNS, groundFromBag, groundToBag } from '../../lib/sim/groundSettings'
 import { courseCode, emptyLook, parseCourseCode } from '../../../../shared/course/courseCode'
 import type { CourseLook, FullCourse } from '../../../../shared/course/courseCode'
-import type { GroundSettings, GroundTexture } from '../../lib/sim/groundSettings'
+import type { GroundSettings } from '../../lib/sim/groundSettings'
 
 /**
  * Sim tab — course generator preview (Sim Stage 2, Dec 2026).
@@ -396,7 +397,7 @@ function CourseSection({ active }: { active: boolean }) {
                 />
               )
             ) : (
-              <GrassPanel ground={ground} setGround={setGround} look={look} clearTypes={() => edit((f) => ({ ...f, look: { ...f.look, trees: [], rocks: [] } }))} />
+              <GrassPanel ground={ground} setGround={setGround} biome={full?.design.biome ?? 0} look={look} clearTypes={() => edit((f) => ({ ...f, look: { ...f.look, trees: [], rocks: [] } }))} />
             )}
           </div>
         </div>
@@ -584,16 +585,12 @@ export function DaySliders({ rolled, day, setDay }: { rolled: DayConditions | nu
 }
 
 /** The Ground lab's grass sliders and texture pickers, on the course 3D view. */
-export function GrassPanel({ ground, setGround, look, clearTypes }: { ground: GroundSettings; setGround: (g: GroundSettings) => void; look?: CourseLook; clearTypes?: () => void }) {
+/** biome given = the texture tiles show at the bottom (the design menu has them on their own tab). */
+export function GrassPanel({ ground, setGround, look, clearTypes, biome }: { ground: GroundSettings; setGround: (g: GroundSettings) => void; look?: CourseLook; clearTypes?: () => void; biome?: number }) {
   const tier = COURSE_ART[getQuality()]
-  const [lib, setLib] = useState<GroundTexture[]>([])
-  useEffect(() => {
-    groundLibrary().then(setLib, () => setLib([]))
-  }, [])
+  const [slot, setSlot] = useState(0)
   const groups = [...new Set(GROUND_KNOBS.map((k) => k.group))]
   const capOf = (key: string): number | null => (key === 'density' ? tier.blades : key === 'radius' ? tier.bladeRadius : null)
-  const byGroup: Record<string, GroundTexture[]> = {}
-  lib.forEach((t) => (byGroup[t.group] ??= []).push(t))
   return (
     <>
       <div className="flex items-center justify-between">
@@ -656,33 +653,11 @@ export function GrassPanel({ ground, setGround, look, clearTypes }: { ground: Gr
           })}
         </Section>
       ))}
-      <Section title="Grass and ground textures">
-        <div className="text-[11px] text-white/40 leading-relaxed">Pick a photo texture per surface. Biome = the biome's own choice.</div>
-        {GROUND_SLOTS.map((name, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <span className={`w-24 shrink-0 ${ground.textures[i] ? 'text-amber-200' : 'text-white/40'}`}>{name}</span>
-            <select
-              value={ground.textures[i] ?? ''}
-              onChange={(e) => {
-                const textures = { ...ground.textures }
-                if (e.target.value) textures[i] = e.target.value
-                else delete textures[i]
-                setGround({ ...ground, textures })
-              }}
-              className={`${selectCls} flex-1 min-w-0`}
-            >
-              <option value="">Biome</option>
-              {Object.entries(byGroup).map(([group, list]) => (
-                <optgroup key={group} label={group}>
-                  {list.map((t) => (
-                    <option key={t.id} value={t.id}>{t.name}</option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </div>
-        ))}
-      </Section>
+      {biome !== undefined && (
+        <Section title="Grass and ground textures">
+          <TexturePicker ground={ground} setGround={setGround} biome={biome} slot={slot} setSlot={setSlot} />
+        </Section>
+      )}
     </>
   )
 }
@@ -740,7 +715,7 @@ function HoleMap({ hole, trees, features }: { hole: HoleView; trees: boolean; fe
 }
 
 /** three.js view; the scene (and three.js itself) loads only when 3D is first opened. */
-export function Hole3D({ hole, trees, camera, ground, look, windMph }: { hole: HoleView; trees: boolean; camera: SimCamera; ground: GroundSettings; look: CourseLook; windMph: number }) {
+export function Hole3D({ hole, trees, camera, ground, look, windMph, onPick }: { hole: HoleView; trees: boolean; camera: SimCamera; ground: GroundSettings; look: CourseLook; windMph: number; onPick?: (p: { x: number; y: number }) => void }) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<SimScene | null>(null)
   const [ready, setReady] = useState(false)
@@ -764,6 +739,9 @@ export function Hole3D({ hole, trees, camera, ground, look, windMph }: { hole: H
   useEffect(() => {
     if (ready) scene.current?.setWind(windMph)
   }, [ready, windMph])
+  useEffect(() => {
+    if (ready && scene.current) scene.current.onPick = onPick ?? null
+  }, [ready, onPick])
   const lookKey = JSON.stringify([look.trees, look.rocks])
   useEffect(() => {
     if (ready) scene.current?.setHole(hole, trees, look)

@@ -59,4 +59,10 @@ writeFileSync(join(root, 'src/renderer/src/lib/sim/kit/groundGen.js'),
   head('ground') + '/** One ground kit per texture size (AL colour, NL normal) and texture folder. */\n' +
   'export function createGroundKit(AL, NL, TEX) {\nconst SUN=new THREE.Vector3(-.45,.62,-.35).normalize();\n' + ground +
   '\nreturn { SLOTS, NS, SURF2SLOT, APP, BIOMES, oldSlots, SUN, albTex, nrmTex, setLayer, groundMat, waterMat, bladeMat, blur, softField, waterLevel }\n}\n')
+// The biomes' own textures per surface, on their own (no three.js), for the texture tiles.
+const biomes = new Function(cut(gl, 'const B=(a)=>', 'const OLDDEEP=') + '\nreturn BIOMES')()
+writeFileSync(join(root, 'src/renderer/src/lib/sim/kit/groundBiomes.ts'),
+  '// GENERATED from src/renderer/public/sim-labs/ground/index.html by tools/sim-labs/build-kits.mjs. Do not edit.\n' +
+  '/** Lab biome id → texture id per surface slot. */\nexport const BIOME_TEXTURES: Record<number, string[]> = {\n' +
+  biomes.map((b) => `  ${b.id}: [${b.slots.map((s) => `'${s.t}'`).join(', ')}],\n`).join('') + '}\n')
 console.log('kits written')
