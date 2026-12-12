@@ -12,7 +12,8 @@
  *
  * A course code can carry its own tree and rock types (the build profile, courseCode.ts). Each
  * type stands in for one course species / rock type, or for any ('' = any): a planted tree of
- * that species is drawn by one of those types (picked by its variant), at the layout's size.
+ * that species is drawn by one of those types (picked by its variant), at the layout's size. A
+ * starred type (FEATURED) draws only feature trees, or the main rock of a rock formation.
  */
 import * as THREE from 'three'
 import { SPECIES as LAB_TREES, buildBark, buildLeaves, grow, patchLeaf, recolor } from './kit/treeGen'
@@ -20,6 +21,7 @@ import { MAN, SPECIES as LAB_ROCKS, makeRock } from './kit/rockGen'
 import { COURSE_ART, getQuality } from './quality'
 import type { CourseArt as ArtTier } from './quality'
 import { TreeRole, VARIANTS } from '../../../../shared/course/obstaclePlan'
+import { FEATURED } from '../../../../shared/course/courseCode'
 import { hashSeed } from '../../../../shared/course/noise'
 import type { HoleView } from './courseTypes'
 import type { CourseLook, LookType } from '../../../../shared/course/courseCode'
@@ -85,13 +87,13 @@ export class CourseArtKit {
   }
 
   /** The art key that draws a tree of this course species with this variant ('#n' = the code's type n). */
-  treeKey(species: string, variant: number): string {
-    return pick(this.look.trees, species, variant, '#') ?? species
+  treeKey(species: string, variant: number, feature = false): string {
+    return pick(this.look.trees, species, variant, '#', feature) ?? species
   }
 
   /** Same for rocks ('#n' = the code's rock type n). */
-  rockKey(type: string, variant: number): string {
-    return pick(this.look.rocks, type, variant, '#') ?? type
+  rockKey(type: string, variant: number, feature = false): string {
+    return pick(this.look.rocks, type, variant, '#', feature) ?? type
   }
 
   private treeType(key: string): LookType | null {
@@ -339,8 +341,8 @@ export class Forest {
     const f = new Forest()
     // One art per key in use: course species, or the code's own tree types standing in for them.
     const keys: string[] = []
-    const artOf = (sp: number, variant: number): number => {
-      const key = kit.treeKey(h.species[sp] ?? 'oak', variant)
+    const artOf = (sp: number, variant: number, feature: boolean): number => {
+      const key = kit.treeKey(h.species[sp] ?? 'oak', variant, feature)
       let i = keys.indexOf(key)
       if (i < 0) i = keys.push(key) - 1
       return i
@@ -354,7 +356,7 @@ export class Forest {
       for (let i = 0, k = 0; i < set.t.length; i += 6, k++) {
         const sp = Math.round(set.t[i + 5]) % 10
         if (sp >= h.species.length) continue
-        pending.push({ sp, set, i, k, a: artOf(sp, set.variant[k]) })
+        pending.push({ sp, set, i, k, a: artOf(sp, set.variant[k], set.role(k) === TreeRole.Feature) })
       }
     const arts: TreeArt[] = []
     for (const key of keys) {
@@ -437,9 +439,10 @@ export async function buildRocks(kit: CourseArtKit, h: HoleView, groundAt: (x: n
   const ox = h.surround.hole.x
   const oy = h.surround.hole.y
   const tier = kit.tier
+  const main = mainRocks(h)
   for (let k = 0; k < h.rockTypes.length; k++) {
     const r = h.rocks.subarray(k * 6, k * 6 + 6)
-    const type = kit.rockKey(h.rockTypes[k], r[5])
+    const type = kit.rockKey(h.rockTypes[k], r[5], main.has(k))
     const art = await kit.rockArt(type)
     if (!alive()) return null
     const shape = kit.rockShape(type, art, r[5])
@@ -460,9 +463,26 @@ export async function buildRocks(kit: CourseArtKit, h: HoleView, groundAt: (x: n
   return g
 }
 
-/** The code's type that draws `want` with this variant: types made for it first, else types for any. */
-function pick(types: LookType[], want: string, variant: number, prefix: string): string | null {
-  let pool = types.map((t, i) => (t.for === want ? i : -1)).filter((i) => i >= 0)
+/** The biggest rock of each in-play rock formation. */
+function mainRocks(h: HoleView): Set<number> {
+  const out = new Set<number>()
+  for (const f of h.features) {
+    if (f.kind !== 'rocks') continue
+    let best = -1
+    for (let k = 0; k < h.rockTypes.length; k++) {
+      const at = k * 6
+      if (Math.hypot(h.rocks[at] - f.center.x, h.rocks[at + 1] - f.center.y) > f.radius) continue
+      if (best < 0 || h.rocks[at + 2] > h.rocks[best * 6 + 2]) best = k
+    }
+    if (best >= 0) out.add(best)
+  }
+  return out
+}
+
+/** The code's type that draws `want` with this variant: starred types for a feature, then types made for it, else types for any. */
+function pick(types: LookType[], want: string, variant: number, prefix: string, feature: boolean): string | null {
+  let pool = feature ? types.map((t, i) => (t.for === FEATURED ? i : -1)).filter((i) => i >= 0) : []
+  if (!pool.length) pool = types.map((t, i) => (t.for === want ? i : -1)).filter((i) => i >= 0)
   if (!pool.length) pool = types.map((t, i) => (t.for === '' ? i : -1)).filter((i) => i >= 0)
   return pool.length ? prefix + pool[variant % pool.length] : null
 }

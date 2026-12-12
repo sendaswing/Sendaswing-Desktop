@@ -33,13 +33,16 @@ export const SAS3_PREFIX = 'SAS3-'
 export const MAX_TREE_TYPES = 12
 export const MAX_ROCK_TYPES = 8
 
+/** `for` of a starred type: it draws only the feature trees / the main rock of a rock formation. */
+export const FEATURED = 'feature'
+
 export type Bag = Record<string, number | string>
 
 /** A custom tree or rock type: a lab preset, the numbers changed from it, and what it stands in for. */
 export interface LookType {
   /** The lab preset it starts from (tree or rock species key). */
   base: string
-  /** The course species / rock type it draws ('' = any). */
+  /** The course species / rock type it draws ('' = any ordinary one, FEATURED = the feature ones). */
   for: string
   /** Lab parameters that differ from the preset (name included if renamed). */
   p: Bag

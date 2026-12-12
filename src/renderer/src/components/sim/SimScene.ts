@@ -115,9 +115,8 @@ export class SimScene {
       if (this.onSurface) {
         const slot = this.pickSurface(e.clientX, e.clientY)
         if (slot !== null) {
-          this.glow = { slot, start: performance.now() }
+          this.glowSurface(slot)
           this.onSurface(slot)
-          this.invalidate()
         }
       }
       if (!this.onPick) return
@@ -305,6 +304,12 @@ export class SimScene {
     const wz = p.y + h.surround.hole.y
     const y = 'z' in p ? p.z : this.groundAt(wx, wz)
     return new THREE.Vector3(wx, y + lift, wz)
+  }
+
+  /** Pulses one surface gold (GROUND_SLOTS number), to show which one is being edited. */
+  glowSurface(slot: number): void {
+    this.glow = { slot, start: performance.now() }
+    this.invalidate()
   }
 
   private rayAt(clientX: number, clientY: number): THREE.Ray {

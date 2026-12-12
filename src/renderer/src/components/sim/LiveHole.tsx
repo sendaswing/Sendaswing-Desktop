@@ -9,7 +9,7 @@ import type { DayOverrides } from '../../../../shared/course/dayOverrides'
 import type { CourseLook } from '../../../../shared/course/courseCode'
 import { loadHole } from '../../lib/sim/courseClient'
 import type { HoleView } from '../../lib/sim/courseTypes'
-import { SLOT_SURFACE } from '../../lib/sim/groundSettings'
+import { GROUND_SLOTS, SLOT_SURFACE } from '../../lib/sim/groundSettings'
 import type { GroundSettings } from '../../lib/sim/groundSettings'
 import { Hole3D } from './SimView'
 import { SIM_CAMERAS } from './simCameras'
@@ -22,7 +22,7 @@ import type { SimCamera } from './simCameras'
  * ready. While `active` is false nothing is built. A click on the hole picks the surface to edit
  * (`onSurface`); it glows for a moment and `editing` stays named at the bottom of the view.
  */
-export function LiveHole({ design, tuning, day, ground, look, active, quality, editing, onSurface, onHole }: { design: DesignSettings; tuning: GenTuning; day: DayOverrides; ground: GroundSettings; look: CourseLook; active: boolean; quality: string; editing: string | null; onSurface?: (slot: number) => void; onHole?: (slots: Set<number>) => void }) {
+export function LiveHole({ design, tuning, day, ground, look, active, quality, editing, onSurface, onHole }: { design: DesignSettings; tuning: GenTuning; day: DayOverrides; ground: GroundSettings; look: CourseLook; active: boolean; quality: string; editing: number | null; onSurface?: (slot: number) => void; onHole?: (slots: Set<number>) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const [aspect, setAspect] = useState<number | null>(null)
   const [index, setIndex] = useState(0)
@@ -90,7 +90,7 @@ export function LiveHole({ design, tuning, day, ground, look, active, quality, e
   return (
     <div ref={box} className="relative h-full w-full overflow-hidden rounded-xl border border-white/10 bg-[#151d19]">
       {hole && (
-        <Hole3D key={quality} hole={hole} trees camera={camera} ground={ground} look={look} windMph={withDay(rolledDay(hole.conditions, hole.biome), day).windMph} onSurface={onSurface} />
+        <Hole3D key={quality} hole={hole} trees camera={camera} ground={ground} look={look} windMph={withDay(rolledDay(hole.conditions, hole.biome), day).windMph} editing={editing ?? undefined} onSurface={onSurface} />
       )}
       <div className="absolute inset-x-3 top-3 flex flex-wrap justify-between gap-2 pointer-events-none">
       <div className={`pointer-events-auto flex items-center gap-1 px-1 h-10 ${pill}`}>
@@ -113,10 +113,10 @@ export function LiveHole({ design, tuning, day, ground, look, active, quality, e
         ))}
       </div>
       </div>
-      {editing && (
+      {editing !== null && (
         <div className="absolute inset-x-0 bottom-3 flex justify-center pointer-events-none" aria-live="polite">
           <div className="rounded-lg bg-[#101613]/95 border-2 border-gold-500 px-5 py-2 text-base">
-            <span className="text-[#b5c2b8]">Editing</span> <span className="font-semibold text-gold-200">{editing}</span>
+            <span className="text-[#b5c2b8]">Editing</span> <span className="font-semibold text-gold-200">{GROUND_SLOTS[editing]}</span>
           </div>
         </div>
       )}

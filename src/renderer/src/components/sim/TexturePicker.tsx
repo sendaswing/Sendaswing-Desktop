@@ -1,14 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { MousePointerClick, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { GROUND_SLOTS, SLOT_GROUPS, biomeTextures, groundLibrary, textureThumb } from '../../lib/sim/groundSettings'
 import type { GroundSettings, GroundTexture } from '../../lib/sim/groundSettings'
 
 /**
- * Ground textures as pictures (Dec 11 2026, Brendan), one surface at a time. In the design menu the
- * surface comes from a click on the 3D hole (`slot`, null until the first click) and every texture
- * click changes that surface until another one is clicked. Test → Course passes `setSlot` and gets
- * surface chips instead. Textures that suit the surface come first (SLOT_GROUPS); the first tile is
- * the biome's own choice.
+ * Ground textures as pictures (Dec 11 2026, Brendan), one surface at a time: a thumbnail per surface
+ * on top, then every texture for the chosen one. In the design menu a click on the 3D hole chooses
+ * the surface too; texture clicks change it until another one is chosen. Textures that suit the
+ * surface come first (SLOT_GROUPS); the first tile is the biome's own choice.
  */
 
 // Names that fit a small tile, in GROUND_SLOTS order.
@@ -20,8 +19,8 @@ export function TexturePicker({
   ground: GroundSettings
   setGround: (g: GroundSettings) => void
   biome: number
-  slot: number | null
-  setSlot?: (i: number) => void
+  slot: number
+  setSlot: (i: number) => void
   /** Surfaces on the hole being shown (null = not known). */
   present?: Set<number> | null
 }) {
@@ -46,42 +45,28 @@ export function TexturePicker({
 
   return (
     <div className="flex-1 flex flex-col gap-3 min-h-0 text-sm text-[#f4efdf]">
-      {setSlot && (
-        <div className="grid grid-cols-6 gap-1 shrink-0">
-          {GROUND_SLOTS.map((name, i) => (
-            <Tile
-              key={i}
-              thumb={textureThumb(ground.textures[i] ?? own[i])}
-              name={SHORT[i]}
-              on={i === slot}
-              dot={!!ground.textures[i]}
-              title={`${name}: ${nameOf(ground.textures[i] ?? own[i])}`}
-              onClick={() => setSlot(i)}
-              wide
-            />
-          ))}
-        </div>
-      )}
-      {slot === null ? (
-        <div className="flex-1 min-h-[200px] flex flex-col items-center justify-center gap-3 text-center text-[#b5c2b8]">
-          <MousePointerClick size={32} className="text-gold-500" />
-          <div className="max-w-[260px] text-base">Click a surface on the hole, such as the fairway, a bunker or the woods. Its textures show here.</div>
-        </div>
-      ) : (
-        <>
-          <div className="shrink-0 flex items-center gap-3">
-            <img src={textureThumb(ground.textures[slot] ?? own[slot])} alt="" className="w-14 h-14 rounded-lg object-cover border-2 border-gold-500" />
-            <div className="min-w-0">
-              <div className="text-lg font-semibold leading-tight">{GROUND_SLOTS[slot]}</div>
-              <div className="text-[#b5c2b8] truncate">
-                {ground.textures[slot] ? nameOf(ground.textures[slot]) : `Biome's own: ${nameOf(own[slot])}`}
-                {present && !present.has(slot) && ' · not on this hole'}
-              </div>
-            </div>
-          </div>
-          <Grid key={slot} lib={lib} slot={slot} value={ground.textures[slot] ?? null} own={own[slot]} onPick={(id) => set(slot, id)} />
-        </>
-      )}
+      <div className="grid grid-cols-6 gap-1 shrink-0">
+        {GROUND_SLOTS.map((name, i) => (
+          <Tile
+            key={i}
+            thumb={textureThumb(ground.textures[i] ?? own[i])}
+            name={SHORT[i]}
+            on={i === slot}
+            dot={!!ground.textures[i]}
+            faded={!!present && !present.has(i)}
+            title={`${name}: ${nameOf(ground.textures[i] ?? own[i])}${present && !present.has(i) ? ' (not on this hole)' : ''}`}
+            onClick={() => setSlot(i)}
+            wide
+          />
+        ))}
+      </div>
+      <div className="shrink-0 flex items-baseline justify-between gap-2 border-t border-white/10 pt-3">
+        <span className="text-base font-semibold">{GROUND_SLOTS[slot]}</span>
+        <span className="text-[#b5c2b8] truncate">
+          {present && !present.has(slot) ? 'Not on this hole' : ground.textures[slot] ? nameOf(ground.textures[slot]) : `Biome: ${nameOf(own[slot])}`}
+        </span>
+      </div>
+      <Grid key={slot} lib={lib} slot={slot} value={ground.textures[slot] ?? null} own={own[slot]} onPick={(id) => set(slot, id)} />
       {reset}
     </div>
   )
@@ -123,13 +108,13 @@ function Grid({ lib, slot, value, own, onPick }: { lib: GroundTexture[]; slot: n
   )
 }
 
-function Tile({ thumb, name, on, dot, wide, title, onClick }: { thumb: string; name: string; on: boolean; dot?: boolean; wide?: boolean; title?: string; onClick: () => void }) {
+function Tile({ thumb, name, on, dot, faded, wide, title, onClick }: { thumb: string; name: string; on: boolean; dot?: boolean; faded?: boolean; wide?: boolean; title?: string; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
       title={title ?? name}
       aria-pressed={on}
-      className={`relative min-w-0 rounded-lg border-2 p-0.5 ${on ? 'border-gold-500' : 'border-transparent hover:border-[#6d7d73]'}`}
+      className={`relative min-w-0 rounded-lg border-2 p-0.5 ${on ? 'border-gold-500' : 'border-transparent hover:border-[#6d7d73]'} ${faded && !on ? 'opacity-45' : ''}`}
     >
       <img src={thumb} alt="" loading="lazy" draggable={false} className={`block w-full object-cover rounded-[5px] bg-[#26312b] ${wide ? 'aspect-[3/2]' : 'aspect-square'}`} />
       {dot && <span className="absolute right-1.5 top-1.5 w-2.5 h-2.5 rounded-full bg-gold-400 border border-[#101613]" title="Changed from the biome's own" />}

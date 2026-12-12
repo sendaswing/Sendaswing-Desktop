@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Check, ChevronDown, Copy, Dices, Eye, PencilLine, RotateCcw, Shuffle, Trash2, Wand2 } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Copy, Dices, Eye, PencilLine, RotateCcw, Shuffle, Star, Trash2, Wand2 } from 'lucide-react'
 import { useUiStore } from '../../store/uiStore'
 import { DESIGN_BIOMES, makeDesign } from '../../../../shared/course/codes'
 import { BIOME_NAMES, BiomeId, CourseMode } from '../../../../shared/course/types'
 import type { DesignSettings } from '../../../../shared/course/types'
-import { MAX_ROCK_TYPES, MAX_TREE_TYPES, courseCode, parseCourseCode } from '../../../../shared/course/courseCode'
+import { FEATURED, MAX_ROCK_TYPES, MAX_TREE_TYPES, courseCode, parseCourseCode } from '../../../../shared/course/courseCode'
 import type { DayOverrides } from '../../../../shared/course/dayOverrides'
 import { DEFAULT_TUNING, TUNING_KNOBS, tuningDiff } from '../../../../shared/course/tuning'
 import type { GenTuning } from '../../../../shared/course/tuning'
@@ -12,7 +12,7 @@ import { courseName } from '../../../../shared/course/courseName'
 import { COURSE_ART, QUALITY_TIERS, getQuality, setQuality } from '../../lib/sim/quality'
 import type { QualityTier } from '../../lib/sim/quality'
 import { usePlayerStore } from '../../store/playerStore'
-import { DEFAULT_GROUND, GROUND_SLOTS, PATTERNS, groundFromBag, groundToBag } from '../../lib/sim/groundSettings'
+import { DEFAULT_GROUND, PATTERNS, groundFromBag, groundToBag } from '../../lib/sim/groundSettings'
 import type { GroundSettings } from '../../lib/sim/groundSettings'
 import { LIBRARY_KEYS, NONE_TICKED, deleteType, newId, readLibrary, tickedLook } from '../../lib/sim/buildLibrary'
 import type { BuildLibrary, SavedType, Ticked, TickedType } from '../../lib/sim/buildLibrary'
@@ -75,8 +75,8 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
   const [page, setPage] = useState<Page>('course')
   const [opened, setOpened] = useState<Partial<Record<Page, boolean>>>({})
   const [grassTab, setGrassTab] = useState<'mow' | 'tex'>('tex')
-  // The surface being edited: chosen by clicking the hole, kept until another one is clicked.
-  const [slot, setSlot] = useState<number | null>(null)
+  // The surface being edited: its thumbnail or a click on the hole, kept until another one is chosen.
+  const [slot, setSlot] = useState(0)
   const [quality, setQ] = useState<QualityTier>(getQuality)
   const pickQuality = (t: QualityTier): void => {
     setQuality(t) // the generators hear this through the storage event and reload themselves
@@ -385,7 +385,7 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
         {/* ---------------- Page 3: grass, shown live on this course's own holes ---------------- */}
         {opened.grass && (
           <div className={`absolute inset-0 p-5 grid grid-cols-[minmax(0,1fr)_380px] 2xl:grid-cols-[minmax(0,1fr)_460px] grid-rows-[minmax(0,1fr)] gap-4 ${page === 'grass' ? '' : 'invisible'}`}>
-            <LiveHole design={design} tuning={tuning} day={day} ground={ground} look={look} active={page === 'grass'} quality={quality} editing={slot === null ? null : GROUND_SLOTS[slot]} onSurface={pickSurface} onHole={setPresent} />
+            <LiveHole design={design} tuning={tuning} day={day} ground={ground} look={look} active={page === 'grass'} quality={quality} editing={grassTab === 'tex' ? slot : null} onSurface={pickSurface} onHole={setPresent} />
             <div className="min-h-0 flex flex-col rounded-xl bg-[#1c2521] border border-white/10">
               <div className="shrink-0 flex items-center gap-2 px-5 border-b border-white/10">
                 {([['tex', 'Textures'], ['mow', 'Mowing and blades']] as const).map(([id, l]) => (
@@ -408,7 +408,7 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
                     </More>
                   </>
                 ) : (
-                  <TexturePicker ground={ground} setGround={(g) => { setGround(g); dirty() }} biome={design.biome} slot={slot} present={present} />
+                  <TexturePicker ground={ground} setGround={(g) => { setGround(g); dirty() }} biome={design.biome} slot={slot} setSlot={setSlot} present={present} />
                 )}
               </div>
             </div>
@@ -576,6 +576,14 @@ function OwnAssets({ active, lib, setLib, ticked, setTicked }: { active: boolean
     setTicked({ ...ticked, [kind]: list.some((t) => t.id === id) ? list.filter((t) => t.id !== id) : list.length < MAX[kind] ? [...list, { id, for: '' }] : list })
   }
 
+  // The star: it draws only the course's feature trees (or rock formations). Starring ticks it too.
+  const feature = (kind: Kind, id: string): void => {
+    const list = ticked[kind]
+    const on = list.find((t) => t.id === id)
+    if (!on && list.length >= MAX[kind]) return
+    setTicked({ ...ticked, [kind]: on ? list.map((t) => (t.id === id ? { id, for: t.for === FEATURED ? '' : FEATURED } : t)) : [...list, { id, for: FEATURED }] })
+  }
+
   return (
     <div className="h-full min-h-[560px] flex flex-col gap-4">
       <div className="flex gap-6 border-b border-white/10">
@@ -597,6 +605,7 @@ function OwnAssets({ active, lib, setLib, ticked, setTicked }: { active: boolean
           picked={ticked[tab]}
           max={MAX[tab]}
           onToggle={(id) => toggle(tab, id)}
+          onFeature={(id) => feature(tab, id)}
           onOpen={(t) => {
             const frame = document.querySelector<HTMLIFrameElement>(`iframe[title="${tab === 'trees' ? 'Tree generator' : 'Rock generator'}"]`)
             frame?.contentWindow?.postMessage({ sasLoadType: { base: t.base, p: t.p, name: t.name } }, '*')
@@ -622,7 +631,7 @@ function OwnAssets({ active, lib, setLib, ticked, setTicked }: { active: boolean
 }
 
 /** Saved types beside the generator: tick to use on this course, open one to start from it. */
-function SavedStrip({ kind, saved, picked, max, onToggle, onOpen, onDelete }: { kind: Kind; saved: SavedType[]; picked: TickedType[]; max: number; onToggle: (id: string) => void; onOpen: (t: SavedType) => void; onDelete: (id: string) => void }) {
+function SavedStrip({ kind, saved, picked, max, onToggle, onFeature, onOpen, onDelete }: { kind: Kind; saved: SavedType[]; picked: TickedType[]; max: number; onToggle: (id: string) => void; onFeature: (id: string) => void; onOpen: (t: SavedType) => void; onDelete: (id: string) => void }) {
   const one = kind === 'trees' ? 'tree' : 'rock'
   const me = usePlayerStore((s) => s.activePlayer) ?? 'Guest'
   const [mineOnly, setMineOnly] = useState(() => localStorage.getItem(SHOW_KEY) === 'mine')
@@ -646,13 +655,22 @@ function SavedStrip({ kind, saved, picked, max, onToggle, onOpen, onDelete }: { 
         {list.map((t) => {
           const p = picked.find((x) => x.id === t.id)
           const full = !p && picked.length >= max
+          const star = p?.for === FEATURED
           return (
             <div key={t.id} className={`rounded-lg border bg-[#101613] p-3 flex flex-col gap-2 ${p ? 'border-gold-500' : 'border-[#34423b]'}`}>
               <div className="flex items-start gap-2">
                 <div className="flex-1 min-w-0">
                   <div className="truncate font-medium">{t.name}</div>
                   <div className="text-[#b5c2b8] truncate">{label(t.base)}{t.by && ` · by ${isMine(t) ? 'you' : t.by}`}</div>
+                  {star && <div className="text-gold-300">Featured {one}</div>}
                 </div>
+                <button
+                  onClick={() => onFeature(t.id)} disabled={full} aria-pressed={star} aria-label={`Featured ${one}: ${t.name}`}
+                  title={star ? `Featured ${one}: draws only the course's feature ${kind}. Click to make it an ordinary one.` : `Make it a featured ${one}: the big one that stands out in play`}
+                  className={`p-0.5 disabled:opacity-40 ${star ? 'text-gold-400' : 'text-[#6d7d73] hover:text-gold-300'}`}
+                >
+                  <Star size={18} fill={star ? 'currentColor' : 'none'} />
+                </button>
                 <input type="checkbox" className="sim-check" aria-label={`Use ${t.name} on this course`} title="Use it on this course" checked={!!p} disabled={full} onChange={() => onToggle(t.id)} />
               </div>
               <div className="flex gap-1.5">

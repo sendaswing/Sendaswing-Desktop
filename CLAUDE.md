@@ -572,14 +572,19 @@ Core workflows the app supports:
   surface**. A click on the 3D hole (`SimScene.pickSurface`: scenery too, a
   tree = the ground it stands on) sets the surface, it glows gold, "Editing
   <surface>" stays on the view, and texture clicks change that surface until
-  another is clicked. Test → Course has surface chips instead. Pictures = each lab's `thumb/` from
+  another is chosen. A thumbnail per surface sits above the textures (Brendan
+  wanted that back) and picks it too. Pictures = each lab's `thumb/` from
   `tools/sim-labs/bake_thumbs.py`: rerun after adding a texture.
   `kit/groundBiomes.ts` (each biome's own textures) comes from build-kits.
   **No build profiles** (Dec 11 2026, Brendan; replaces what's said above):
   ticking a saved tree / rock is the only choice (`Ticked` in
   `lib/sim/buildLibrary.ts`; none ticked = the biome's own). The library is
   per PC; each type has `by` = the golfer who saved it, and the list has
-  Mine / Everyone. The labs list every species / rock type in one
+  Mine / Everyone. **Star = featured** (`FEATURED` in courseCode.ts, stored
+  in `LookType.for`): it draws only the layout's feature trees, or the main
+  rock of a rock formation; their SIZE still comes from the layout
+  (`bigTreeScale` 1.6 for trees, nothing for rocks yet; to be tuned with
+  Brendan). The labs list every species / rock type in one
   `POPULAR` order (no biome step); simple mode = seed, save, species, then
   Textures | Shape and colour tabs. Quality picker on every designer page.
   **Course section** (`CourseSection` in `components/sim/SimView.tsx`) is the course preview:

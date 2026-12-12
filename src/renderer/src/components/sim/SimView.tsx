@@ -715,7 +715,7 @@ function HoleMap({ hole, trees, features }: { hole: HoleView; trees: boolean; fe
 }
 
 /** three.js view; the scene (and three.js itself) loads only when 3D is first opened. */
-export function Hole3D({ hole, trees, camera, ground, look, windMph, onSurface }: { hole: HoleView; trees: boolean; camera: SimCamera; ground: GroundSettings; look: CourseLook; windMph: number; onSurface?: (slot: number) => void }) {
+export function Hole3D({ hole, trees, camera, ground, look, windMph, editing, onSurface }: { hole: HoleView; trees: boolean; camera: SimCamera; ground: GroundSettings; look: CourseLook; windMph: number; editing?: number; onSurface?: (slot: number) => void }) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<SimScene | null>(null)
   const [ready, setReady] = useState(false)
@@ -742,6 +742,12 @@ export function Hole3D({ hole, trees, camera, ground, look, windMph, onSurface }
   useEffect(() => {
     if (ready && scene.current) scene.current.onSurface = onSurface ?? null
   }, [ready, onSurface])
+  // Another surface chosen (its thumbnail or the hole itself): it pulses.
+  const lastEdit = useRef(editing)
+  useEffect(() => {
+    if (lastEdit.current !== editing && editing !== undefined) scene.current?.glowSurface(editing)
+    lastEdit.current = editing
+  }, [editing])
   const lookKey = JSON.stringify([look.trees, look.rocks])
   useEffect(() => {
     if (ready) scene.current?.setHole(hole, trees, look)

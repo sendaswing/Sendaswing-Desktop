@@ -28,7 +28,7 @@ export interface BuildLibrary {
 export interface TickedType {
   /** Library id. */
   id: string
-  /** Course species / rock type it stands in for ('' = any; only older course codes name one). */
+  /** Course species / rock type it stands in for ('' = any, FEATURED = starred; only older course codes name a species). */
   for: string
 }
 
