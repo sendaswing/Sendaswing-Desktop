@@ -1,6 +1,7 @@
 import { nameOf } from '../../../../shared/course/courseName'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Copy, Dices, Flag, Gauge, Layers, Loader2, Map as MapIcon, Mountain, RotateCcw, Sparkles, Sun, Trees } from 'lucide-react'
+import { SimRange } from './SimRange'
 import { PerformancePanel } from './PerformancePanel'
 import { QUALITY_TIERS, getQuality, setQuality } from '../../lib/sim/quality'
 import type { QualityTier } from '../../lib/sim/quality'
@@ -512,15 +513,7 @@ function TuningPanel({
                 <span className={tuning[k.key] !== DEFAULT_TUNING[k.key] ? 'text-amber-200' : 'text-white/60'}>{k.label}</span>
                 <span className="font-mono text-white/80">{fmt(tuning[k.key], k.step)}</span>
               </span>
-              <input
-                type="range"
-                min={k.min}
-                max={k.max}
-                step={k.step}
-                value={tuning[k.key]}
-                onChange={(e) => setTuning({ ...tuning, [k.key]: Number(e.target.value) })}
-                className="accent-[#e2bd6a]"
-              />
+              <SimRange min={k.min} max={k.max} step={k.step} value={tuning[k.key]} onChange={(v) => setTuning({ ...tuning, [k.key]: v })} />
             </label>
           ))}
         </Section>
@@ -582,11 +575,7 @@ export function DaySliders({ rolled, day, setDay }: { rolled: DayConditions | nu
                 )}
               </span>
             </span>
-            <input
-              type="range" min={k.min} max={k.max} step={k.step} value={v}
-              onChange={(e) => setDay({ ...day, [k.key]: Number(e.target.value) })}
-              className={set ? 'accent-[#e2bd6a]' : 'accent-[#6b7d6b]'}
-            />
+            <SimRange min={k.min} max={k.max} step={k.step} value={v} dim={!set} onChange={(n) => setDay({ ...day, [k.key]: n })} />
           </label>
         )
       })}
@@ -661,11 +650,7 @@ export function GrassPanel({ ground, setGround, look, clearTypes }: { ground: Gr
                   </span>
                   <span className="font-mono text-white/80">{fmt(v, k.step)}{k.unit ? ' ' + k.unit : ''}</span>
                 </span>
-                <input
-                  type="range" min={k.min} max={max} step={k.step} value={v}
-                  onChange={(e) => setGround({ ...ground, [k.key]: Number(e.target.value) })}
-                  className="accent-[#e2bd6a]"
-                />
+                <SimRange min={k.min} max={max} step={k.step} value={v} onChange={(n) => setGround({ ...ground, [k.key]: n })} />
               </label>
             )
           })}
@@ -790,7 +775,7 @@ function Hole3D({ hole, trees, camera, ground, look, windMph }: { hole: HoleView
   return <div ref={host} className="absolute inset-0" />
 }
 
-export const selectCls = 'text-xs px-2 py-1.5 rounded bg-forest-950 border border-gold-500/20 outline-none'
+export const selectCls = 'text-xs px-2 py-1.5 rounded-lg bg-[#101613] border border-[#4a5a50] text-[#f4efdf] outline-none focus:border-gold-400'
 
 export function Btn({ children, onClick, title, primary, active }: { children: React.ReactNode; onClick: () => void; title?: string; primary?: boolean; active?: boolean }) {
   return (
@@ -868,7 +853,7 @@ export function SimWorkbench() {
     setQ(t)
   }
   return (
-    <div className="h-full w-full flex flex-col bg-forest-950 text-white/85 overflow-hidden">
+    <div className="sim-ui h-full w-full flex flex-col bg-forest-950 text-white/85 overflow-hidden">
       <div className="flex items-center gap-1 px-3 pt-2 border-b border-gold-500/20 bg-forest-900">
         {SECTIONS.map((x) => (
           <button

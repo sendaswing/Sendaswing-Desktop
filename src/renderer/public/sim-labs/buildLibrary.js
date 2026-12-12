@@ -60,7 +60,7 @@ export function simpleMode(hide) {
     els.slice().reverse().forEach((el) => panel.prepend(el))
     bp.style.marginTop = '0'
     const note = els.find((el) => el.classList.contains('note') && !el.id)
-    if (note) note.textContent = 'Name it and save it. Saved ones show above the generator, ready to use on your course or to start from.'
+    if (note) note.textContent = 'Name it and save it. Saved ones show in the library on the left, ready to use on your course or to start from.'
   }
   document.querySelector('#modes [data-m=full]')?.click()
 }

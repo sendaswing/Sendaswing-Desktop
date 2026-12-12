@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Check, ChevronDown, Copy, Dices, Eye, PencilLine, RotateCcw, Save, Trash2, Wand2 } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Copy, Dices, Eye, PencilLine, RotateCcw, Save, Shuffle, Trash2, Wand2 } from 'lucide-react'
 import { useUiStore } from '../../store/uiStore'
 import { DESIGN_BIOMES, makeDesign } from '../../../../shared/course/codes'
 import { BIOME_NAMES, BiomeId, CourseMode } from '../../../../shared/course/types'
@@ -18,6 +18,7 @@ import {
   LIBRARY_KEYS, deleteProfile, deleteType, newId, profileLook, readLibrary, readProfiles, saveProfile,
 } from '../../lib/sim/buildLibrary'
 import type { BuildLibrary, BuildProfile, ProfileType } from '../../lib/sim/buildLibrary'
+import { SimRange } from './SimRange'
 import { Btn, DaySliders, GrassPanel, LabFrame, SECTION_KEY, SIM_CODE_KEY, SeedRow, Section, randomSeed, selectCls } from './SimView'
 
 /**
@@ -26,6 +27,9 @@ import { Btn, DaySliders, GrassPanel, LabFrame, SECTION_KEY, SIM_CODE_KEY, SeedR
  * sliders most people want and folds the rest away under "More". Make course turns it all into ONE
  * locked course code (courseCode.ts): layout, tuning, day, grass and tree/rock types, so anyone
  * with the code gets the same course. Editing = load a code, change it, make a new code.
+ * Look (Dec 11 2026, from Brendan's Course Designer mockups; look only, no new features): name, code
+ * and Make course in a header that stays put, dark panels (#1c2521 on #101613), gold for active
+ * controls, the type library beside the generator. Slider and switch styles: .sim-ui in globals.css.
  * The Test tab keeps one section per generator for tweaking each one on its own.
  */
 type Step = [number, string]
@@ -178,204 +182,171 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
   const groundChanged = Object.keys(groundToBag(ground)).length
 
   return (
-    <div className="h-full w-full overflow-auto bg-forest-950 text-white/85">
-      <div className="w-full px-6 py-6 flex flex-col gap-5">
-        <header>
-          <button onClick={onBack} className="text-xs text-white/50 hover:text-white flex items-center gap-1 mb-2">
-            <ArrowLeft size={13} /> Game modes
-          </button>
-          <div className="text-[11px] uppercase tracking-[0.18em] text-gold-500/80">Quickplay</div>
-          <h1 className="text-3xl font-semibold text-gold-200 mt-1">Design a course</h1>
-          <p className="text-sm text-white/55 mt-1">Move the sliders you care about and leave the rest. Open "More" in any section for every setting. The code carries all of it, so anyone with the code plays the same course on the same day.</p>
-        </header>
-
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-5 text-xs items-start">
-          <div className="grid grid-cols-1 2xl:grid-cols-2 gap-5 min-w-0 items-start">
-            {/* ---------------- Name, holes, type, biome ---------------- */}
-            <section className="2xl:col-span-2 flex flex-col gap-5 rounded-2xl bg-forest-800 border border-gold-500/25 p-6">
-              <div className="flex flex-col gap-1">
-                <span className="text-[11px] uppercase tracking-[0.14em] text-gold-500/80">Course name</span>
-                <div className="flex items-center gap-2">
-                  <PencilLine size={20} className="text-gold-500/60 shrink-0" />
-                  <input
-                    value={shownName}
-                    onChange={(e) => { setName(e.target.value.slice(0, 40)); dirty() }}
-                    onBlur={() => { if (name !== null && name.trim() === '') setName(null) }}
-                    placeholder={defaultName}
-                    className="flex-1 min-w-0 bg-transparent text-2xl font-semibold text-gold-100 outline-none border-b border-transparent hover:border-gold-500/30 focus:border-gold-400 pb-1"
-                    data-no-global-hotkeys
-                  />
-                  <Btn onClick={() => { setName(courseName(randomSeed(), design.biome)); dirty() }} title="Another random name"><Dices size={12} /> New name</Btn>
-                </div>
-                <span className="text-white/40">{name === null ? 'A name made from the layout. Type over it to make it yours; the code carries it.' : 'Your name rides in the course code.'}</span>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-[2fr_3fr] gap-4">
-                <BigChoice options={['9 holes', '18 holes']} value={design.count === 9 ? 0 : 1} onChange={(v) => change({ count: v === 0 ? 9 : 18 })} />
-                <BigChoice options={['Par 3', 'Normal', 'Championship']} value={[1, 0, 2].indexOf(design.mode)} onChange={(v) => change({ mode: [1, 0, 2][v] as CourseMode })} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <span className="text-white/60">Biome</span>
-                <BigChoice options={DESIGN_BIOMES.map((b) => BIOME_NAMES[b])} value={DESIGN_BIOMES.indexOf(design.biome)} onChange={(i) => pickBiome(DESIGN_BIOMES[i] as BiomeId)} />
-                {askBiome !== null && (
-                  <div className="flex flex-wrap items-center gap-2 mt-1 rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2">
-                    <span className="text-amber-100 flex-1 min-w-[200px]">
-                      Switch to {BIOME_NAMES[askBiome]}? That puts the course, conditions and grass settings back to {BIOME_NAMES[askBiome]}'s defaults. Your name, holes, type and seeds stay.
-                    </span>
-                    <Btn primary onClick={() => switchBiome(askBiome)}>Switch and reset</Btn>
-                    <Btn onClick={() => setAskBiome(null)}>Cancel</Btn>
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* ---------------- Course ---------------- */}
-            <Card title="Course" note="How long the holes are and how they're shaped.">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
-                <StepSlider label="Hole length" steps={LENGTH} value={design.length} onChange={(v) => change({ length: v as DesignSettings['length'] })} />
-                <NumSlider label="Fairway width" min={0.5} max={1.8} step={0.05} value={tuning.fairwayWidth} def={1} ends={['Narrow', 'Wide']} show={(v) => `${Math.round(v * 100)}%`} onChange={(v) => tune({ fairwayWidth: v })} />
-                <NumSlider label="Green size" min={0.6} max={1.6} step={0.05} value={tuning.greenSize} def={1} ends={['Small', 'Big']} show={(v) => `${Math.round(v * 100)}%`} onChange={(v) => tune({ greenSize: v })} />
-                <NumSlider label="Doglegs" min={0} max={2} step={0.05} value={tuning.doglegScale} def={DEFAULT_TUNING.doglegScale} ends={['Straight', 'Lots']} show={(v) => (v === 0 ? 'none' : `${Math.round((v / DEFAULT_TUNING.doglegScale) * 100)}%`)} onChange={(v) => tune({ doglegScale: v })} />
-              </div>
-              <More label="More course settings" count={customTuning - easyMoved}>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
-                  <Chips label="Character" options={CHARACTER} value={design.character} onChange={(v) => change({ character: v as DesignSettings['character'] })} />
-                  <StepSlider label="Terrain" steps={TERRAIN} value={design.terrain} onChange={(v) => change({ terrain: v as DesignSettings['terrain'] })} />
-                  <StepSlider label="Water" steps={AMOUNT} value={design.water} onChange={(v) => change({ water: v as DesignSettings['water'] })} />
-                  <StepSlider label="Sand" steps={AMOUNT} value={design.sand} onChange={(v) => change({ sand: v as DesignSettings['sand'] })} />
-                  <StepSlider label="Trees" steps={AMOUNT} value={design.trees} onChange={(v) => change({ trees: v as DesignSettings['trees'] })} />
-                  <StepSlider label="Island greens" steps={ISLANDS} value={design.islands} onChange={(v) => change({ islands: v as DesignSettings['islands'] })} />
-                </div>
-                {tuningGroups.map((g) => (
-                  <Section key={g} title={g}>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
-                      {TUNING_KNOBS.filter((k) => k.group === g && !EASY_TUNING.includes(k.key)).map((k) => (
-                        <NumSlider key={k.key} label={k.label} min={k.min} max={k.max} step={k.step} value={tuning[k.key]} def={DEFAULT_TUNING[k.key]} onChange={(v) => tune({ [k.key]: v })} />
-                      ))}
-                    </div>
-                  </Section>
-                ))}
-                <Section title="Seeds">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
-                    <SeedRow label="Layout" value={design.seed} onChange={(v) => change({ seed: v })} />
-                    <SeedRow label="Day" value={design.conditionsSeed} onChange={(v) => change({ conditionsSeed: v })} />
-                  </div>
-                </Section>
-                <div>
-                  <Btn onClick={() => { setTuning({ ...DEFAULT_TUNING }); dirty() }}><RotateCcw size={12} /> Course sliders back to default</Btn>
-                </div>
-              </More>
-              <div className="flex gap-1">
-                <Btn onClick={() => change({ seed: randomSeed() })} title="Same settings, a different layout"><Dices size={12} /> New layout</Btn>
-              </div>
-            </Card>
-
-            {/* ---------------- Conditions ---------------- */}
-            <Card title="Conditions" note="How the course plays on the day: firm or soft, fast or slow, calm or windy.">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-3">
-                <StepSlider label="Firmness" steps={setup('Softer', 'Firmer')} value={design.firmness} onChange={(v) => change({ firmness: v as DesignSettings['firmness'] })} />
-                <StepSlider label="Green speed" steps={setup('Slower', 'Faster')} value={design.speed} onChange={(v) => change({ speed: v as DesignSettings['speed'] })} />
-                <StepSlider label="Wind" steps={setup('Calmer', 'Windier')} value={design.wind} onChange={(v) => change({ wind: v as DesignSettings['wind'] })} />
-              </div>
-              <More label="More conditions" count={handDay}>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
-                  <StepSlider label="Pins" steps={setup('Easier', 'Harder')} value={design.pins} onChange={(v) => change({ pins: v as DesignSettings['pins'] })} />
-                  <StepSlider label="Fairway grass" steps={setup('Shorter', 'Longer')} value={design.grass} onChange={(v) => change({ grass: v as DesignSettings['grass'] })} />
-                  <StepSlider label="Rough" steps={setup('Shorter', 'Longer')} value={design.rough} onChange={(v) => change({ rough: v as DesignSettings['rough'] })} />
-                  <StepSlider label="Moisture" steps={setup('Drier', 'Wetter')} value={design.moisture} onChange={(v) => change({ moisture: v as DesignSettings['moisture'] })} />
-                </div>
-                <DaySliders rolled={null} day={day} setDay={(d) => { setDay(d); dirty() }} />
-              </More>
-              <div className="flex gap-1">
-                <Btn onClick={() => { change({ conditionsSeed: randomSeed() }); setDay({}) }} title="Same course, a different day"><Dices size={12} /> New day</Btn>
-              </div>
-            </Card>
-
-            {/* ---------------- Grass ---------------- */}
-            <Card
-              title="Grass"
-              note="How the turf looks. Leave it on the default, or change the mowing and the blades."
-              right={groundChanged > 0 ? <Btn onClick={() => { setGround(groundFromBag({})); dirty() }}><RotateCcw size={12} /> Default grass</Btn> : <span className="text-white/40">Default grass</span>}
-            >
-              <GrassSimple ground={ground} setGround={(g) => { setGround(g); dirty() }} />
-              <More label="More grass settings" count={groundChanged}>
-                <GrassPanel ground={ground} setGround={(g) => { setGround(g); dirty() }} />
-              </More>
-            </Card>
-
-            {/* ---------------- Own trees and rocks ---------------- */}
-            <Card
-              wide
-              title="Your own trees and rocks"
-              note={`Optional. Shape trees and rocks with their generators, save them, and pick up to ${MAX_TREE_TYPES} tree types and ${MAX_ROCK_TYPES} rock types for this course.`}
-              right={
-                <label className="flex items-center gap-2 text-white/70 cursor-pointer whitespace-nowrap">
-                  <input type="checkbox" checked={ownAssets} onChange={(e) => { setOwnAssets(e.target.checked); dirty() }} />
-                  Use my own
-                </label>
-              }
-            >
-              {ownAssets ? (
-                <OwnAssets
-                  biome={design.biome} lib={lib} setLib={setLib} profile={profile}
-                  setProfile={(p) => { setProfile(p); dirty() }}
-                  profiles={profiles} setProfiles={setProfiles}
-                  ground={ground} setGround={(g) => { setGround(g); dirty() }}
-                />
-              ) : (
-                <div className="text-white/45">Off: the course uses the biome's own trees and rocks.</div>
-              )}
-            </Card>
+    <div className="sim-ui h-full w-full flex flex-col bg-[#101613] text-[#f4efdf] text-sm overflow-hidden">
+      {/* ---------------- Header: name, code, Make course (stays put while the page scrolls) ---------------- */}
+      <header className="shrink-0 flex flex-wrap items-end gap-x-6 gap-y-3 px-6 py-4 border-b border-white/10">
+        <div className="flex-1 min-w-[320px]">
+          <div className="flex items-center gap-3">
+            <button onClick={onBack} className="flex items-center gap-1 text-[#b5c2b8] hover:text-white"><ArrowLeft size={14} /> Game modes</button>
+            <span className="text-xs uppercase tracking-[0.16em] text-gold-500">Course design</span>
           </div>
+          <div className="flex items-center gap-3 mt-1">
+            <PencilLine size={18} className="text-gold-500 shrink-0" />
+            <input
+              value={shownName}
+              onChange={(e) => { setName(e.target.value.slice(0, 40)); dirty() }}
+              onBlur={() => { if (name !== null && name.trim() === '') setName(null) }}
+              placeholder={defaultName}
+              aria-label="Course name"
+              title={name === null ? 'A name made from the layout. Type over it to make it yours.' : 'Your name rides in the course code.'}
+              className="flex-1 min-w-0 max-w-[560px] bg-transparent font-serif text-3xl leading-tight text-[#f4efdf] outline-none border-b border-transparent hover:border-gold-500/40 focus:border-gold-400"
+              data-no-global-hotkeys
+            />
+            <Btn onClick={() => { setName(courseName(randomSeed(), design.biome)); dirty() }} title="Another random name"><Dices size={14} /> New name</Btn>
+          </div>
+          <div className="text-[#b5c2b8] mt-1">
+            {BIOME_NAMES[design.biome]} · {design.count} holes{design.mode === CourseMode.ParThree ? ' · par 3' : design.mode === CourseMode.Championship ? ' · championship' : ''} ·{' '}
+            {ownAssets && (look.trees.length || look.rocks.length)
+              ? `${look.trees.length} tree type${look.trees.length === 1 ? '' : 's'} and ${look.rocks.length} rock type${look.rocks.length === 1 ? '' : 's'} of your own`
+              : "biome's own trees and rocks"}
+            {customTuning > 0 && ` · ${customTuning} course slider${customTuning === 1 ? '' : 's'} moved`}
+            {handDay > 0 && ` · ${handDay} day value${handDay === 1 ? '' : 's'} set by hand`}
+            {groundChanged > 0 && ' · custom grass'}
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            value={loadText}
+            onChange={(e) => setLoadText(e.target.value)}
+            placeholder="Paste a course code"
+            aria-label="Course code to load"
+            title="Loads every setting from the code. Change anything and Make course gives a new code."
+            className="font-mono w-48 h-11 px-3 rounded-lg bg-[#101613] border border-[#4a5a50] focus:border-gold-400 outline-none"
+            data-no-global-hotkeys
+          />
+          <button onClick={loadCode} className="h-11 px-5 rounded-lg border border-gold-500 font-medium hover:bg-gold-500/10">Load code</button>
+          <button onClick={make} disabled={!code} className="h-11 px-6 rounded-lg bg-gold-500 text-[#101613] font-semibold hover:bg-gold-400 disabled:opacity-40 flex items-center gap-2">
+            <Wand2 size={16} /> Make course
+          </button>
+        </div>
+        {error && <div className="w-full text-red-300">{error}</div>}
+        {made && (
+          <div className="w-full flex flex-wrap items-center gap-3 rounded-xl bg-[#1c2521] border border-gold-500/50 px-4 py-3">
+            <Check size={16} className="text-gold-400 shrink-0" />
+            <div className="flex-1 min-w-[260px]">
+              <div className="font-mono text-xs break-all max-h-16 overflow-y-auto">{made}</div>
+              <div className="text-[#b5c2b8] mt-1">Anyone with this code gets this exact course and day. The preview opens in Test → Course.</div>
+            </div>
+            <Btn onClick={() => { void navigator.clipboard.writeText(made); setCopied(true); setTimeout(() => setCopied(false), 1200) }}>
+              {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied' : 'Copy code'}
+            </Btn>
+            <Btn primary onClick={preview}><Eye size={14} /> Preview course</Btn>
+          </div>
+        )}
+      </header>
 
-          {/* ---------------- Make ---------------- */}
-          <div className="flex flex-col gap-4 rounded-2xl bg-forest-800 border border-gold-500/25 p-5 lg:sticky lg:top-4">
-            <Section title="Your course">
-              <div className="text-white/70 leading-relaxed">
-                <span className="block text-sm font-semibold text-gold-100">{shownName}</span>
-                {BIOME_NAMES[design.biome]}, {design.count} holes{design.mode === CourseMode.ParThree ? ', par 3' : design.mode === CourseMode.Championship ? ', championship' : ''}.{' '}
-                {ownAssets && (look.trees.length || look.rocks.length)
-                  ? `${look.trees.length} tree type${look.trees.length === 1 ? '' : 's'} and ${look.rocks.length} rock type${look.rocks.length === 1 ? '' : 's'} of your own.`
-                  : "The biome's own trees and rocks."}
-                {customTuning > 0 && ` ${customTuning} course slider${customTuning === 1 ? '' : 's'} moved.`}
-                {handDay > 0 && ` ${handDay} day value${handDay === 1 ? '' : 's'} set by hand.`}
-                {groundChanged > 0 && ' Custom grass.'}
-              </div>
-            </Section>
-            <button
-              onClick={make}
-              disabled={!code}
-              className="flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-gold-500 text-forest-950 font-semibold text-sm hover:bg-gold-400 disabled:opacity-40"
-            >
-              <Wand2 size={16} /> Make course
-            </button>
-            {error && <div className="text-red-300">{error}</div>}
-            {made && (
-              <div className="flex flex-col gap-2">
-                <div className="font-mono text-[11px] break-all bg-forest-950 rounded p-2 border border-gold-500/20 text-gold-100">{made}</div>
-                <div className="text-white/45">{made.length} characters. Anyone with this code gets this exact course and day.</div>
-                <div className="flex gap-1 flex-wrap">
-                  <Btn onClick={() => { void navigator.clipboard.writeText(made); setCopied(true); setTimeout(() => setCopied(false), 1200) }}>
-                    {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? 'Copied' : 'Copy code'}
-                  </Btn>
-                  <Btn primary onClick={preview}><Eye size={12} /> Preview course</Btn>
-                </div>
-                <div className="text-white/35">Playing it comes with Quickplay; for now the preview opens it in Test → Course.</div>
+      <div className="flex-1 min-h-0 overflow-y-auto p-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4 items-start">
+          {/* ---------------- Course setup ---------------- */}
+          <Card title="Course setup" tall>
+            <Field label="Holes">
+              <Segmented label="Holes" options={['9', '18']} value={design.count === 9 ? 0 : 1} onChange={(v) => change({ count: v === 0 ? 9 : 18 })} />
+            </Field>
+            <Field label="Format">
+              <Segmented label="Format" options={['Par 3', 'Normal', 'Championship']} value={[1, 0, 2].indexOf(design.mode)} onChange={(v) => change({ mode: [1, 0, 2][v] as CourseMode })} />
+            </Field>
+            <Field label="Biome">
+              <Segmented label="Biome" options={DESIGN_BIOMES.map((b) => BIOME_NAMES[b])} value={DESIGN_BIOMES.indexOf(design.biome)} onChange={(i) => pickBiome(DESIGN_BIOMES[i] as BiomeId)} />
+            </Field>
+            {askBiome !== null && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gold-500/60 bg-gold-500/10 px-3 py-2">
+                <span className="flex-1 min-w-[200px]">
+                  Switch to {BIOME_NAMES[askBiome]}? That puts the course, conditions and grass settings back to {BIOME_NAMES[askBiome]}'s defaults. Your name, holes, type and seeds stay.
+                </span>
+                <Btn primary onClick={() => switchBiome(askBiome)}>Switch and reset</Btn>
+                <Btn onClick={() => setAskBiome(null)}>Cancel</Btn>
               </div>
             )}
-            <Section title="Start from a code">
-              <div className="flex gap-1">
-                <input
-                  value={loadText}
-                  onChange={(e) => setLoadText(e.target.value)}
-                  placeholder="Paste a course code"
-                  className="font-mono flex-1 min-w-0 px-2 py-1 rounded bg-forest-950 border border-gold-500/20 outline-none"
-                  data-no-global-hotkeys
-                />
-                <Btn onClick={loadCode}>Load</Btn>
+            <div className="border-t border-white/10 pt-4 flex flex-col gap-4">
+              <h3 className="text-base font-semibold">Layout</h3>
+              <StepSlider label="Hole length" steps={LENGTH} value={design.length} onChange={(v) => change({ length: v as DesignSettings['length'] })} />
+              <NumSlider label="Fairway width" min={0.5} max={1.8} step={0.05} value={tuning.fairwayWidth} def={1} show={(v) => `${Math.round(v * 100)}%`} onChange={(v) => tune({ fairwayWidth: v })} />
+              <NumSlider label="Green size" min={0.6} max={1.6} step={0.05} value={tuning.greenSize} def={1} show={(v) => `${Math.round(v * 100)}%`} onChange={(v) => tune({ greenSize: v })} />
+              <NumSlider label="Doglegs" min={0} max={2} step={0.05} value={tuning.doglegScale} def={DEFAULT_TUNING.doglegScale} show={(v) => (v === 0 ? 'None' : `${Math.round((v / DEFAULT_TUNING.doglegScale) * 100)}%`)} onChange={(v) => tune({ doglegScale: v })} />
+            </div>
+            <More label="More settings" count={customTuning - easyMoved} action={<Btn onClick={() => change({ seed: randomSeed() })} title="Same settings, a different layout"><Shuffle size={14} /> New layout</Btn>}>
+              <Chips label="Character" options={CHARACTER} value={design.character} onChange={(v) => change({ character: v as DesignSettings['character'] })} />
+              <StepSlider label="Terrain" steps={TERRAIN} value={design.terrain} onChange={(v) => change({ terrain: v as DesignSettings['terrain'] })} />
+              <StepSlider label="Water" steps={AMOUNT} value={design.water} onChange={(v) => change({ water: v as DesignSettings['water'] })} />
+              <StepSlider label="Sand" steps={AMOUNT} value={design.sand} onChange={(v) => change({ sand: v as DesignSettings['sand'] })} />
+              <StepSlider label="Trees" steps={AMOUNT} value={design.trees} onChange={(v) => change({ trees: v as DesignSettings['trees'] })} />
+              <StepSlider label="Island greens" steps={ISLANDS} value={design.islands} onChange={(v) => change({ islands: v as DesignSettings['islands'] })} />
+              {tuningGroups.map((g) => (
+                <Section key={g} title={g}>
+                  <div className="flex flex-col gap-3">
+                    {TUNING_KNOBS.filter((k) => k.group === g && !EASY_TUNING.includes(k.key)).map((k) => (
+                      <NumSlider key={k.key} label={k.label} min={k.min} max={k.max} step={k.step} value={tuning[k.key]} def={DEFAULT_TUNING[k.key]} onChange={(v) => tune({ [k.key]: v })} />
+                    ))}
+                  </div>
+                </Section>
+              ))}
+              <Section title="Seeds">
+                <SeedRow label="Layout" value={design.seed} onChange={(v) => change({ seed: v })} />
+                <SeedRow label="Day" value={design.conditionsSeed} onChange={(v) => change({ conditionsSeed: v })} />
+              </Section>
+              <div>
+                <Btn onClick={() => { setTuning({ ...DEFAULT_TUNING }); dirty() }}><RotateCcw size={14} /> Course sliders back to default</Btn>
               </div>
-              <div className="text-white/35">Loads every setting from the code. Change anything and Make course gives a new code.</div>
-            </Section>
-          </div>
+            </More>
+          </Card>
+
+          {/* ---------------- Conditions ---------------- */}
+          <Card title="Conditions">
+            <StepSlider label="Firmness" steps={setup('Softer', 'Firmer')} value={design.firmness} onChange={(v) => change({ firmness: v as DesignSettings['firmness'] })} />
+            <StepSlider label="Green speed" steps={setup('Slower', 'Faster')} value={design.speed} onChange={(v) => change({ speed: v as DesignSettings['speed'] })} />
+            <StepSlider label="Wind" steps={setup('Calmer', 'Windier')} value={design.wind} onChange={(v) => change({ wind: v as DesignSettings['wind'] })} />
+            <More label="More conditions" count={handDay} action={<Btn onClick={() => { change({ conditionsSeed: randomSeed() }); setDay({}) }} title="Same course, a different day"><Shuffle size={14} /> New day</Btn>}>
+              <StepSlider label="Pins" steps={setup('Easier', 'Harder')} value={design.pins} onChange={(v) => change({ pins: v as DesignSettings['pins'] })} />
+              <StepSlider label="Fairway grass" steps={setup('Shorter', 'Longer')} value={design.grass} onChange={(v) => change({ grass: v as DesignSettings['grass'] })} />
+              <StepSlider label="Rough" steps={setup('Shorter', 'Longer')} value={design.rough} onChange={(v) => change({ rough: v as DesignSettings['rough'] })} />
+              <StepSlider label="Moisture" steps={setup('Drier', 'Wetter')} value={design.moisture} onChange={(v) => change({ moisture: v as DesignSettings['moisture'] })} />
+              <DaySliders rolled={null} day={day} setDay={(d) => { setDay(d); dirty() }} />
+            </More>
+          </Card>
+
+          {/* ---------------- Grass ---------------- */}
+          <Card
+            title="Grass"
+            right={groundChanged > 0 ? <Btn onClick={() => { setGround(groundFromBag({})); dirty() }}><RotateCcw size={14} /> Default grass</Btn> : <span className="text-[#b5c2b8]">Default</span>}
+          >
+            <GrassSimple ground={ground} setGround={(g) => { setGround(g); dirty() }} />
+            <More label="More grass settings" count={groundChanged}>
+              <GrassPanel ground={ground} setGround={(g) => { setGround(g); dirty() }} />
+            </More>
+          </Card>
+
+          {/* ---------------- Own trees and rocks ---------------- */}
+          <Card
+            wide
+            title="Your own trees and rocks"
+            right={
+              <label className="flex items-center gap-3 cursor-pointer whitespace-nowrap">
+                {ownAssets ? 'Use my own' : <span className="text-[#b5c2b8]">Biome default</span>}
+                <input type="checkbox" role="switch" aria-label="Use my own trees and rocks" className="sim-switch" checked={ownAssets} onChange={(e) => { setOwnAssets(e.target.checked); dirty() }} />
+              </label>
+            }
+          >
+            {ownAssets ? (
+              <OwnAssets
+                biome={design.biome} lib={lib} setLib={setLib} profile={profile}
+                setProfile={(p) => { setProfile(p); dirty() }}
+                profiles={profiles} setProfiles={setProfiles}
+                ground={ground} setGround={(g) => { setGround(g); dirty() }}
+              />
+            ) : (
+              <div className="text-[#b5c2b8]">Optional. Switch it on to shape your own with the generators and pick up to {MAX_TREE_TYPES} tree types and {MAX_ROCK_TYPES} rock types for this course.</div>
+            )}
+          </Card>
         </div>
       </div>
     </div>
@@ -384,14 +355,12 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
 
 // ------------------------------------------------------------------ pieces
 
-function Card({ title, note, right, wide, children }: { title: string; note: string; right?: React.ReactNode; wide?: boolean; children: React.ReactNode }) {
+/** tall = two rows high in the two-column layout, so the two short panels stack beside it. */
+function Card({ title, right, wide, tall, children }: { title: string; right?: React.ReactNode; wide?: boolean; tall?: boolean; children: React.ReactNode }) {
   return (
-    <section className={`flex flex-col gap-4 rounded-2xl bg-forest-900 border border-gold-500/15 p-5 ${wide ? '2xl:col-span-2' : ''}`}>
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-base font-semibold text-gold-100">{title}</h2>
-          <p className="text-white/45 mt-0.5">{note}</p>
-        </div>
+    <section className={`min-w-0 flex flex-col gap-4 rounded-xl bg-[#1c2521] border border-white/10 p-5 ${wide ? 'lg:col-span-2 2xl:col-span-3' : ''} ${tall ? 'lg:row-span-2 2xl:row-span-1' : ''}`}>
+      <div className="flex items-center justify-between gap-4 min-h-[32px]">
+        <h2 className="text-lg font-semibold">{title}</h2>
         {right}
       </div>
       {children}
@@ -399,28 +368,43 @@ function Card({ title, note, right, wide, children }: { title: string; note: str
   )
 }
 
-function More({ label: l, count, children }: { label: string; count?: number; children: React.ReactNode }) {
+/** The rest of a panel's settings, folded away, with the panel's shuffle button beside the fold. */
+function More({ label: l, count, action, children }: { label: string; count?: number; action?: React.ReactNode; children: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="border-t border-gold-500/10 pt-3">
-      <button onClick={() => setOpen(!open)} className="flex items-center gap-1.5 text-gold-300/80 hover:text-gold-200">
-        <ChevronDown size={14} className={`transition-transform ${open ? '' : '-rotate-90'}`} />
-        {l}
-        {count ? <span className="ml-1 px-1.5 rounded-full bg-amber-500/20 text-amber-200 text-[10px]">{count} changed</span> : null}
-      </button>
-      {open && <div className="flex flex-col gap-4 mt-3">{children}</div>}
+    <div className="border-t border-white/10 pt-4">
+      <div className="flex items-center justify-between gap-3 min-h-[32px]">
+        <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex items-center gap-1.5 text-gold-400 hover:text-gold-300">
+          <ChevronDown size={16} className={`transition-transform ${open ? '' : '-rotate-90'}`} />
+          {l}
+          {count ? <span className="ml-1 px-2 rounded-full bg-gold-500/20 text-gold-200 text-xs">{count} changed</span> : null}
+        </button>
+        {action}
+      </div>
+      {open && <div className="flex flex-col gap-4 mt-4">{children}</div>}
     </div>
   )
 }
 
-function BigChoice({ options, value, onChange }: { options: string[]; value: number; onChange: (v: number) => void }) {
+function Field({ label: l, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+      <span className="w-14 shrink-0">{l}</span>
+      <div className="flex-1 min-w-[220px]">{children}</div>
+    </div>
+  )
+}
+
+/** One choice out of a few, as one joined control. */
+function Segmented({ label: l, options, value, onChange }: { label: string; options: string[]; value: number; onChange: (v: number) => void }) {
+  return (
+    <div role="group" aria-label={l} className="inline-flex flex-wrap max-w-full rounded-lg border border-[#4a5a50] bg-[#101613] p-0.5">
       {options.map((o, i) => (
         <button
           key={o}
           onClick={() => onChange(i)}
-          className={`py-3 rounded-xl border text-sm font-semibold ${i === value ? 'bg-gold-500 text-forest-950 border-gold-400' : 'bg-forest-950/50 border-gold-500/20 text-white/70 hover:text-white hover:border-gold-500/50'}`}
+          aria-pressed={i === value}
+          className={`px-3 min-w-[52px] h-9 rounded-md ${i === value ? 'bg-gold-500 text-[#101613] font-semibold' : 'hover:bg-white/5'}`}
         >
           {o}
         </button>
@@ -431,14 +415,15 @@ function BigChoice({ options, value, onChange }: { options: string[]; value: num
 
 function Chips({ label: l, options, value, onChange }: { label: string; options: string[]; value: number; onChange: (v: number) => void }) {
   return (
-    <div className="flex flex-col gap-1">
-      <span className="text-white/60">{l}</span>
-      <div className="flex flex-wrap gap-1">
+    <div className="flex flex-col gap-1.5">
+      <span>{l}</span>
+      <div className="flex flex-wrap gap-1.5">
         {options.map((o, i) => (
           <button
             key={o}
             onClick={() => onChange(i)}
-            className={`px-2.5 py-1 rounded-full border ${i === value ? 'bg-gold-500/25 border-gold-400/60 text-gold-100' : 'border-white/10 text-white/55 hover:text-white hover:border-white/25'}`}
+            aria-pressed={i === value}
+            className={`px-3 h-9 rounded-lg border ${i === value ? 'border-gold-500 bg-gold-500/20 text-gold-200' : 'border-[#4a5a50] bg-[#101613] text-[#b5c2b8] hover:text-white'}`}
           >
             {o}
           </button>
@@ -451,24 +436,19 @@ function Chips({ label: l, options, value, onChange }: { label: string; options:
 /** A slider over a few named steps (enum values laid out low → high). */
 function StepSlider({ label: l, steps, value, onChange }: { label: string; steps: Step[]; value: number; onChange: (v: number) => void }) {
   const i = Math.max(0, steps.findIndex(([v]) => v === value))
-  const changed = steps[i][1] !== 'Default' && steps[i][1] !== 'Balanced'
   return (
-    <label className="flex flex-col gap-0.5">
+    <label className="flex flex-col gap-1">
       <span className="flex justify-between gap-2">
-        <span className={changed ? 'text-amber-200' : 'text-white/60'}>{l}</span>
-        <span className="text-white/85">{steps[i][1]}</span>
+        <span>{l}</span>
+        <span className="text-[#b5c2b8]">{steps[i][1]}</span>
       </span>
-      <input type="range" min={0} max={steps.length - 1} step={1} value={i} onChange={(e) => onChange(steps[Number(e.target.value)][0])} className="accent-[#e2bd6a]" />
-      <span className="flex justify-between text-[10px] text-white/30">
-        <span>{steps[0][1]}</span>
-        <span>{steps[steps.length - 1][1]}</span>
-      </span>
+      <SimRange min={0} max={steps.length - 1} step={1} value={i} onChange={(v) => onChange(steps[v][0])} />
     </label>
   )
 }
 
 function NumSlider({
-  label: l, min, max, step, value, def, ends, show, onChange,
+  label: l, min, max, step, value, def, show, onChange,
 }: {
   label: string
   min: number
@@ -476,32 +456,25 @@ function NumSlider({
   step: number
   value: number
   def: number
-  ends?: [string, string]
   show?: (v: number) => string
   onChange: (v: number) => void
 }) {
   const changed = Math.abs(value - def) > 1e-9
   const text = show ? show(value) : step >= 1 ? String(value) : value.toFixed(step < 0.01 ? 3 : 2)
   return (
-    <label className="flex flex-col gap-0.5">
+    <label className="flex flex-col gap-1">
       <span className="flex justify-between gap-2">
-        <span className={changed ? 'text-amber-200' : 'text-white/60'}>{l}</span>
-        <span className="flex items-center gap-1.5">
+        <span>{l}</span>
+        <span className="flex items-center gap-2 text-[#b5c2b8] tabular-nums">
           {changed && (
-            <button onClick={(e) => { e.preventDefault(); onChange(def) }} title="Back to default" className="text-white/35 hover:text-white">
-              <RotateCcw size={10} />
+            <button onClick={(e) => { e.preventDefault(); onChange(def) }} title="Back to default" aria-label={`${l} back to default`} className="text-gold-500 hover:text-gold-300">
+              <RotateCcw size={12} />
             </button>
           )}
-          <span className="font-mono text-white/85">{text}</span>
+          {text}
         </span>
       </span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="accent-[#e2bd6a]" />
-      {ends && (
-        <span className="flex justify-between text-[10px] text-white/30">
-          <span>{ends[0]}</span>
-          <span>{ends[1]}</span>
-        </span>
-      )}
+      <SimRange min={min} max={max} step={step} value={value} onChange={onChange} />
     </label>
   )
 }
@@ -509,18 +482,18 @@ function NumSlider({
 function GrassSimple({ ground, setGround }: { ground: GroundSettings; setGround: (g: GroundSettings) => void }) {
   const tier = COURSE_ART[getQuality()]
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
+    <>
       <Chips label="Mowing pattern" options={PATTERNS} value={ground.pattern} onChange={(v) => setGround({ ...ground, pattern: v })} />
-      <NumSlider label="Stripe strength" min={0} max={0.4} step={0.01} value={ground.stripeK} def={DEFAULT_GROUND.stripeK} ends={['Faint', 'Bold']} show={(v) => `${Math.round(v * 250)}%`} onChange={(v) => setGround({ ...ground, stripeK: v })} />
+      <NumSlider label="Stripe strength" min={0} max={0.4} step={0.01} value={ground.stripeK} def={DEFAULT_GROUND.stripeK} show={(v) => `${Math.round(v * 250)}%`} onChange={(v) => setGround({ ...ground, stripeK: v })} />
       <NumSlider label="Stripe width" min={2} max={12} step={0.5} value={ground.stripeW} def={DEFAULT_GROUND.stripeW} show={(v) => `${v} yd`} onChange={(v) => setGround({ ...ground, stripeW: v })} />
-      <div className="flex flex-col gap-1">
-        <label className="flex items-center gap-2 text-white/60">
-          <input type="checkbox" checked={ground.blades} onChange={(e) => setGround({ ...ground, blades: e.target.checked })} />
-          Grass blades near the camera{tier.blades === 0 && <span className="text-white/35"> (off on this PC's quality)</span>}
+      <div className="border-t border-white/10 pt-4 flex flex-col gap-4">
+        <label className="flex items-center justify-between gap-2 cursor-pointer">
+          <span>Near-camera blades{tier.blades === 0 && <span className="text-[#b5c2b8]"> (off on this PC's quality)</span>}</span>
+          <input type="checkbox" role="switch" className="sim-switch" checked={ground.blades} onChange={(e) => setGround({ ...ground, blades: e.target.checked })} />
         </label>
         <NumSlider label="Blade height" min={0.3} max={2.5} step={0.05} value={ground.bladeScale} def={DEFAULT_GROUND.bladeScale} show={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setGround({ ...ground, bladeScale: v })} />
       </div>
-    </div>
+    </>
   )
 }
 
@@ -554,7 +527,7 @@ function OwnAssets({
     <div className="flex flex-col gap-4">
       {/* Build profile */}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-white/60">Build profile</span>
+        <span>Build profile</span>
         <select
           value={profile.id}
           onChange={(e) => {
@@ -573,7 +546,7 @@ function OwnAssets({
           value={profile.name}
           onChange={(e) => setProfile({ ...profile, name: e.target.value.slice(0, 40) })}
           placeholder="Profile name"
-          className="w-40 px-2 py-1 rounded bg-forest-950 border border-gold-500/20 outline-none"
+          className="w-44 px-2.5 py-1.5 text-xs rounded-lg bg-[#101613] border border-[#4a5a50] focus:border-gold-400 outline-none"
           data-no-global-hotkeys
         />
         <Btn
@@ -601,46 +574,48 @@ function OwnAssets({
         )}
       </div>
 
-      <div className="flex rounded-lg border border-gold-500/25 overflow-hidden w-fit">
+      <div className="flex gap-6 border-b border-white/10">
         {(['trees', 'rocks'] as const).map((t) => (
           <button
             key={t}
             onClick={() => { setTab(t); setOpened({ ...opened, [t]: true }) }}
-            className={`px-4 py-1.5 ${tab === t ? 'bg-gold-500/25 text-gold-100' : 'text-white/55 hover:text-white'}`}
+            className={`px-3 pb-2.5 text-base border-b-[3px] -mb-px ${tab === t ? 'border-gold-500' : 'border-transparent text-[#b5c2b8] hover:text-white'}`}
           >
-            {t === 'trees' ? `Trees (${profile.trees.length} of ${MAX_TREE_TYPES})` : `Rocks (${profile.rocks.length} of ${MAX_ROCK_TYPES})`}
+            {t === 'trees' ? 'Trees' : 'Rocks'} <span className="ml-1.5 text-gold-400">{profile[t].length}/{t === 'trees' ? MAX_TREE_TYPES : MAX_ROCK_TYPES}</span>
           </button>
         ))}
       </div>
 
-      <SavedStrip
-        kind={tab}
-        saved={tab === 'trees' ? lib.trees : lib.rocks}
-        picked={profile[tab]}
-        max={tab === 'trees' ? MAX_TREE_TYPES : MAX_ROCK_TYPES}
-        forOptions={tab === 'trees' ? [['', 'Any tree'], ...speciesFor.map((x) => [x.key, x.name] as [string, string])] : [['', 'Any rock'], ...rocksFor.map((r) => [r, label(r)] as [string, string])]}
-        onToggle={(id) => toggle(tab, id)}
-        onFor={(id, v) => setFor(tab, id, v)}
-        onOpen={(t) => {
-          const frame = document.querySelector<HTMLIFrameElement>(`iframe[title="${tab === 'trees' ? 'Tree generator' : 'Rock generator'}"]`)
-          frame?.contentWindow?.postMessage({ sasLoadType: { base: t.base, p: t.p, name: t.name } }, '*')
-        }}
-        onDelete={(id) => { deleteType(tab, id); setLib(readLibrary()) }}
-      />
-      <div className="relative h-[640px] rounded-xl overflow-hidden border border-gold-500/15 bg-black">
-        {(['trees', 'rocks'] as const).map((t) =>
-          opened[t] ? (
-            <div key={t} className="absolute inset-0" style={{ visibility: tab === t ? 'visible' : 'hidden' }}>
-              <LabFrame page={`sim-labs/${t}/index.html?simple=1`} title={t === 'trees' ? 'Tree generator' : 'Rock generator'} active={tab === t} />
-            </div>
-          ) : null,
-        )}
+      <div className="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-4 lg:h-[680px]">
+        <SavedStrip
+          kind={tab}
+          saved={tab === 'trees' ? lib.trees : lib.rocks}
+          picked={profile[tab]}
+          max={tab === 'trees' ? MAX_TREE_TYPES : MAX_ROCK_TYPES}
+          forOptions={tab === 'trees' ? [['', 'Any tree'], ...speciesFor.map((x) => [x.key, x.name] as [string, string])] : [['', 'Any rock'], ...rocksFor.map((r) => [r, label(r)] as [string, string])]}
+          onToggle={(id) => toggle(tab, id)}
+          onFor={(id, v) => setFor(tab, id, v)}
+          onOpen={(t) => {
+            const frame = document.querySelector<HTMLIFrameElement>(`iframe[title="${tab === 'trees' ? 'Tree generator' : 'Rock generator'}"]`)
+            frame?.contentWindow?.postMessage({ sasLoadType: { base: t.base, p: t.p, name: t.name } }, '*')
+          }}
+          onDelete={(id) => { deleteType(tab, id); setLib(readLibrary()) }}
+        />
+        <div className="relative h-[640px] lg:h-full rounded-xl overflow-hidden border border-white/10 bg-black">
+          {(['trees', 'rocks'] as const).map((t) =>
+            opened[t] ? (
+              <div key={t} className="absolute inset-0" style={{ visibility: tab === t ? 'visible' : 'hidden' }}>
+                <LabFrame page={`sim-labs/${t}/index.html?simple=1`} title={t === 'trees' ? 'Tree generator' : 'Rock generator'} active={tab === t} />
+              </div>
+            ) : null,
+          )}
+        </div>
       </div>
     </div>
   )
 }
 
-/** Saved types above the generator: tick to use on this course, open one to start from it. */
+/** Saved types beside the generator: tick to use on this course, open one to start from it. */
 function SavedStrip({
   kind, saved, picked, max, forOptions, onToggle, onFor, onOpen, onDelete,
 }: {
@@ -654,26 +629,24 @@ function SavedStrip({
   onOpen: (t: { base: string; p: Record<string, number | string>; name: string }) => void
   onDelete: (id: string) => void
 }) {
-  if (saved.length === 0)
-    return (
-      <div className="rounded-xl border border-dashed border-gold-500/20 px-4 py-3 text-white/45">
-        No saved {kind} yet. Shape one below, name it under Build profile and press {kind === 'trees' ? 'Save tree' : 'Save rock'}. It shows up here.
-      </div>
-    )
+  const one = kind === 'trees' ? 'tree' : 'rock'
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="text-white/45">Saved {kind}: tick the ones to use on this course ({picked.length} of {max}), or open one in the generator to start from it.</div>
-      <div className="flex gap-2 overflow-x-auto pb-1">
+    <div className="min-h-0 flex flex-col gap-3 rounded-xl border border-white/10 bg-[#151d19] p-4">
+      <div className="text-base font-semibold">{kind === 'trees' ? 'Tree' : 'Rock'} library</div>
+      <div className="flex-1 min-h-0 max-h-[320px] lg:max-h-none overflow-y-auto flex flex-col gap-2">
+        {saved.length === 0 && <div className="text-[#b5c2b8]">No saved {kind} yet. Shape one, name it under Build profile and press Save {one}. It shows up here.</div>}
         {saved.map((t) => {
           const p = picked.find((x) => x.id === t.id)
           const full = !p && picked.length >= max
           return (
-            <div key={t.id} className={`shrink-0 w-48 rounded-xl border p-2.5 flex flex-col gap-1.5 ${p ? 'border-gold-400/60 bg-gold-500/10' : 'border-white/10 bg-forest-950/40'}`}>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" checked={!!p} disabled={full} onChange={() => onToggle(t.id)} />
-                <span className={`flex-1 min-w-0 truncate font-medium ${p ? 'text-gold-100' : 'text-white/75'}`}>{t.name}</span>
-              </label>
-              <span className="text-white/40">From {label(t.base)}</span>
+            <div key={t.id} className={`rounded-lg border bg-[#101613] p-3 flex flex-col gap-2 ${p ? 'border-gold-500' : 'border-[#34423b]'}`}>
+              <div className="flex items-start gap-2">
+                <div className="flex-1 min-w-0">
+                  <div className="truncate font-medium">{t.name}</div>
+                  <div className="text-[#b5c2b8]">From {label(t.base)}</div>
+                </div>
+                <input type="checkbox" className="sim-check" aria-label={`Use ${t.name} on this course`} title="Use it on this course" checked={!!p} disabled={full} onChange={() => onToggle(t.id)} />
+              </div>
               {p && (
                 <select value={p.for} onChange={(e) => onFor(t.id, e.target.value)} className={selectCls} title="Which trees or rocks on the course it draws">
                   {forOptions.map(([k, n]) => (
@@ -681,14 +654,15 @@ function SavedStrip({
                   ))}
                 </select>
               )}
-              <div className="flex gap-1">
-                <Btn onClick={() => onOpen(t)} title="Load it into the generator below to tweak it (save it again as a new one)">Open</Btn>
-                <Btn onClick={() => onDelete(t.id)} title="Delete from your saved list (courses already made keep it)"><Trash2 size={12} /></Btn>
+              <div className="flex gap-1.5">
+                <Btn onClick={() => onOpen(t)} title="Load it into the generator to tweak it (save it again as a new one)">Open</Btn>
+                <Btn onClick={() => onDelete(t.id)} title="Delete from your saved list (courses already made keep it)"><Trash2 size={14} /></Btn>
               </div>
             </div>
           )
         })}
       </div>
+      <div className="text-[#b5c2b8]">{picked.length} of {max} selected</div>
     </div>
   )
 }

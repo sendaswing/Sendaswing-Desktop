@@ -551,6 +551,13 @@ Core workflows the app supports:
   course. Each type stands in for one course species / rock type or for
   any (`for`); `courseArt.ts` picks one per tree by its variant. The Test
   tab keeps one section per generator (Brendan).
+  **Sim look** (Dec 11 2026, Brendan: only the UI ideas from his Course
+  Designer mockups, NO tab changes, none of its new features): the design
+  menu has a fixed header (serif name, Load code, Make course) over panels
+  Course setup / Conditions / Grass / Your own trees and rocks; panels
+  `#1c2521` on `#101613`, gold = active only. Sliders = `SimRange.tsx`,
+  switches/ticks = `.sim-ui` in globals.css; the labs get the same look from
+  `sim-labs/theme.css` + `theme.js`, loaded after each lab's own styles.
   **Course section** (`CourseSection` in `components/sim/SimView.tsx`) is the course preview:
   code box, New course (biome/mode/9-18), New day (same layout, new
   conditions), Map (`lib/sim/drawHole.ts`) or 3D (`SimScene.ts`, plain
