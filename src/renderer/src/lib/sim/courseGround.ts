@@ -1,7 +1,7 @@
 /**
  * Course ground (Dec 10 2026, Brendan: "push the grass changes as well"): the Ground lab's turf on
  * the course 3D view. CC0 photo textures with normal maps per surface, blended through soft surface
- * masks; mowing stripes along the line of play (fairway), a cross cut on greens, tee and rough
+ * masks; mowing stripes in one direction, tee to green (fairway), a cross cut on greens, tee and rough
  * cuts, raked bunkers with a damp lip, bunkers and lake beds carved down, shader water, and blade
  * grass round the camera on rough, fescue and fringe.
  *
@@ -155,50 +155,21 @@ export class CourseGround {
       return t
     }
     const u = k.groundMat.uniforms
-    for (const key of ['uMA', 'uMB', 'uMC', 'uMow']) (u[key].value as THREE.Texture | null)?.dispose()
+    for (const key of ['uMA', 'uMB', 'uMC']) (u[key].value as THREE.Texture | null)?.dispose()
     u.uMA.value = tex(A)
     u.uMB.value = tex(Bm)
     u.uMC.value = tex(C)
     k.waterMat.uniforms.uMC.value = u.uMC.value
     ;(u.uGrid.value as THREE.Vector2).set(W, H)
-    // Mowing direction: along the line of play, every 4 yards.
-    const MW = Math.ceil(W / 4)
-    const MH = Math.ceil(H / 4)
-    const mow = new Uint8Array(MW * MH * 4)
-    const P = h.path.map((p) => ({ x: p.x + S.hole.x, y: p.y + S.hole.y }))
-    for (let y = 0; y < MH; y++)
-      for (let x = 0; x < MW; x++) {
-        const px = x * 4 + 2
-        const py = y * 4 + 2
-        let best = 1e18
-        let dx = 0
-        let dy = 1
-        for (let i = 0; i < P.length - 1; i++) {
-          const a = P[i]
-          const b = P[i + 1]
-          const vx = b.x - a.x
-          const vy = b.y - a.y
-          const l2 = vx * vx + vy * vy || 1
-          const t = Math.max(0, Math.min(1, ((px - a.x) * vx + (py - a.y) * vy) / l2))
-          const qx = a.x + vx * t - px
-          const qy = a.y + vy * t - py
-          const d = qx * qx + qy * qy
-          if (d < best) {
-            best = d
-            const l = Math.sqrt(l2)
-            dx = vx / l
-            dy = vy / l
-          }
-        }
-        const o = (y * MW + x) * 4
-        mow[o] = Math.round((dx * 0.5 + 0.5) * 255)
-        mow[o + 1] = Math.round((dy * 0.5 + 0.5) * 255)
-        mow[o + 3] = 255
-      }
-    const mt = new THREE.DataTexture(mow, MW, MH, THREE.RGBAFormat)
-    mt.magFilter = mt.minFilter = THREE.LinearFilter
-    mt.needsUpdate = true
-    u.uMow.value = mt
+    // One mowing direction for the whole hole (tee to green), so the stripes never bend or leave a
+    // seam at a dogleg (Brendan, Dec 11 2026). The tee box is cut square to its own line.
+    const P = h.path
+    const heading = (a: { x: number; y: number }, b: { x: number; y: number }, out: THREE.Vector2): void => {
+      const l = Math.hypot(b.x - a.x, b.y - a.y) || 1
+      out.set((b.x - a.x) / l, (b.y - a.y) / l)
+    }
+    heading(P[0], P[P.length - 1], u.uMow.value as THREE.Vector2)
+    heading(P[0], P[1], u.uTeeDir.value as THREE.Vector2)
     // Ground height in yards, bunkers and lake beds carved down.
     const bun = k.softField(surf, W, H, 7, 1)
     const wat = k.softField(surf, W, H, WATER, 2)
@@ -323,7 +294,7 @@ export class CourseGround {
     this.clearMeshes()
     this.blades?.geometry.dispose()
     const k = this.kit
-    for (const key of ['uMA', 'uMB', 'uMC', 'uMow']) (k.groundMat.uniforms[key].value as THREE.Texture | null)?.dispose()
+    for (const key of ['uMA', 'uMB', 'uMC']) (k.groundMat.uniforms[key].value as THREE.Texture | null)?.dispose()
     ;(k.bladeMat.uniforms.uElev.value as THREE.Texture | null)?.dispose()
     k.albTex.dispose()
     k.nrmTex.dispose()

@@ -67,6 +67,10 @@ export class SimScene {
   /** A click on the ground (not a drag), in hole yards. */
   onPick: ((p: P2) => void) | null = null
   private down: { x: number; y: number } | null = null
+  // Arrow keys held down, and when the last moving frame was drawn.
+  private keys = new Set<string>()
+  private fast = false
+  private movedAt = 0
 
   constructor(private host: HTMLElement) {
     const q = qualitySpec()
@@ -112,6 +116,9 @@ export class SimScene {
     this.controls.maxPolarAngle = Math.PI * 0.495
     this.controls.addEventListener('change', () => this.invalidate())
     this.controls.addEventListener('start', () => { this.tween = null })
+    window.addEventListener('keydown', this.onKeyDown)
+    window.addEventListener('keyup', this.onKeyUp)
+    window.addEventListener('blur', this.dropKeys)
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(host)
     this.resize()
@@ -120,6 +127,9 @@ export class SimScene {
   dispose(): void {
     cancelAnimationFrame(this.raf)
     this.ro.disconnect()
+    window.removeEventListener('keydown', this.onKeyDown)
+    window.removeEventListener('keyup', this.onKeyUp)
+    window.removeEventListener('blur', this.dropKeys)
     this.controls.dispose()
     this.build++
     this.forest?.dispose()
@@ -361,6 +371,57 @@ export class SimScene {
     this.invalidate()
   }
 
+  private onKeyDown = (e: KeyboardEvent): void => {
+    this.fast = e.shiftKey
+    if (!e.key.startsWith('Arrow') || e.ctrlKey || e.altKey || e.metaKey || !this.hole) return
+    // Sliders, boxes and menus keep their own arrow keys; a hidden view doesn't move.
+    if ((e.target as HTMLElement | null)?.closest?.('input, select, textarea, [contenteditable="true"]')) return
+    if (!this.host.offsetParent || getComputedStyle(this.host).visibility === 'hidden') return
+    e.preventDefault()
+    if (this.keys.size === 0) this.movedAt = performance.now()
+    this.keys.add(e.key)
+    this.tween = null
+    this.invalidate()
+  }
+
+  private onKeyUp = (e: KeyboardEvent): void => {
+    this.fast = e.shiftKey
+    this.keys.delete(e.key)
+  }
+
+  private dropKeys = (): void => this.keys.clear()
+
+  /** Arrow keys: slide the camera and what it looks at over the ground, up = away from you. */
+  private stepMove(): boolean {
+    const h = this.hole
+    if (!h || this.keys.size === 0) return false
+    const now = performance.now()
+    const dt = Math.min(0.1, (now - this.movedAt) / 1000)
+    this.movedAt = now
+    const on = (k: string): number => (this.keys.has(k) ? 1 : 0)
+    const up = on('ArrowUp') - on('ArrowDown')
+    const side = on('ArrowRight') - on('ArrowLeft')
+    const pos = this.camera.position
+    const tgt = this.controls.target
+    // Straight down there's no "ahead": use the top of the screen instead.
+    const f = this.camera.getWorldDirection(new THREE.Vector3()).setY(0)
+    if (f.length() < 0.2) f.setFromMatrixColumn(this.camera.matrixWorld, 1).setY(0)
+    f.normalize()
+    const move = new THREE.Vector3(f.x * up - f.z * side, 0, f.z * up + f.x * side)
+    if (move.lengthSq() === 0) return true
+    // Faster from higher up, so it feels the same at every height.
+    const height = Math.max(0, pos.y - this.groundAt(pos.x, pos.z))
+    move.normalize().multiplyScalar(dt * Math.max(18, height * 0.5) * (this.fast ? 3 : 1))
+    const x = Math.max(0, Math.min(h.surround.width, tgt.x + move.x))
+    const z = Math.max(0, Math.min(h.surround.height, tgt.z + move.z))
+    move.set(x - tgt.x, 0, z - tgt.z)
+    // Near the ground, ride up and down with the hills.
+    if (height < 40) move.y = this.groundAt(pos.x + move.x, pos.z + move.z) - this.groundAt(pos.x, pos.z)
+    pos.add(move)
+    tgt.add(move)
+    return true
+  }
+
   private stepAnim(): boolean {
     const a = this.anim
     if (!a || a.pts.length === 0) return false
@@ -434,6 +495,7 @@ export class SimScene {
       if (t >= 1) this.tween = null
       else busy = true
     }
+    if (this.stepMove()) busy = true
     if (this.stepAnim()) busy = true
     // Keep the ball visible from far away (a real ball is a few pixels at 100 yards).
     if (this.play.visible) this.ballMesh.scale.setScalar(Math.max(1, this.camera.position.distanceTo(this.ballMesh.position) / 25))

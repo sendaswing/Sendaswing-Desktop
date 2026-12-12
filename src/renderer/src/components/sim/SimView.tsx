@@ -366,7 +366,7 @@ function CourseSection({ active }: { active: boolean }) {
                   {c.label}
                 </button>
               ))}
-              <span className="text-[10px] text-white/45 px-1 self-center">C = next camera</span>
+              <span className="text-[10px] text-white/45 px-1 self-center">Arrow keys = move (Shift = faster) · C = next camera</span>
             </div>
           )}
         </div>

@@ -496,7 +496,9 @@ Core workflows the app supports:
   course.
   **Course ground** (Dec 10 2026, Brendan): `lib/sim/courseGround.ts` puts
   the Ground lab's turf on the 3D course (CC0 photo textures + normal maps
-  per surface, mowing stripes along the line of play, green cross cut,
+  per surface, mowing stripes, green cross cut,
+  one mowing direction
+  per hole, tee to green, so no seam at doglegs (`uMow`; tee box `uTeeDir`),
   raked bunkers with a lip, bunkers and lake beds carved down, shader water,
   blade grass round the camera on rough/fescue/fringe). Shaders, slot
   presets and texture loader come from the lab itself (`kit/groundGen.js`,
@@ -553,7 +555,8 @@ Core workflows the app supports:
   code box, New course (biome/mode/9-18), New day (same layout, new
   conditions), Map (`lib/sim/drawHole.ts`) or 3D (`SimScene.ts`, plain
   three.js, lazy loaded, render on demand; cameras in `simCameras.ts`:
-  Player, Landing 45°, Green, Overhead, Free; C cycles), both filling the
+  Player, Landing 45°, Green, Overhead, Free; C cycles; arrow keys move,
+  Shift = faster, `stepMove`, also in Quickplay), both filling the
   view with the scenery. Right panel: Hole & day facts, and a deliberately
   plain Tuning panel (seeds, every course + day setting, every tuning knob;
   saved in localStorage `sas-sim-tuning`). Holes are made in a Web Worker

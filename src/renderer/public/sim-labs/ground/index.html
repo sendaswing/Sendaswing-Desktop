@@ -198,14 +198,14 @@ void weights(vec2 p,out float w[${NS}]){
   s=max(s,1e-5);for(int i=0;i<${NS};i++)w[i]/=s;
 }`;
 const groundMat=new THREE.ShaderMaterial({
-  uniforms:{uMA:{value:null},uMB:{value:null},uMC:{value:null},uMow:{value:null},uGrid:{value:new THREE.Vector2(1,1)},uAlb:{value:albTex},uNrm:{value:nrmTex},
+  uniforms:{uMA:{value:null},uMB:{value:null},uMC:{value:null},uMow:{value:new THREE.Vector2(0,1)},uTeeDir:{value:new THREE.Vector2(0,1)},uGrid:{value:new THREE.Vector2(1,1)},uAlb:{value:albTex},uNrm:{value:nrmTex},
     uRep:{value:new Array(NS).fill(3)},uTint:{value:Array.from({length:NS},()=>new THREE.Color(1,1,1))},uFlat:{value:Array.from({length:NS},()=>new THREE.Color())},
     uSun:{value:SUN},uSunCol:{value:new THREE.Color(1.9,1.8,1.6)},uSky:{value:new THREE.Color(.55,.65,.8)},uGnd:{value:new THREE.Color(.25,.24,.18)},
     uFog:{value:new THREE.Color()},uFogR:{value:new THREE.Vector2(500,2400)},uSharp:{value:5},uWarp:{value:.6},uStripeW:{value:6},uStripeK:{value:.16},uGreenW:{value:1.2},
     uPattern:{value:0},uMode:{value:0},uNormK:{value:1},uTime:{value:0}},
   vertexShader:`varying vec3 vW;varying vec3 vN;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=normal;gl_Position=projectionMatrix*viewMatrix*w;}`,
   fragmentShader:`precision highp float;precision highp sampler2DArray;
-  uniform sampler2DArray uAlb,uNrm;uniform sampler2D uMow;uniform float uRep[${NS}];uniform vec3 uTint[${NS}],uFlat[${NS}];
+  uniform sampler2DArray uAlb,uNrm;uniform vec2 uMow,uTeeDir;uniform float uRep[${NS}];uniform vec3 uTint[${NS}],uFlat[${NS}];
   uniform vec3 uSun,uSunCol,uSky,uGnd,uFog;uniform vec2 uFogR;uniform float uStripeW,uStripeK,uGreenW,uPattern,uMode,uNormK;
   varying vec3 vW;varying vec3 vN;
   ${NOISE}${MASKS}
@@ -215,7 +215,7 @@ const groundMat=new THREE.ShaderMaterial({
     vec2 p=vW.xz;float w[${NS}];weights(p,w);
     vec3 V=normalize(cameraPosition-vW);vec3 N0=normalize(vN);
     vec2 v2=V.xz+uSun.xz*.4;v2=normalize(v2+vec2(1e-4));
-    vec2 md=texture(uMow,(p+.5)/uGrid).rg*2.-1.;md=normalize(md+vec2(1e-4,0));vec2 mp=vec2(-md.y,md.x);
+    vec2 md=normalize(uMow);vec2 mp=vec2(-md.y,md.x);
     vec2 dx=dFdx(p),dy=dFdy(p);
     vec3 alb=vec3(0),nt=vec3(0,0,1);
     float dist=length(cameraPosition-vW);
@@ -237,7 +237,7 @@ const groundMat=new THREE.ShaderMaterial({
           else if(uPattern<1.5){vec2 a=normalize(md+mp),b=normalize(md-mp);e=.5*(stripe(p,a,uStripeW,v2)+stripe(p,b,uStripeW,v2));}
           else if(uPattern<2.5)e=.5*(stripe(p,md,uStripeW,v2)+stripe(p,mp,uStripeW,v2));}
         else if(k==1)e=.5*(stripe(p,md,uGreenW,v2)+stripe(p,mp,uGreenW,v2));
-        else if(k==3)e=stripe(p,mp,1.6,v2);
+        else if(k==3)e=stripe(p,vec2(-uTeeDir.y,uTeeDir.x),1.6,v2);
         else if(k==4)e=.35*stripe(p,md,3.,v2);
         else if(k==6){float rk=sin(dot(p,mp)*25.+vn(p*.6)*5.);n.xy+=vec2(mp.x,mp.y)*rk*.35;c*=1.+.05*rk;}
         c*=1.+uStripeK*e;
@@ -371,15 +371,9 @@ function buildHole(){
   for(const k of ['uMA','uMB','uMC'])groundMat.uniforms[k].value?.dispose();
   groundMat.uniforms.uMA.value=tex(A);groundMat.uniforms.uMB.value=tex(Bm);groundMat.uniforms.uMC.value=tex(C);waterMat.uniforms.uMC.value=groundMat.uniforms.uMC.value;
   groundMat.uniforms.uGrid.value.set(W,Hh);
-  // mow direction from the line of play, every 4 yards
-  const MW=Math.ceil(W/4),MH=Math.ceil(Hh/4),mow=new Uint8Array(MW*MH*4);
-  const P=H.path.map(p=>({x:p.x+H.hole.x,y:p.y+H.hole.y}));
-  for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const px=x*4+2,py=y*4+2;let best=1e18,dx=0,dy=1;
-    for(let i=0;i<P.length-1;i++){const a=P[i],b=P[i+1],vx=b.x-a.x,vy=b.y-a.y,l2=vx*vx+vy*vy||1;const t=Math.max(0,Math.min(1,((px-a.x)*vx+(py-a.y)*vy)/l2));const qx=a.x+vx*t-px,qy=a.y+vy*t-py,d=qx*qx+qy*qy;if(d<best){best=d;const l=Math.sqrt(l2);dx=vx/l;dy=vy/l}}
-    const o=(y*MW+x)*4;mow[o]=Math.round((dx*.5+.5)*255);mow[o+1]=Math.round((dy*.5+.5)*255);mow[o+3]=255}
-  groundMat.uniforms.uMow.value?.dispose();
-  const mt=new THREE.DataTexture(mow,MW,MH,THREE.RGBAFormat);mt.magFilter=mt.minFilter=THREE.LinearFilter;mt.needsUpdate=true;
-  groundMat.uniforms.uMow.value=mt;
+  // One mowing direction for the whole hole (tee to green), so stripes never bend or seam at a dogleg; the tee box keeps its own line.
+  const P=H.path,Pe=P[P.length-1],mv=(a,b,u)=>{const l=Math.hypot(b.x-a.x,b.y-a.y)||1;u.value.set((b.x-a.x)/l,(b.y-a.y)/l)};
+  mv(P[0],Pe,groundMat.uniforms.uMow);mv(P[0],P[1],groundMat.uniforms.uTeeDir);
   // ground height, yards, with bunkers and water beds carved down
   const bun=softField(surf,W,Hh,7,1),wat=softField(surf,W,Hh,8,2);
   elevY=new Float32Array(W*Hh);

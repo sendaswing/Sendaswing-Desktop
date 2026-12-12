@@ -126,6 +126,8 @@ export function QuickplayView({ onBack }: { onBack: () => void }) {
       alive = false
       scene.current?.dispose()
       scene.current = null
+      setReady(false)
+      setReady(false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -133,7 +135,7 @@ export function QuickplayView({ onBack }: { onBack: () => void }) {
   // A new hole: ball on the tee.
   useEffect(() => {
     if (!ready || !hole) return
-    scene.current!.setHole(hole, true, look)
+    scene.current?.setHole(hole, true, look)
     const c = clubFor(hole.par === 3 ? hole.yards : Math.min(hole.yards, 280))
     setBall(hole.tee)
     setClub(c)
@@ -146,16 +148,16 @@ export function QuickplayView({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     if (!ready) return
-    scene.current!.setPlay(ball, holed || flying ? null : aim)
+    scene.current?.setPlay(ball, holed || flying ? null : aim)
   }, [ready, ball, aim, holed, flying])
   useEffect(() => {
-    if (ready && hole && ball) scene.current!.setCamera(camera)
+    if (ready && hole && ball) scene.current?.setCamera(camera)
     // Re-frame when the ball moves (the Player camera sits behind it).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, camera, hole, ball && Math.round(ball.x), ball && Math.round(ball.y)])
   useEffect(() => {
     if (!ready) return
-    scene.current!.onPick = (p) => !flying && !holed && setAim(p)
+    if (scene.current) scene.current.onPick = (p) => !flying && !holed && setAim(p)
   }, [ready, flying, holed])
 
   const lie = hole && ball ? surfaceAt(hole, ball.x, ball.y) : Surface.Tee
@@ -186,17 +188,18 @@ export function QuickplayView({ onBack }: { onBack: () => void }) {
   )
 
   const swing = (): void => {
-    if (!hole || !ball || !aim || flying || holed) return
+    const view = scene.current
+    if (!view || !hole || !ball || !aim || flying || holed) return
     const roll = forced ?? rollD20()
     const target = Math.max(5, toAim)
     const d20 = makeD20Shot({ club, target, roll, seed: randomSeed() })
     if (!d20) return
-    const shot = playShot(hole, scene.current!.groundHole, ball, aim, d20, randomSeed())
+    const shot = playShot(hole, view.groundHole, ball, aim, d20, randomSeed())
     const from = ball
     setFlying(true)
     const aimed = aim
     setLast({ roll, d20, shot: null, from, aim: aimed })
-    scene.current!.showShot({ path: shot.path, roll: shot.roll, flightSeconds: d20.flight.time }, () => {
+    view.showShot({ path: shot.path, roll: shot.roll, flightSeconds: d20.flight.time }, () => {
       const penalty = shot.penalty !== null
       const next = shot.penalty === 'out' ? from : shot.penalty === 'water' ? shot.lastDry : shot.rest
       if (dist(shot.rest, hole.pin) < 0.12 && !penalty) {
@@ -256,7 +259,7 @@ export function QuickplayView({ onBack }: { onBack: () => void }) {
             <button key={c} onClick={() => setCamera(c)} className={`px-2.5 py-1.5 rounded-lg text-xs capitalize ${camera === c ? 'bg-gold-500/80 text-forest-950' : 'bg-black/45 hover:bg-black/60'}`}>{c}</button>
           ))}
         </div>
-        {hole && !flying && !holed && <div className="absolute bottom-3 left-3 px-3 py-1.5 rounded-lg bg-black/45 text-xs text-white/70">Click the ground to aim · drag to look around</div>}
+        {hole && !flying && !holed && <div className="absolute bottom-3 left-3 px-3 py-1.5 rounded-lg bg-black/45 text-xs text-white/70">Click the ground to aim · drag to look around · arrow keys to move</div>}
       </div>
 
       <aside className="w-[340px] shrink-0 border-l border-gold-500/15 overflow-auto p-4 flex flex-col gap-4">
