@@ -143,7 +143,7 @@ export class SimScene {
     this.renderer.domElement.remove()
   }
 
-  setHole(h: HoleView, trees: boolean, look?: CourseLook): void {
+  setHole(h: HoleView, trees: boolean, look?: CourseLook, keepView = false): void {
     const token = ++this.build
     this.trees = trees
     if (look) this.look = look
@@ -163,7 +163,7 @@ export class SimScene {
     ;(this.scene.background as THREE.Color).copy(this.ground.sky.hor)
     ;(this.scene.fog as THREE.Fog).color.copy(this.ground.sky.hor)
     this.world.add(this.buildMarkers(h))
-    this.setCamera(this.preset, false)
+    if (!keepView) this.setCamera(this.preset, false)
     void this.buildArt(h, trees, token)
   }
 
@@ -199,7 +199,7 @@ export class SimScene {
 
   /** Grass sliders (Test tab). Bunker / lake depth reshapes the ground, so everything is re-seated. */
   setGround(g: GroundSettings): void {
-    if (this.ground.apply(g) && this.hole) this.setHole(this.hole, this.trees)
+    if (this.ground.apply(g) && this.hole) this.setHole(this.hole, this.trees, undefined, true)
     this.invalidate()
   }
 

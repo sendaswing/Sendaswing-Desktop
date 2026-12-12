@@ -740,7 +740,7 @@ function HoleMap({ hole, trees, features }: { hole: HoleView; trees: boolean; fe
 }
 
 /** three.js view; the scene (and three.js itself) loads only when 3D is first opened. */
-function Hole3D({ hole, trees, camera, ground, look, windMph }: { hole: HoleView; trees: boolean; camera: SimCamera; ground: GroundSettings; look: CourseLook; windMph: number }) {
+export function Hole3D({ hole, trees, camera, ground, look, windMph }: { hole: HoleView; trees: boolean; camera: SimCamera; ground: GroundSettings; look: CourseLook; windMph: number }) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<SimScene | null>(null)
   const [ready, setReady] = useState(false)

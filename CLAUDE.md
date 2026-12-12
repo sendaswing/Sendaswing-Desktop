@@ -553,8 +553,13 @@ Core workflows the app supports:
   tab keeps one section per generator (Brendan).
   **Sim look** (Dec 11 2026, Brendan: only the UI ideas from his Course
   Designer mockups, NO tab changes, none of its new features): the design
-  menu has a fixed header (serif name, Load code, Make course) over panels
-  Course setup / Conditions / Grass / Your own trees and rocks; panels
+  menu has a fixed header (serif name, Load code, Make course) over three
+  PAGES (Brendan, later the same day): 1 Course (setup, layout, conditions),
+  2 Trees and rocks (the labs; ticking a saved type switches "use my own"
+  on), 3 Grass (sliders beside the course's own holes in 3D,
+  `LiveHole.tsx`: grass changes show at once, a new seed or layout setting
+  rebuilds the hole). **Randomize** on every page = a new LAYOUT SEED only;
+  it must never touch another setting. Pages stay mounted (`invisible`); panels
   `#1c2521` on `#101613`, gold = active only. Sliders = `SimRange.tsx`,
   switches/ticks = `.sim-ui` in globals.css; the labs get the same look from
   `sim-labs/theme.css` + `theme.js`, loaded after each lab's own styles.

@@ -18,15 +18,18 @@ import {
   LIBRARY_KEYS, deleteProfile, deleteType, newId, profileLook, readLibrary, readProfiles, saveProfile,
 } from '../../lib/sim/buildLibrary'
 import type { BuildLibrary, BuildProfile, ProfileType } from '../../lib/sim/buildLibrary'
+import { LiveHole } from './LiveHole'
 import { SimRange } from './SimRange'
-import { Btn, DaySliders, GrassPanel, LabFrame, SECTION_KEY, SIM_CODE_KEY, SeedRow, Section, randomSeed, selectCls } from './SimView'
+import { Btn, DaySliders, GrassPanel, LabFrame, SECTION_KEY, SIM_CODE_KEY, SeedRow, Section, hex, randomSeed, selectCls } from './SimView'
 
 /**
- * Course design menu (Dec 10 2026, Brendan; second pass the same day). One menu in sections:
- * Course, Conditions, Grass and (optional) Your own trees and rocks. Each section shows the few
- * sliders most people want and folds the rest away under "More". Make course turns it all into ONE
- * locked course code (courseCode.ts): layout, tuning, day, grass and tree/rock types, so anyone
- * with the code gets the same course. Editing = load a code, change it, make a new code.
+ * Course design menu (Dec 10 2026, Brendan; three pages since Dec 11): 1 Course (setup, layout,
+ * conditions), 2 Trees and rocks (the generators, optional), 3 Grass (sliders beside this course's
+ * own holes in 3D, LiveHole). Each panel shows the few sliders most people want and folds the rest
+ * away under "More". Randomize (on every page) rolls a new LAYOUT SEED and touches nothing else.
+ * Make course turns it all into ONE locked course code (courseCode.ts): layout, tuning, day, grass
+ * and tree/rock types, so anyone with the code gets the same course. Editing = load a code, change
+ * it, make a new code.
  * Look (Dec 11 2026, from Brendan's Course Designer mockups; look only, no new features): name, code
  * and Make course in a header that stays put, dark panels (#1c2521 on #101613), gold for active
  * controls, the type library beside the generator. Slider and switch styles: .sim-ui in globals.css.
@@ -44,6 +47,13 @@ const setup = (low: string, high: string): Step[] => [[1, low], [0, 'Default'], 
 const CHARACTER = ['Balanced', 'Open, running', 'Strategic', 'Demanding']
 // The tuning numbers that have their own easy slider.
 const EASY_TUNING: (keyof GenTuning)[] = ['fairwayWidth', 'greenSize', 'doglegScale']
+
+type Page = 'course' | 'assets' | 'grass'
+const PAGES: { id: Page; label: string }[] = [
+  { id: 'course', label: 'Course' },
+  { id: 'assets', label: 'Trees and rocks' },
+  { id: 'grass', label: 'Grass' },
+]
 
 const emptyProfile = (): BuildProfile => ({ id: '', name: '', trees: [], rocks: [], ground: {} })
 
@@ -64,6 +74,13 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
   // null = the layout's own default name (it follows the layout seed and biome).
   const [name, setName] = useState<string | null>(null)
   const [askBiome, setAskBiome] = useState<BiomeId | null>(null)
+  // A page loads the first time it's opened, then stays (hidden), so nothing is lost going back and forth.
+  const [page, setPage] = useState<Page>('course')
+  const [opened, setOpened] = useState<Partial<Record<Page, boolean>>>({})
+  const goTo = (p: Page): void => {
+    setPage(p)
+    setOpened((o) => ({ ...o, [p]: true }))
+  }
 
   // The labs save into the same storage: keep the lists fresh.
   useEffect(() => {
@@ -245,109 +262,134 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
         )}
       </header>
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-5">
-        <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4 items-start">
-          {/* ---------------- Course setup ---------------- */}
-          <Card title="Course setup" tall>
-            <Field label="Holes">
-              <Segmented label="Holes" options={['9', '18']} value={design.count === 9 ? 0 : 1} onChange={(v) => change({ count: v === 0 ? 9 : 18 })} />
-            </Field>
-            <Field label="Format">
-              <Segmented label="Format" options={['Par 3', 'Normal', 'Championship']} value={[1, 0, 2].indexOf(design.mode)} onChange={(v) => change({ mode: [1, 0, 2][v] as CourseMode })} />
-            </Field>
-            <Field label="Biome">
-              <Segmented label="Biome" options={DESIGN_BIOMES.map((b) => BIOME_NAMES[b])} value={DESIGN_BIOMES.indexOf(design.biome)} onChange={(i) => pickBiome(DESIGN_BIOMES[i] as BiomeId)} />
-            </Field>
-            {askBiome !== null && (
-              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gold-500/60 bg-gold-500/10 px-3 py-2">
-                <span className="flex-1 min-w-[200px]">
-                  Switch to {BIOME_NAMES[askBiome]}? That puts the course, conditions and grass settings back to {BIOME_NAMES[askBiome]}'s defaults. Your name, holes, type and seeds stay.
-                </span>
-                <Btn primary onClick={() => switchBiome(askBiome)}>Switch and reset</Btn>
-                <Btn onClick={() => setAskBiome(null)}>Cancel</Btn>
-              </div>
-            )}
-            <div className="border-t border-white/10 pt-4 flex flex-col gap-4">
-              <h3 className="text-base font-semibold">Layout</h3>
+      {/* ---------------- Pages, and the Randomizer (a new layout seed, nothing else) ---------------- */}
+      <nav className="shrink-0 flex flex-wrap items-center gap-x-6 gap-y-2 px-6 border-b border-white/10" aria-label="Course design pages">
+        <div className="flex gap-2">
+          {PAGES.map((p, i) => (
+            <button
+              key={p.id}
+              onClick={() => goTo(p.id)}
+              aria-current={page === p.id ? 'page' : undefined}
+              className={`px-4 pt-3 pb-2.5 text-base border-b-[3px] -mb-px ${page === p.id ? 'border-gold-500 font-semibold' : 'border-transparent text-[#b5c2b8] hover:text-white'}`}
+            >
+              <span className="text-gold-500 mr-2">{i + 1}</span>{p.label}
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto flex items-center gap-3 py-2">
+          <span className="text-[#b5c2b8]">Seed <span className="font-mono text-[#f4efdf]">{hex(design.seed)}</span></span>
+          <button
+            onClick={() => change({ seed: randomSeed() })}
+            title="Rolls a new layout seed. Every setting and slider stays where it is."
+            className="h-9 px-4 rounded-lg border border-gold-500 font-medium hover:bg-gold-500/10 flex items-center gap-2"
+          >
+            <Shuffle size={15} /> Randomize
+          </button>
+        </div>
+      </nav>
+
+      <div className="relative flex-1 min-h-0">
+        {/* ---------------- Page 1: course setup, layout, conditions ---------------- */}
+        <div className={`absolute inset-0 overflow-y-auto p-5 ${page === 'course' ? '' : 'invisible'}`}>
+          <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4 items-start">
+            <Card title="Course setup">
+              <Field label="Holes">
+                <Segmented label="Holes" options={['9', '18']} value={design.count === 9 ? 0 : 1} onChange={(v) => change({ count: v === 0 ? 9 : 18 })} />
+              </Field>
+              <Field label="Format">
+                <Segmented label="Format" options={['Par 3', 'Normal', 'Championship']} value={[1, 0, 2].indexOf(design.mode)} onChange={(v) => change({ mode: [1, 0, 2][v] as CourseMode })} />
+              </Field>
+              <Field label="Biome">
+                <Segmented label="Biome" options={DESIGN_BIOMES.map((b) => BIOME_NAMES[b])} value={DESIGN_BIOMES.indexOf(design.biome)} onChange={(i) => pickBiome(DESIGN_BIOMES[i] as BiomeId)} />
+              </Field>
+              {askBiome !== null && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gold-500/60 bg-gold-500/10 px-3 py-2">
+                  <span className="flex-1 min-w-[200px]">
+                    Switch to {BIOME_NAMES[askBiome]}? That puts the course, conditions and grass settings back to {BIOME_NAMES[askBiome]}'s defaults. Your name, holes, type and seeds stay.
+                  </span>
+                  <Btn primary onClick={() => switchBiome(askBiome)}>Switch and reset</Btn>
+                  <Btn onClick={() => setAskBiome(null)}>Cancel</Btn>
+                </div>
+              )}
+            </Card>
+
+            <Card title="Layout" tall>
               <StepSlider label="Hole length" steps={LENGTH} value={design.length} onChange={(v) => change({ length: v as DesignSettings['length'] })} />
               <NumSlider label="Fairway width" min={0.5} max={1.8} step={0.05} value={tuning.fairwayWidth} def={1} show={(v) => `${Math.round(v * 100)}%`} onChange={(v) => tune({ fairwayWidth: v })} />
               <NumSlider label="Green size" min={0.6} max={1.6} step={0.05} value={tuning.greenSize} def={1} show={(v) => `${Math.round(v * 100)}%`} onChange={(v) => tune({ greenSize: v })} />
               <NumSlider label="Doglegs" min={0} max={2} step={0.05} value={tuning.doglegScale} def={DEFAULT_TUNING.doglegScale} show={(v) => (v === 0 ? 'None' : `${Math.round((v / DEFAULT_TUNING.doglegScale) * 100)}%`)} onChange={(v) => tune({ doglegScale: v })} />
-            </div>
-            <More label="More settings" count={customTuning - easyMoved} action={<Btn onClick={() => change({ seed: randomSeed() })} title="Same settings, a different layout"><Shuffle size={14} /> New layout</Btn>}>
-              <Chips label="Character" options={CHARACTER} value={design.character} onChange={(v) => change({ character: v as DesignSettings['character'] })} />
-              <StepSlider label="Terrain" steps={TERRAIN} value={design.terrain} onChange={(v) => change({ terrain: v as DesignSettings['terrain'] })} />
-              <StepSlider label="Water" steps={AMOUNT} value={design.water} onChange={(v) => change({ water: v as DesignSettings['water'] })} />
-              <StepSlider label="Sand" steps={AMOUNT} value={design.sand} onChange={(v) => change({ sand: v as DesignSettings['sand'] })} />
-              <StepSlider label="Trees" steps={AMOUNT} value={design.trees} onChange={(v) => change({ trees: v as DesignSettings['trees'] })} />
-              <StepSlider label="Island greens" steps={ISLANDS} value={design.islands} onChange={(v) => change({ islands: v as DesignSettings['islands'] })} />
-              {tuningGroups.map((g) => (
-                <Section key={g} title={g}>
-                  <div className="flex flex-col gap-3">
-                    {TUNING_KNOBS.filter((k) => k.group === g && !EASY_TUNING.includes(k.key)).map((k) => (
-                      <NumSlider key={k.key} label={k.label} min={k.min} max={k.max} step={k.step} value={tuning[k.key]} def={DEFAULT_TUNING[k.key]} onChange={(v) => tune({ [k.key]: v })} />
-                    ))}
-                  </div>
+              <More label="More layout settings" count={customTuning - easyMoved}>
+                <Chips label="Character" options={CHARACTER} value={design.character} onChange={(v) => change({ character: v as DesignSettings['character'] })} />
+                <StepSlider label="Terrain" steps={TERRAIN} value={design.terrain} onChange={(v) => change({ terrain: v as DesignSettings['terrain'] })} />
+                <StepSlider label="Water" steps={AMOUNT} value={design.water} onChange={(v) => change({ water: v as DesignSettings['water'] })} />
+                <StepSlider label="Sand" steps={AMOUNT} value={design.sand} onChange={(v) => change({ sand: v as DesignSettings['sand'] })} />
+                <StepSlider label="Trees" steps={AMOUNT} value={design.trees} onChange={(v) => change({ trees: v as DesignSettings['trees'] })} />
+                <StepSlider label="Island greens" steps={ISLANDS} value={design.islands} onChange={(v) => change({ islands: v as DesignSettings['islands'] })} />
+                {tuningGroups.map((g) => (
+                  <Section key={g} title={g}>
+                    <div className="flex flex-col gap-3">
+                      {TUNING_KNOBS.filter((k) => k.group === g && !EASY_TUNING.includes(k.key)).map((k) => (
+                        <NumSlider key={k.key} label={k.label} min={k.min} max={k.max} step={k.step} value={tuning[k.key]} def={DEFAULT_TUNING[k.key]} onChange={(v) => tune({ [k.key]: v })} />
+                      ))}
+                    </div>
+                  </Section>
+                ))}
+                <Section title="Seeds">
+                  <SeedRow label="Layout" value={design.seed} onChange={(v) => change({ seed: v })} />
+                  <SeedRow label="Day" value={design.conditionsSeed} onChange={(v) => change({ conditionsSeed: v })} />
                 </Section>
-              ))}
-              <Section title="Seeds">
-                <SeedRow label="Layout" value={design.seed} onChange={(v) => change({ seed: v })} />
-                <SeedRow label="Day" value={design.conditionsSeed} onChange={(v) => change({ conditionsSeed: v })} />
-              </Section>
-              <div>
-                <Btn onClick={() => { setTuning({ ...DEFAULT_TUNING }); dirty() }}><RotateCcw size={14} /> Course sliders back to default</Btn>
-              </div>
-            </More>
-          </Card>
+                <div>
+                  <Btn onClick={() => { setTuning({ ...DEFAULT_TUNING }); dirty() }}><RotateCcw size={14} /> Course sliders back to default</Btn>
+                </div>
+              </More>
+            </Card>
 
-          {/* ---------------- Conditions ---------------- */}
-          <Card title="Conditions">
-            <StepSlider label="Firmness" steps={setup('Softer', 'Firmer')} value={design.firmness} onChange={(v) => change({ firmness: v as DesignSettings['firmness'] })} />
-            <StepSlider label="Green speed" steps={setup('Slower', 'Faster')} value={design.speed} onChange={(v) => change({ speed: v as DesignSettings['speed'] })} />
-            <StepSlider label="Wind" steps={setup('Calmer', 'Windier')} value={design.wind} onChange={(v) => change({ wind: v as DesignSettings['wind'] })} />
-            <More label="More conditions" count={handDay} action={<Btn onClick={() => { change({ conditionsSeed: randomSeed() }); setDay({}) }} title="Same course, a different day"><Shuffle size={14} /> New day</Btn>}>
-              <StepSlider label="Pins" steps={setup('Easier', 'Harder')} value={design.pins} onChange={(v) => change({ pins: v as DesignSettings['pins'] })} />
-              <StepSlider label="Fairway grass" steps={setup('Shorter', 'Longer')} value={design.grass} onChange={(v) => change({ grass: v as DesignSettings['grass'] })} />
-              <StepSlider label="Rough" steps={setup('Shorter', 'Longer')} value={design.rough} onChange={(v) => change({ rough: v as DesignSettings['rough'] })} />
-              <StepSlider label="Moisture" steps={setup('Drier', 'Wetter')} value={design.moisture} onChange={(v) => change({ moisture: v as DesignSettings['moisture'] })} />
-              <DaySliders rolled={null} day={day} setDay={(d) => { setDay(d); dirty() }} />
-            </More>
-          </Card>
-
-          {/* ---------------- Grass ---------------- */}
-          <Card
-            title="Grass"
-            right={groundChanged > 0 ? <Btn onClick={() => { setGround(groundFromBag({})); dirty() }}><RotateCcw size={14} /> Default grass</Btn> : <span className="text-[#b5c2b8]">Default</span>}
-          >
-            <GrassSimple ground={ground} setGround={(g) => { setGround(g); dirty() }} />
-            <More label="More grass settings" count={groundChanged}>
-              <GrassPanel ground={ground} setGround={(g) => { setGround(g); dirty() }} />
-            </More>
-          </Card>
-
-          {/* ---------------- Own trees and rocks ---------------- */}
-          <Card
-            wide
-            title="Your own trees and rocks"
-            right={
-              <label className="flex items-center gap-3 cursor-pointer whitespace-nowrap">
-                {ownAssets ? 'Use my own' : <span className="text-[#b5c2b8]">Biome default</span>}
-                <input type="checkbox" role="switch" aria-label="Use my own trees and rocks" className="sim-switch" checked={ownAssets} onChange={(e) => { setOwnAssets(e.target.checked); dirty() }} />
-              </label>
-            }
-          >
-            {ownAssets ? (
-              <OwnAssets
-                biome={design.biome} lib={lib} setLib={setLib} profile={profile}
-                setProfile={(p) => { setProfile(p); dirty() }}
-                profiles={profiles} setProfiles={setProfiles}
-                ground={ground} setGround={(g) => { setGround(g); dirty() }}
-              />
-            ) : (
-              <div className="text-[#b5c2b8]">Optional. Switch it on to shape your own with the generators and pick up to {MAX_TREE_TYPES} tree types and {MAX_ROCK_TYPES} rock types for this course.</div>
-            )}
-          </Card>
+            <Card title="Conditions">
+              <StepSlider label="Firmness" steps={setup('Softer', 'Firmer')} value={design.firmness} onChange={(v) => change({ firmness: v as DesignSettings['firmness'] })} />
+              <StepSlider label="Green speed" steps={setup('Slower', 'Faster')} value={design.speed} onChange={(v) => change({ speed: v as DesignSettings['speed'] })} />
+              <StepSlider label="Wind" steps={setup('Calmer', 'Windier')} value={design.wind} onChange={(v) => change({ wind: v as DesignSettings['wind'] })} />
+              <More label="More conditions" count={handDay} action={<Btn onClick={() => { change({ conditionsSeed: randomSeed() }); setDay({}) }} title="Same course, a different day"><Shuffle size={14} /> New day</Btn>}>
+                <StepSlider label="Pins" steps={setup('Easier', 'Harder')} value={design.pins} onChange={(v) => change({ pins: v as DesignSettings['pins'] })} />
+                <StepSlider label="Fairway grass" steps={setup('Shorter', 'Longer')} value={design.grass} onChange={(v) => change({ grass: v as DesignSettings['grass'] })} />
+                <StepSlider label="Rough" steps={setup('Shorter', 'Longer')} value={design.rough} onChange={(v) => change({ rough: v as DesignSettings['rough'] })} />
+                <StepSlider label="Moisture" steps={setup('Drier', 'Wetter')} value={design.moisture} onChange={(v) => change({ moisture: v as DesignSettings['moisture'] })} />
+                <DaySliders rolled={null} day={day} setDay={(d) => { setDay(d); dirty() }} />
+              </More>
+            </Card>
+          </div>
         </div>
+
+        {/* ---------------- Page 2: the tree and rock generators ---------------- */}
+        {opened.assets && (
+          <div className={`absolute inset-0 overflow-y-auto p-5 ${page === 'assets' ? '' : 'invisible'}`}>
+            <OwnAssets
+              active={page === 'assets'}
+              inUse={ownAssets} setInUse={(v) => { setOwnAssets(v); dirty() }}
+              biome={design.biome} lib={lib} setLib={setLib} profile={profile}
+              setProfile={(p) => { setProfile(p); dirty() }}
+              profiles={profiles} setProfiles={setProfiles}
+              ground={ground} setGround={(g) => { setGround(g); dirty() }}
+            />
+          </div>
+        )}
+
+        {/* ---------------- Page 3: grass, shown live on this course's own holes ---------------- */}
+        {opened.grass && (
+          <div className={`absolute inset-0 p-5 grid grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_400px] grid-rows-[minmax(0,1fr)] gap-4 ${page === 'grass' ? '' : 'invisible'}`}>
+            <LiveHole design={design} tuning={tuning} day={day} ground={ground} look={look} active={page === 'grass'} />
+            <div className="min-h-0 overflow-y-auto">
+              <Card
+                title="Grass"
+                right={groundChanged > 0 ? <Btn onClick={() => { setGround(groundFromBag({})); dirty() }}><RotateCcw size={14} /> Default grass</Btn> : <span className="text-[#b5c2b8]">Default</span>}
+              >
+                <GrassSimple ground={ground} setGround={(g) => { setGround(g); dirty() }} />
+                <More label="More grass settings" count={groundChanged}>
+                  <GrassPanel ground={ground} setGround={(g) => { setGround(g); dirty() }} />
+                </More>
+              </Card>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -355,10 +397,10 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
 
 // ------------------------------------------------------------------ pieces
 
-/** tall = two rows high in the two-column layout, so the two short panels stack beside it. */
-function Card({ title, right, wide, tall, children }: { title: string; right?: React.ReactNode; wide?: boolean; tall?: boolean; children: React.ReactNode }) {
+/** tall = two rows high in the two-column layout, so the shorter panels stack beside it. */
+function Card({ title, right, tall, children }: { title: string; right?: React.ReactNode; tall?: boolean; children: React.ReactNode }) {
   return (
-    <section className={`min-w-0 flex flex-col gap-4 rounded-xl bg-[#1c2521] border border-white/10 p-5 ${wide ? 'lg:col-span-2 2xl:col-span-3' : ''} ${tall ? 'lg:row-span-2 2xl:row-span-1' : ''}`}>
+    <section className={`min-w-0 flex flex-col gap-4 rounded-xl bg-[#1c2521] border border-white/10 p-5 ${tall ? 'lg:row-span-2 2xl:row-span-1' : ''}`}>
       <div className="flex items-center justify-between gap-4 min-h-[32px]">
         <h2 className="text-lg font-semibold">{title}</h2>
         {right}
@@ -498,8 +540,11 @@ function GrassSimple({ ground, setGround }: { ground: GroundSettings; setGround:
 }
 
 function OwnAssets({
-  biome, lib, setLib, profile, setProfile, profiles, setProfiles, ground, setGround,
+  active, inUse, setInUse, biome, lib, setLib, profile, setProfile, profiles, setProfiles, ground, setGround,
 }: {
+  active: boolean
+  inUse: boolean
+  setInUse: (v: boolean) => void
   biome: BiomeId
   lib: BuildLibrary
   setLib: (l: BuildLibrary) => void
@@ -520,11 +565,14 @@ function OwnAssets({
     const max = kind === 'trees' ? MAX_TREE_TYPES : MAX_ROCK_TYPES
     const next = list.some((t) => t.id === id) ? list.filter((t) => t.id !== id) : list.length < max ? [...list, { id, for: '' }] : list
     setProfile({ ...profile, [kind]: next })
+    // Ticking a type means "use it"; unticking the last one goes back to the biome's own.
+    const left = next.length + profile[kind === 'trees' ? 'rocks' : 'trees'].length
+    setInUse(left > 0)
   }
   const setFor = (kind: 'trees' | 'rocks', id: string, v: string): void => setProfile({ ...profile, [kind]: profile[kind].map((t) => (t.id === id ? { ...t, for: v } : t)) })
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="h-full min-h-[560px] flex flex-col gap-4">
       {/* Build profile */}
       <div className="flex flex-wrap items-center gap-2">
         <span>Build profile</span>
@@ -534,6 +582,7 @@ function OwnAssets({
             const p = profiles.find((x) => x.id === e.target.value)
             setProfile(p ? { ...p } : emptyProfile())
             if (p) setGround(groundFromBag(p.ground))
+            setInUse(!!p && p.trees.length + p.rocks.length > 0)
           }}
           className={selectCls}
         >
@@ -572,6 +621,10 @@ function OwnAssets({
             <Trash2 size={12} />
           </Btn>
         )}
+        <label className="ml-auto flex items-center gap-3 cursor-pointer whitespace-nowrap" title="Off = the biome's own trees and rocks. Your ticks are kept.">
+          {inUse ? 'Using the ones you ticked' : <span className="text-[#b5c2b8]">Using the biome's own trees and rocks</span>}
+          <input type="checkbox" role="switch" aria-label="Use my own trees and rocks" className="sim-switch" checked={inUse} onChange={(e) => setInUse(e.target.checked)} />
+        </label>
       </div>
 
       <div className="flex gap-6 border-b border-white/10">
@@ -586,7 +639,7 @@ function OwnAssets({
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-4 lg:h-[680px]">
+      <div className="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-4 lg:flex-1 lg:min-h-0 lg:grid-rows-[minmax(0,1fr)]">
         <SavedStrip
           kind={tab}
           saved={tab === 'trees' ? lib.trees : lib.rocks}
@@ -604,8 +657,8 @@ function OwnAssets({
         <div className="relative h-[640px] lg:h-full rounded-xl overflow-hidden border border-white/10 bg-black">
           {(['trees', 'rocks'] as const).map((t) =>
             opened[t] ? (
-              <div key={t} className="absolute inset-0" style={{ visibility: tab === t ? 'visible' : 'hidden' }}>
-                <LabFrame page={`sim-labs/${t}/index.html?simple=1`} title={t === 'trees' ? 'Tree generator' : 'Rock generator'} active={tab === t} />
+              <div key={t} className="absolute inset-0" style={{ visibility: active && tab === t ? 'visible' : 'hidden' }}>
+                <LabFrame page={`sim-labs/${t}/index.html?simple=1`} title={t === 'trees' ? 'Tree generator' : 'Rock generator'} active={active && tab === t} />
               </div>
             ) : null,
           )}
