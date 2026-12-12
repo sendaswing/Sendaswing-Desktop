@@ -61,6 +61,10 @@ export class CourseGround {
     u.uStripeW.value = g.stripeW
     u.uStripeK.value = g.stripeK
     u.uGreenW.value = g.greenW
+    u.uGreenK.value = g.greenK
+    u.uRoughPattern.value = g.roughPattern
+    u.uRoughW.value = g.roughW
+    u.uRoughK.value = g.roughK
     u.uSharp.value = g.sharp
     u.uWarp.value = g.warp
     u.uNormK.value = g.normalK

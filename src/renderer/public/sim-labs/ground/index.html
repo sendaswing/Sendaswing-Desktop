@@ -91,6 +91,8 @@ td{padding:5px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:ri
     <h2>Mowing</h2>
     <div class="row"><label for="pattern">Fairway pattern</label><select id="pattern" style="grid-column:1/-1;width:100%"><option value="0">Straight stripes</option><option value="1">Diamonds (cross cut)</option><option value="2">Checkerboard</option><option value="3">None</option></select></div>
     <div id="mowCtl"></div>
+    <div class="row"><label for="roughPattern">Rough pattern</label><select id="roughPattern" style="grid-column:1/-1;width:100%"><option value="0">Straight stripes</option><option value="1">Diamonds (cross cut)</option><option value="2">Checkerboard</option><option value="3">None</option></select></div>
+    <div id="roughCtl"></div>
     <h2>Blade grass</h2>
     <label class="ck"><input type="checkbox" id="blades" checked> Draw blades near the camera</label>
     <div id="bladeCtl"></div>
@@ -141,7 +143,7 @@ const OLDDEEP={parkland:'old_native_fescue',mountain:'old_mountains_alpine_meado
 function oldSlots(b){const d=OLDDEEP[b.key];const w=b.key==='mountain'?'old_pine_needle_floor':'old_forest_floor';
   return B([['old_fairway','#ffffff',8],['old_green','#ffffff',6],['old_collar_fringe','#ffffff',6,.012,.5],['old_tee_box','#ffffff',6],['old_first_cut','#ffffff',8,.05,1],[d,'#ffffff',10,b.key==='plains'?.34:.14,b.key==='desert'?.06:1],[b.key==='islands'?'old_florida_sandy_waste':'old_bunker_sand','#ffffff',6],[w,'#ffffff',10,.03,.2],['rocky_trail','#ffffff',4],[d,'#e8e8e8',10,.14,1],['coast_sand_05','#ffffff',4]])}
 
-const S={biome:0,look:'new',seed:1234,hole:0,cam:'tee',pattern:0,stripeW:6,stripeK:.16,greenW:1.2,blades:true,density:70,radius:22,bladeScale:1,wind:.6,step:2,bunkerDepth:.45,waterDepth:1.4,sharp:5,warp:.6,trees:true,normalK:1,slots:null};
+const S={biome:0,look:'new',seed:1234,hole:0,cam:'tee',pattern:0,stripeW:6,stripeK:.16,greenW:1.2,greenK:.16,roughPattern:0,roughW:3,roughK:.056,blades:true,density:70,radius:22,bladeScale:1,wind:.6,step:2,bunkerDepth:.45,waterDepth:1.4,sharp:5,warp:.6,trees:true,normalK:1,slots:null};
 
 /* ---------- renderer ---------- */
 const view=$('view');
@@ -204,16 +206,22 @@ const groundMat=new THREE.ShaderMaterial({
   uniforms:{uMA:{value:null},uMB:{value:null},uMC:{value:null},uMow:{value:new THREE.Vector2(0,1)},uTeeDir:{value:new THREE.Vector2(0,1)},uGrid:{value:new THREE.Vector2(1,1)},uAlb:{value:albTex},uNrm:{value:nrmTex},
     uRep:{value:new Array(NS).fill(3)},uTint:{value:Array.from({length:NS},()=>new THREE.Color(1,1,1))},uFlat:{value:Array.from({length:NS},()=>new THREE.Color())},
     uSun:{value:SUN},uSunCol:{value:new THREE.Color(1.9,1.8,1.6)},uSky:{value:new THREE.Color(.55,.65,.8)},uGnd:{value:new THREE.Color(.25,.24,.18)},
-    uFog:{value:new THREE.Color()},uFogR:{value:new THREE.Vector2(500,2400)},uSharp:{value:5},uWarp:{value:.6},uStripeW:{value:6},uStripeK:{value:.16},uGreenW:{value:1.2},
+    uFog:{value:new THREE.Color()},uFogR:{value:new THREE.Vector2(500,2400)},uSharp:{value:5},uWarp:{value:.6},uStripeW:{value:6},uStripeK:{value:.16},uGreenW:{value:1.2},uGreenK:{value:.16},uRoughPattern:{value:0},uRoughW:{value:3},uRoughK:{value:.056},
     uPattern:{value:0},uMode:{value:0},uNormK:{value:1},uTime:{value:0}},
   vertexShader:`varying vec3 vW;varying vec3 vN;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=normal;gl_Position=projectionMatrix*viewMatrix*w;}`,
   fragmentShader:`precision highp float;precision highp sampler2DArray;
   uniform sampler2DArray uAlb,uNrm;uniform vec2 uMow,uTeeDir;uniform float uRep[${NS}];uniform vec3 uTint[${NS}],uFlat[${NS}];
-  uniform vec3 uSun,uSunCol,uSky,uGnd,uFog;uniform vec2 uFogR;uniform float uStripeW,uStripeK,uGreenW,uPattern,uMode,uNormK;
+  uniform vec3 uSun,uSunCol,uSky,uGnd,uFog;uniform vec2 uFogR;uniform float uStripeW,uStripeK,uGreenW,uGreenK,uPattern,uRoughPattern,uRoughW,uRoughK,uMode,uNormK;
   varying vec3 vW;varying vec3 vN;
   ${NOISE}${MASKS}
   float band(float x){return clamp((abs(fract(x)-.5)*4.-1.)*6.,-1.,1.);}
   float stripe(vec2 p,vec2 d,float w,vec2 v){vec2 n=vec2(-d.y,d.x);return band(dot(p,n)/w)*-dot(v,d);}
+  // Mowing pattern: 0 straight, 1 diamonds, 2 checkerboard, 3 none.
+  float mow(vec2 p,vec2 md,vec2 mp,float pat,float w,vec2 v){
+    if(pat<.5)return stripe(p,md,w,v);
+    if(pat<1.5)return .5*(stripe(p,normalize(md+mp),w,v)+stripe(p,normalize(md-mp),w,v));
+    if(pat<2.5)return .5*(stripe(p,md,w,v)+stripe(p,mp,w,v));
+    return 0.;}
   void main(){
     vec2 p=vW.xz;float w[${NS}];weights(p,w);
     vec3 V=normalize(cameraPosition-vW);vec3 N0=normalize(vN);
@@ -236,14 +244,12 @@ const groundMat=new THREE.ShaderMaterial({
         vec3 c=pow(mix(c1,c2,mix(.12,.42,smoothstep(8.,60.,dist))),vec3(2.2))*pow(uTint[k],vec3(2.2));
         vec3 n=textureGrad(uNrm,vec3(uv,float(k)),dx/r,dy/r).rgb*2.-1.;
         float e=0.;
-        if(k==0){ if(uPattern<.5)e=stripe(p,md,uStripeW,v2);
-          else if(uPattern<1.5){vec2 a=normalize(md+mp),b=normalize(md-mp);e=.5*(stripe(p,a,uStripeW,v2)+stripe(p,b,uStripeW,v2));}
-          else if(uPattern<2.5)e=.5*(stripe(p,md,uStripeW,v2)+stripe(p,mp,uStripeW,v2));}
-        else if(k==1)e=.5*(stripe(p,md,uGreenW,v2)+stripe(p,mp,uGreenW,v2));
-        else if(k==3)e=stripe(p,vec2(-uTeeDir.y,uTeeDir.x),1.6,v2);
-        else if(k==4)e=.35*stripe(p,md,3.,v2);
+        if(k==0)e=uStripeK*mow(p,md,mp,uPattern,uStripeW,v2);
+        else if(k==1)e=uGreenK*mow(p,md,mp,2.,uGreenW,v2);
+        else if(k==3)e=uGreenK*stripe(p,vec2(-uTeeDir.y,uTeeDir.x),1.6,v2);
+        else if(k==4)e=uRoughK*mow(p,md,mp,uRoughPattern,uRoughW,v2);
         else if(k==6){float rk=sin(dot(p,mp)*25.+vn(p*.6)*5.);n.xy+=vec2(mp.x,mp.y)*rk*.35;c*=1.+.05*rk;}
-        c*=1.+uStripeK*e;
+        c*=1.+e;
         alb+=c*wk;nt+=(n-vec3(0,0,1))*wk;
       }
       // bunker lip: damp, shaded edge where sand meets grass
@@ -467,7 +473,7 @@ function applyLook(){
   waterMat.uniforms.uDeep.value.setHex(b.water[0]).convertSRGBToLinear();waterMat.uniforms.uShal.value.setHex(b.water[1]).convertSRGBToLinear();
   groundMat.uniforms.uSky.value.setHex(b.sky[0]).convertSRGBToLinear().multiplyScalar(.75);
 }
-function uni(){const u=groundMat.uniforms;u.uPattern.value=S.pattern;u.uStripeW.value=S.stripeW;u.uStripeK.value=S.look==='flat'?0:S.stripeK;u.uGreenW.value=S.greenW;u.uSharp.value=S.sharp;u.uWarp.value=S.warp;u.uNormK.value=S.normalK;
+function uni(){const u=groundMat.uniforms;u.uPattern.value=S.pattern;u.uStripeW.value=S.stripeW;u.uStripeK.value=S.look==='flat'?0:S.stripeK;u.uGreenW.value=S.greenW;u.uGreenK.value=S.look==='flat'?0:S.greenK;u.uRoughPattern.value=S.roughPattern;u.uRoughW.value=S.roughW;u.uRoughK.value=S.look==='flat'?0:S.roughK;u.uSharp.value=S.sharp;u.uWarp.value=S.warp;u.uNormK.value=S.normalK;
   bladeMat.uniforms.uWind.value=S.wind;bladeMat.uniforms.uScale.value=S.bladeScale}
 
 /* ---------- UI ---------- */
@@ -483,12 +489,16 @@ $('holeSel').onchange=()=>{S.hole=+$('holeSel').value;gen()};
 $('seed').onchange=()=>{S.seed=Math.max(1,parseInt($('seed').value)||1);gen()};
 $('newCourse').onclick=()=>{S.seed=1+Math.floor(Math.random()*99999);$('seed').value=S.seed;gen()};
 $('pattern').onchange=()=>{S.pattern=+$('pattern').value;uni()};
+$('roughPattern').onchange=()=>{S.roughPattern=+$('roughPattern').value;uni()};
 function slider(box,key,label,min,max,step,fmt,after){const CAP=SAS.Q.ground;if(key==='step'){min=Math.max(min,CAP.stepMin);S.step=Math.max(S.step,min)}else if(CAP[key]!=null){max=Math.max(min,Math.min(max,CAP[key]));S[key]=Math.min(S[key],max)}const id='s_'+key;box.insertAdjacentHTML('beforeend',`<div class="row"><label for="${id}">${label}</label><output id="${id}o"></output><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${S[key]}"></div>`);
   const el=$(id),o=$(id+'o');const show=()=>o.textContent=fmt(S[key]);show();el.addEventListener('input',()=>{S[key]=+el.value;show();after()})}
 const yd=v=>v.toFixed(1)+' yd';
 slider($('mowCtl'),'stripeW','Fairway stripe width',2,12,.5,yd,uni);
-slider($('mowCtl'),'stripeK','Stripe contrast',0,.4,.01,v=>Math.round(v*100)+'%',uni);
+slider($('mowCtl'),'stripeK','Fairway stripe contrast',0,.4,.01,v=>Math.round(v*100)+'%',uni);
 slider($('mowCtl'),'greenW','Green cut width',.5,3,.1,yd,uni);
+slider($('mowCtl'),'greenK','Green and tee contrast',0,.4,.01,v=>Math.round(v*100)+'%',uni);
+slider($('roughCtl'),'roughW','Rough stripe width',1,12,.5,yd,uni);
+slider($('roughCtl'),'roughK','Rough stripe contrast',0,.4,.01,v=>Math.round(v*100)+'%',uni);
 slider($('bladeCtl'),'density','Blades per square yard',5,150,5,v=>v,()=>{buildBlades();budget()});
 slider($('bladeCtl'),'radius','Draw radius',8,60,1,v=>v+' yd',()=>{buildBlades();budget()});
 slider($('bladeCtl'),'bladeScale','Height',.3,2.5,.05,v=>v.toFixed(2)+'×',uni);

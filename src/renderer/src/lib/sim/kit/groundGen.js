@@ -62,16 +62,22 @@ const groundMat=new THREE.ShaderMaterial({
   uniforms:{uMA:{value:null},uMB:{value:null},uMC:{value:null},uMow:{value:new THREE.Vector2(0,1)},uTeeDir:{value:new THREE.Vector2(0,1)},uGrid:{value:new THREE.Vector2(1,1)},uAlb:{value:albTex},uNrm:{value:nrmTex},
     uRep:{value:new Array(NS).fill(3)},uTint:{value:Array.from({length:NS},()=>new THREE.Color(1,1,1))},uFlat:{value:Array.from({length:NS},()=>new THREE.Color())},
     uSun:{value:SUN},uSunCol:{value:new THREE.Color(1.9,1.8,1.6)},uSky:{value:new THREE.Color(.55,.65,.8)},uGnd:{value:new THREE.Color(.25,.24,.18)},
-    uFog:{value:new THREE.Color()},uFogR:{value:new THREE.Vector2(500,2400)},uSharp:{value:5},uWarp:{value:.6},uStripeW:{value:6},uStripeK:{value:.16},uGreenW:{value:1.2},
+    uFog:{value:new THREE.Color()},uFogR:{value:new THREE.Vector2(500,2400)},uSharp:{value:5},uWarp:{value:.6},uStripeW:{value:6},uStripeK:{value:.16},uGreenW:{value:1.2},uGreenK:{value:.16},uRoughPattern:{value:0},uRoughW:{value:3},uRoughK:{value:.056},
     uPattern:{value:0},uMode:{value:0},uNormK:{value:1},uTime:{value:0}},
   vertexShader:`varying vec3 vW;varying vec3 vN;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=normal;gl_Position=projectionMatrix*viewMatrix*w;}`,
   fragmentShader:`precision highp float;precision highp sampler2DArray;
   uniform sampler2DArray uAlb,uNrm;uniform vec2 uMow,uTeeDir;uniform float uRep[${NS}];uniform vec3 uTint[${NS}],uFlat[${NS}];
-  uniform vec3 uSun,uSunCol,uSky,uGnd,uFog;uniform vec2 uFogR;uniform float uStripeW,uStripeK,uGreenW,uPattern,uMode,uNormK;
+  uniform vec3 uSun,uSunCol,uSky,uGnd,uFog;uniform vec2 uFogR;uniform float uStripeW,uStripeK,uGreenW,uGreenK,uPattern,uRoughPattern,uRoughW,uRoughK,uMode,uNormK;
   varying vec3 vW;varying vec3 vN;
   ${NOISE}${MASKS}
   float band(float x){return clamp((abs(fract(x)-.5)*4.-1.)*6.,-1.,1.);}
   float stripe(vec2 p,vec2 d,float w,vec2 v){vec2 n=vec2(-d.y,d.x);return band(dot(p,n)/w)*-dot(v,d);}
+  // Mowing pattern: 0 straight, 1 diamonds, 2 checkerboard, 3 none.
+  float mow(vec2 p,vec2 md,vec2 mp,float pat,float w,vec2 v){
+    if(pat<.5)return stripe(p,md,w,v);
+    if(pat<1.5)return .5*(stripe(p,normalize(md+mp),w,v)+stripe(p,normalize(md-mp),w,v));
+    if(pat<2.5)return .5*(stripe(p,md,w,v)+stripe(p,mp,w,v));
+    return 0.;}
   void main(){
     vec2 p=vW.xz;float w[${NS}];weights(p,w);
     vec3 V=normalize(cameraPosition-vW);vec3 N0=normalize(vN);
@@ -94,14 +100,12 @@ const groundMat=new THREE.ShaderMaterial({
         vec3 c=pow(mix(c1,c2,mix(.12,.42,smoothstep(8.,60.,dist))),vec3(2.2))*pow(uTint[k],vec3(2.2));
         vec3 n=textureGrad(uNrm,vec3(uv,float(k)),dx/r,dy/r).rgb*2.-1.;
         float e=0.;
-        if(k==0){ if(uPattern<.5)e=stripe(p,md,uStripeW,v2);
-          else if(uPattern<1.5){vec2 a=normalize(md+mp),b=normalize(md-mp);e=.5*(stripe(p,a,uStripeW,v2)+stripe(p,b,uStripeW,v2));}
-          else if(uPattern<2.5)e=.5*(stripe(p,md,uStripeW,v2)+stripe(p,mp,uStripeW,v2));}
-        else if(k==1)e=.5*(stripe(p,md,uGreenW,v2)+stripe(p,mp,uGreenW,v2));
-        else if(k==3)e=stripe(p,vec2(-uTeeDir.y,uTeeDir.x),1.6,v2);
-        else if(k==4)e=.35*stripe(p,md,3.,v2);
+        if(k==0)e=uStripeK*mow(p,md,mp,uPattern,uStripeW,v2);
+        else if(k==1)e=uGreenK*mow(p,md,mp,2.,uGreenW,v2);
+        else if(k==3)e=uGreenK*stripe(p,vec2(-uTeeDir.y,uTeeDir.x),1.6,v2);
+        else if(k==4)e=uRoughK*mow(p,md,mp,uRoughPattern,uRoughW,v2);
         else if(k==6){float rk=sin(dot(p,mp)*25.+vn(p*.6)*5.);n.xy+=vec2(mp.x,mp.y)*rk*.35;c*=1.+.05*rk;}
-        c*=1.+uStripeK*e;
+        c*=1.+e;
         alb+=c*wk;nt+=(n-vec3(0,0,1))*wk;
       }
       // bunker lip: damp, shaded edge where sand meets grass

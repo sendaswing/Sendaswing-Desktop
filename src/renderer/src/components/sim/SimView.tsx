@@ -21,7 +21,7 @@ import type { SimScene } from './SimScene'
 import { DAY_KNOBS, rolledDay, withDay } from '../../../../shared/course/dayOverrides'
 import type { DayConditions, DayKey, DayOverrides } from '../../../../shared/course/dayOverrides'
 import { COURSE_ART } from '../../lib/sim/quality'
-import { DEFAULT_GROUND, GROUND_KNOBS, PATTERNS, groundFromBag, groundToBag } from '../../lib/sim/groundSettings'
+import { DEFAULT_GROUND, GROUND_KNOBS, PATTERNS, PATTERN_OF, groundFromBag, groundToBag } from '../../lib/sim/groundSettings'
 import { courseCode, emptyLook, parseCourseCode } from '../../../../shared/course/courseCode'
 import type { CourseLook, FullCourse } from '../../../../shared/course/courseCode'
 import type { GroundSettings } from '../../lib/sim/groundSettings'
@@ -616,18 +616,15 @@ export function GrassPanel({ ground, setGround, look, clearTypes, biome }: { gro
       </Section>
       <div className="text-[11px] text-white/40 leading-relaxed -mt-2">Every change here makes a new course code.</div>
       </>)}
-      <Section title="Mowing">
-        <div className="flex items-center gap-2">
-          <span className="w-24 shrink-0 text-white/40">Fairway pattern</span>
-          <select value={ground.pattern} onChange={(e) => setGround({ ...ground, pattern: Number(e.target.value) })} className={`${selectCls} flex-1 min-w-0`}>
-            {PATTERNS.map((p, i) => (
-              <option key={i} value={i}>{p}</option>
-            ))}
-          </select>
-        </div>
-      </Section>
       {groups.map((g) => (
         <Section key={g} title={g}>
+          {PATTERN_OF[g] && (
+            <select aria-label={`${g} mowing pattern`} value={ground[PATTERN_OF[g]]} onChange={(e) => setGround({ ...ground, [PATTERN_OF[g]]: Number(e.target.value) })} className={selectCls}>
+              {PATTERNS.map((p, i) => (
+                <option key={i} value={i}>{p}</option>
+              ))}
+            </select>
+          )}
           {g === 'Grass blades' && (
             <label className="flex items-center gap-2 text-white/60">
               <input type="checkbox" checked={ground.blades && tier.blades > 0} disabled={tier.blades === 0} onChange={(e) => setGround({ ...ground, blades: e.target.checked })} />

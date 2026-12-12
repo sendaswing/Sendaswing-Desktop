@@ -46,7 +46,7 @@ export function saveType(kind, name, base, p, preset) {
 /* Simple mode (Dec 10 2026, Brendan): the design menu opens the labs with ?simple=1 — just the
    3D view and the sliders. The Test tab keeps the full lab. `hide` = panel headings to drop
    (each heading and everything after it up to the next heading). The panel reads, top to bottom:
-   seed, name and save, species, then two tabs: Textures and Shape and colour (Dec 11 2026). */
+   name and save (in a box), seed, species, then two tabs: Textures and Shape and colour (Dec 11 2026). */
 export const isSimple = () => new URLSearchParams(location.search).has('simple')
 
 export function simpleMode(hide) {
@@ -54,7 +54,7 @@ export function simpleMode(hide) {
   document.documentElement.classList.add('sas-simple')
   // Always 3D on the left, sliders on the right, even in a narrow frame.
   const css = document.createElement('style')
-  css.textContent = 'html.sas-simple body{overflow:hidden}html.sas-simple .app{display:grid!important;grid-template-columns:minmax(0,1fr) min(380px,45%)!important;height:100vh!important}html.sas-simple .view{height:auto!important;min-height:0!important}html.sas-simple .panel{border-top:0!important;border-left:1px solid var(--line)!important}html.sas-simple .chips button{padding:4px 10px;min-height:32px;font-size:13px}html.sas-simple h2{margin:14px 0 6px}.sas-tab-off{display:none!important}.sas-tabs{display:flex;gap:8px;margin:18px 0 10px;border-bottom:1px solid var(--line)}.sas-tabs button{all:unset;cursor:pointer;padding:8px 8px 7px;font-size:15px;color:var(--mute);border-bottom:3px solid transparent;margin-bottom:-1px}.sas-tabs button[aria-pressed=true]{color:var(--ink);border-color:var(--acc)}.sas-tabs button:focus-visible{outline:2px solid #e2bd6a}'
+  css.textContent = 'html.sas-simple body{overflow:hidden}html.sas-simple .app{display:grid!important;grid-template-columns:minmax(0,1fr) min(380px,45%)!important;height:100vh!important}html.sas-simple .view{height:auto!important;min-height:0!important}html.sas-simple .panel{border-top:0!important;border-left:1px solid var(--line)!important}html.sas-simple .chips button{padding:4px 10px;min-height:32px;font-size:13px}html.sas-simple h2{margin:14px 0 6px}.sas-save{border:1px solid #4a5a50;border-radius:10px;background:#161e1a;padding:12px}html.sas-simple .sas-save h2{margin:0 0 8px}.sas-tab-off{display:none!important}.sas-tabs{display:flex;gap:8px;margin:18px 0 10px;border-bottom:1px solid var(--line)}.sas-tabs button{all:unset;cursor:pointer;padding:8px 8px 7px;font-size:15px;color:var(--mute);border-bottom:3px solid transparent;margin-bottom:-1px}.sas-tabs button[aria-pressed=true]{color:var(--ink);border-color:var(--acc)}.sas-tabs button:focus-visible{outline:2px solid #e2bd6a}'
   document.head.appendChild(css)
   const panel = document.querySelector('.panel')
   for (const sel of ['.top', '#perf', '.panel h1', '.panel .lede']) document.querySelectorAll(sel).forEach((el) => el.classList.add('hide'))
@@ -66,14 +66,19 @@ export function simpleMode(hide) {
   }
   for (const h of heads) if (hide.includes(h.textContent.trim())) section(h).forEach((el) => el.classList.add('hide'))
   const find = (t) => heads.find((h) => h.textContent.trim().startsWith(t))
-  // Seed first, then name and save (with its note under it).
-  const top = []
-  for (const h of [find('Seed'), find('Save this')]) if (h) top.push(...section(h))
-  top.reverse().forEach((el) => panel.prepend(el))
+  // Name and save in its own box on top, then the seed.
   const seed = find('Seed')
-  if (seed) seed.style.marginTop = '0'
-  // The library beside it already says what saving does and how many there are.
-  if (find('Save this')) section(find('Save this')).filter((el) => el.classList.contains('note')).forEach((el) => el.classList.add('hide'))
+  if (seed) section(seed).reverse().forEach((el) => panel.prepend(el))
+  const save = find('Save this')
+  if (save) {
+    const els = section(save)
+    // The library beside it already says what saving does and how many there are.
+    els.filter((el) => el.classList.contains('note')).forEach((el) => el.classList.add('hide'))
+    const box = document.createElement('div')
+    box.className = 'sas-save'
+    box.append(...els)
+    panel.prepend(box)
+  }
   const tex = find('Textures')
   const tabs = { Textures: section(tex), 'Shape and colour': ['Shape', 'Colour', 'Surface'].flatMap((t) => (find(t) ? section(find(t)) : [])) }
   const bar = document.createElement('div')

@@ -12,14 +12,14 @@ import { courseName } from '../../../../shared/course/courseName'
 import { COURSE_ART, QUALITY_TIERS, getQuality, setQuality } from '../../lib/sim/quality'
 import type { QualityTier } from '../../lib/sim/quality'
 import { usePlayerStore } from '../../store/playerStore'
-import { DEFAULT_GROUND, PATTERNS, groundFromBag, groundToBag } from '../../lib/sim/groundSettings'
+import { DEFAULT_GROUND, GROUND_KNOBS, PATTERNS, PATTERN_OF, groundFromBag, groundToBag } from '../../lib/sim/groundSettings'
 import type { GroundSettings } from '../../lib/sim/groundSettings'
 import { LIBRARY_KEYS, NONE_TICKED, deleteType, newId, readLibrary, tickedLook } from '../../lib/sim/buildLibrary'
 import type { BuildLibrary, SavedType, Ticked, TickedType } from '../../lib/sim/buildLibrary'
 import { LiveHole } from './LiveHole'
 import { SimRange } from './SimRange'
 import { TexturePicker } from './TexturePicker'
-import { Btn, DaySliders, GrassPanel, LabFrame, SECTION_KEY, SIM_CODE_KEY, SeedRow, Section, hex, randomSeed } from './SimView'
+import { Btn, DaySliders, LabFrame, SECTION_KEY, SIM_CODE_KEY, SeedRow, Section, hex, randomSeed } from './SimView'
 
 /**
  * Course design menu (Dec 10 2026, Brendan; three pages since Dec 11): 1 Course (setup, layout,
@@ -401,12 +401,7 @@ export function DesignMenu({ onBack }: { onBack: () => void }) {
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col gap-4">
                 {grassTab === 'mow' ? (
-                  <>
-                    <GrassSimple ground={ground} setGround={(g) => { setGround(g); dirty() }} />
-                    <More label="More grass settings" count={groundChanged - Object.keys(ground.textures).length}>
-                      <GrassPanel ground={ground} setGround={(g) => { setGround(g); dirty() }} />
-                    </More>
-                  </>
+                  <GrassSections ground={ground} setGround={(g) => { setGround(g); dirty() }} />
                 ) : (
                   <TexturePicker ground={ground} setGround={(g) => { setGround(g); dirty() }} biome={design.biome} slot={slot} setSlot={setSlot} present={present} />
                 )}
@@ -545,20 +540,53 @@ function NumSlider({
   )
 }
 
-function GrassSimple({ ground, setGround }: { ground: GroundSettings; setGround: (g: GroundSettings) => void }) {
+/** Everything on the Mowing and blades tab, one box per part of the course. Each setting appears once. */
+function GrassSections({ ground, setGround }: { ground: GroundSettings; setGround: (g: GroundSettings) => void }) {
   const tier = COURSE_ART[getQuality()]
+  const groups = [...new Set(GROUND_KNOBS.map((k) => k.group))]
   return (
     <>
-      <Chips label="Mowing pattern" options={PATTERNS} value={ground.pattern} onChange={(v) => setGround({ ...ground, pattern: v })} />
-      <NumSlider label="Stripe strength" min={0} max={0.4} step={0.01} value={ground.stripeK} def={DEFAULT_GROUND.stripeK} show={(v) => `${Math.round(v * 250)}%`} onChange={(v) => setGround({ ...ground, stripeK: v })} />
-      <NumSlider label="Stripe width" min={2} max={12} step={0.5} value={ground.stripeW} def={DEFAULT_GROUND.stripeW} show={(v) => `${v} yd`} onChange={(v) => setGround({ ...ground, stripeW: v })} />
-      <div className="border-t border-white/10 pt-4 flex flex-col gap-4">
-        <label className="flex items-center justify-between gap-2 cursor-pointer">
-          <span>Near-camera blades{tier.blades === 0 && <span className="text-[#b5c2b8]"> (off on this PC's quality)</span>}</span>
-          <input type="checkbox" role="switch" className="sim-switch" checked={ground.blades} onChange={(e) => setGround({ ...ground, blades: e.target.checked })} />
-        </label>
-        <NumSlider label="Blade height" min={0.3} max={2.5} step={0.05} value={ground.bladeScale} def={DEFAULT_GROUND.bladeScale} show={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setGround({ ...ground, bladeScale: v })} />
-      </div>
+      {groups.map((g) => {
+        const pattern = PATTERN_OF[g]
+        const blades = g === 'Grass blades'
+        // No stripes or no blades: their sliders have nothing to change.
+        const off = pattern ? ground[pattern] === 3 : blades && (!ground.blades || tier.blades === 0)
+        return (
+          <section key={g} aria-label={g} className="shrink-0 rounded-lg border border-white/10 bg-[#161e1a] p-4 flex flex-col gap-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-semibold">{g}</h3>
+              {blades && (tier.blades === 0
+                ? <span className="text-[#b5c2b8]">Off at this quality</span>
+                : <input type="checkbox" role="switch" aria-label="Grass blades near the camera" className="sim-switch" checked={ground.blades} onChange={(e) => setGround({ ...ground, blades: e.target.checked })} />)}
+            </div>
+            {pattern && (
+              <div role="group" aria-label={`${g} mowing pattern`} className="flex flex-wrap gap-1.5">
+                {PATTERNS.map((p, i) => (
+                  <button
+                    key={p} onClick={() => setGround({ ...ground, [pattern]: i })} aria-pressed={ground[pattern] === i}
+                    className={`flex-auto px-2.5 h-9 rounded-lg border ${ground[pattern] === i ? 'border-gold-500 bg-gold-500/20 text-gold-200' : 'border-[#4a5a50] bg-[#101613] text-[#b5c2b8] hover:text-white'}`}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!off && GROUND_KNOBS.filter((k) => k.group === g).map((k) => {
+              // Blade count and reach stop at what this PC's quality can draw.
+              const cap = k.key === 'density' ? tier.blades : k.key === 'radius' ? tier.bladeRadius : k.max
+              const max = Math.max(k.min, Math.min(k.max, cap))
+              const show = (v: number): string =>
+                k.max === 0.4 ? `${Math.round(v * 250)}%` : k.unit === '×' ? `${Math.round(v * 100)}%` : `${Math.round(v * 100) / 100}${k.unit ? ' ' + k.unit : ''}`
+              return (
+                <NumSlider
+                  key={k.key} label={k.label} min={k.min} max={max} step={k.step} value={Math.min(ground[k.key], max)} def={Math.min(DEFAULT_GROUND[k.key], max)}
+                  show={show} onChange={(v) => setGround({ ...ground, [k.key]: v })}
+                />
+              )
+            })}
+          </section>
+        )
+      })}
     </>
   )
 }

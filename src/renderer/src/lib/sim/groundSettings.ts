@@ -11,11 +11,17 @@ import type { Bag } from '../../../../shared/course/courseCode'
 import { BIOME_TEXTURES } from './kit/groundBiomes'
 
 export interface GroundSettings {
-  /** 0 straight stripes, 1 diamonds, 2 checkerboard, 3 none. */
+  /** Fairway pattern: 0 straight stripes, 1 diamonds, 2 checkerboard, 3 none. */
   pattern: number
   stripeW: number
   stripeK: number
   greenW: number
+  /** Stripe strength on greens and tees. */
+  greenK: number
+  /** First cut of rough: same patterns as the fairway. */
+  roughPattern: number
+  roughW: number
+  roughK: number
   blades: boolean
   density: number
   radius: number
@@ -31,11 +37,14 @@ export interface GroundSettings {
 }
 
 export const DEFAULT_GROUND: GroundSettings = {
-  pattern: 0, stripeW: 6, stripeK: 0.16, greenW: 1.2, blades: true, density: 70, radius: 22, bladeScale: 1, sway: 0.6,
+  pattern: 0, stripeW: 6, stripeK: 0.16, greenW: 1.2, greenK: 0.16, roughPattern: 0, roughW: 3, roughK: 0.056, blades: true, density: 70, radius: 22, bladeScale: 1, sway: 0.6,
   sharp: 5, warp: 0.6, normalK: 1, bunkerDepth: 0.45, waterDepth: 1.4, textures: {},
 }
 
-export const PATTERNS = ['Straight stripes', 'Diamonds (cross cut)', 'Checkerboard', 'None']
+export const PATTERNS = ['Stripes', 'Diamonds', 'Checkerboard', 'None']
+
+/** Sections with a mowing pattern → the setting that holds it. */
+export const PATTERN_OF: Record<string, 'pattern' | 'roughPattern'> = { Fairway: 'pattern', Rough: 'roughPattern' }
 
 /** The ground's surface slots, in the lab's order (mask channel = index). */
 export const GROUND_SLOTS = ['Fairway', 'Green', 'Fringe (collar)', 'Tee', 'Rough (first cut)', 'Deep rough / native', 'Bunker sand', 'Woods (under trees)', 'Rock', 'Out of bounds', 'Lake bed']
@@ -57,7 +66,7 @@ export const biomeTextures = (biome: number): string[] => BIOME_TEXTURES[LAB_BIO
 /** A texture's small picture (tools/sim-labs/bake_thumbs.py). */
 export const textureThumb = (id: string): string => new URL(`sim-labs/ground/thumb/${id}.jpg`, document.baseURI).href
 
-type NumKey = Exclude<keyof GroundSettings, 'blades' | 'textures' | 'pattern'>
+type NumKey = Exclude<keyof GroundSettings, 'blades' | 'textures' | 'pattern' | 'roughPattern'>
 export interface GroundKnob {
   key: NumKey
   group: string
@@ -69,19 +78,28 @@ export interface GroundKnob {
 }
 
 export const GROUND_KNOBS: readonly GroundKnob[] = [
-  { key: 'stripeW', group: 'Mowing', label: 'Fairway stripe width', min: 2, max: 12, step: 0.5, unit: 'yd' },
-  { key: 'stripeK', group: 'Mowing', label: 'Stripe contrast', min: 0, max: 0.4, step: 0.01, unit: '' },
-  { key: 'greenW', group: 'Mowing', label: 'Green cut width', min: 0.5, max: 3, step: 0.1, unit: 'yd' },
+  { key: 'stripeW', group: 'Fairway', label: 'Stripe width', min: 2, max: 12, step: 0.5, unit: 'yd' },
+  { key: 'stripeK', group: 'Fairway', label: 'Stripe strength', min: 0, max: 0.4, step: 0.01, unit: '' },
+  { key: 'roughW', group: 'Rough', label: 'Stripe width', min: 1, max: 12, step: 0.5, unit: 'yd' },
+  { key: 'roughK', group: 'Rough', label: 'Stripe strength', min: 0, max: 0.4, step: 0.01, unit: '' },
+  { key: 'greenW', group: 'Greens and tees', label: 'Green cut width', min: 0.5, max: 3, step: 0.1, unit: 'yd' },
+  { key: 'greenK', group: 'Greens and tees', label: 'Stripe strength', min: 0, max: 0.4, step: 0.01, unit: '' },
   { key: 'density', group: 'Grass blades', label: 'Blades per square yard', min: 5, max: 150, step: 5, unit: '' },
   { key: 'radius', group: 'Grass blades', label: 'Draw radius', min: 8, max: 60, step: 1, unit: 'yd' },
-  { key: 'bladeScale', group: 'Grass blades', label: 'Height', min: 0.3, max: 2.5, step: 0.05, unit: '×' },
+  { key: 'bladeScale', group: 'Grass blades', label: 'Blade height', min: 0.3, max: 2.5, step: 0.05, unit: '×' },
   { key: 'sway', group: 'Grass blades', label: 'Sway at 10 mph', min: 0, max: 2, step: 0.05, unit: '' },
-  { key: 'sharp', group: 'Ground', label: 'Edge sharpness', min: 1.5, max: 12, step: 0.5, unit: '' },
-  { key: 'warp', group: 'Ground', label: 'Edge wobble', min: 0, max: 2, step: 0.05, unit: 'yd' },
-  { key: 'normalK', group: 'Ground', label: 'Normal map strength', min: 0, max: 2.5, step: 0.05, unit: '' },
-  { key: 'bunkerDepth', group: 'Ground', label: 'Bunker depth', min: 0, max: 1.2, step: 0.05, unit: 'yd' },
-  { key: 'waterDepth', group: 'Ground', label: 'Lake depth at the middle', min: 0, max: 3, step: 0.1, unit: 'yd' },
+  { key: 'sharp', group: 'Edges and depth', label: 'Edge sharpness', min: 1.5, max: 12, step: 0.5, unit: '' },
+  { key: 'warp', group: 'Edges and depth', label: 'Edge wobble', min: 0, max: 2, step: 0.05, unit: 'yd' },
+  { key: 'normalK', group: 'Edges and depth', label: 'Surface bumps', min: 0, max: 2.5, step: 0.05, unit: '' },
+  { key: 'bunkerDepth', group: 'Edges and depth', label: 'Bunker depth', min: 0, max: 1.2, step: 0.05, unit: 'yd' },
+  { key: 'waterDepth', group: 'Edges and depth', label: 'Lake depth at the middle', min: 0, max: 3, step: 0.1, unit: 'yd' },
 ]
+
+/**
+ * Codes made before rough and greens had their own strength took both from the fairway's, so when a
+ * code doesn't say, they still do: an old code keeps its exact look.
+ */
+const strengthsFrom = (stripeK: number): { roughK: number; greenK: number } => ({ roughK: Math.round(stripeK * 350) / 1000, greenK: stripeK })
 
 /** Grass settings from a course code's look (only what differs from the defaults is in a code). */
 export function groundFromBag(bag: Bag): GroundSettings {
@@ -92,16 +110,20 @@ export function groundFromBag(bag: Bag): GroundSettings {
     } else if (k === 'blades') g.blades = v !== 0
     else if (k in DEFAULT_GROUND && typeof v === 'number') (g as unknown as Record<string, number>)[k] = v
   }
+  const from = strengthsFrom(g.stripeK)
+  if (!('roughK' in bag)) g.roughK = from.roughK
+  if (!('greenK' in bag)) g.greenK = from.greenK
   return g
 }
 
 /** Grass settings for a course code: only what differs from the defaults. */
 export function groundToBag(g: GroundSettings): Bag {
   const bag: Bag = {}
+  const def = { ...DEFAULT_GROUND, ...strengthsFrom(g.stripeK) }
   for (const k of Object.keys(DEFAULT_GROUND) as (keyof GroundSettings)[]) {
     if (k === 'textures') continue
     const v = g[k]
-    if (v !== DEFAULT_GROUND[k]) bag[k] = typeof v === 'boolean' ? (v ? 1 : 0) : (v as number)
+    if (v !== def[k]) bag[k] = typeof v === 'boolean' ? (v ? 1 : 0) : (v as number)
   }
   for (const [i, id] of Object.entries(g.textures)) if (id) bag['tex' + i] = id
   return bag

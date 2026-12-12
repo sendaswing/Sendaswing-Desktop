@@ -28,7 +28,7 @@ export function runCourseCodeChecks(): number {
     design,
     day: { windMph: 18, windFromDeg: 270, tempF: 95, stimp: 13.5, greenFirmness: 0.71 },
     look: {
-      ground: { pattern: 2, stripeW: 4.5, blades: 0, tex0: 'grass002' },
+      ground: { roughPattern: 1, roughK: 0.2, pattern: 2, stripeW: 4.5, blades: 0, tex0: 'grass002' },
       trees: [
         { base: 'oak', for: '', p: { height: 18, gnarl: 0.72, leaf: 'maple', name: 'Big oak' } },
         { base: 'cactus', for: 'saguaro', p: { hue: -0.03 } },

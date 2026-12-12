@@ -585,8 +585,11 @@ Core workflows the app supports:
   rock of a rock formation; their SIZE still comes from the layout
   (`bigTreeScale` 1.6 for trees, nothing for rocks yet; to be tuned with
   Brendan). The labs list every species / rock type in one
-  `POPULAR` order (no biome step); simple mode = seed, save, species, then
+  `POPULAR` order (no biome step); simple mode = save (own box), seed, species, then
   Textures | Shape and colour tabs. Quality picker on every designer page.
+  Grass page → Mowing and blades: one box per section (`GROUND_KNOBS` groups),
+  each setting shown once; fairway and rough each have a pattern, width and
+  strength. `roughK` / `greenK` missing from a code = derived from `stripeK`.
   **Course section** (`CourseSection` in `components/sim/SimView.tsx`) is the course preview:
   code box, New course (biome/mode/9-18), New day (same layout, new
   conditions), Map (`lib/sim/drawHole.ts`) or 3D (`SimScene.ts`, plain
