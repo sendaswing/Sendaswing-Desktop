@@ -14,10 +14,15 @@
  * type stands in for one course species / rock type, or for any ('' = any): a planted tree of
  * that species is drawn by one of those types (picked by its variant), at the layout's size. A
  * starred type (FEATURED) draws only feature trees, or the main rock of a rock formation.
+ *
+ * Ultra (tier.hero, Dec 12 2026, Brendan): the front-row trees and the rocks near the camera use the
+ * labs' close-up builds. Tree close-ups are built in the background, nearest first, once the forest is
+ * up (Forest.onHero), from the same skeleton as the normal tree, so they swap in without a jump.
  */
 import * as THREE from 'three'
-import { SPECIES as LAB_TREES, buildBark, buildLeaves, grow, patchLeaf, recolor } from './kit/treeGen'
-import { MAN, SPECIES as LAB_ROCKS, makeRock } from './kit/rockGen'
+import { SPECIES as LAB_TREES, buildBark, buildHero, buildLeaves, grow, heroMoss, heroUniforms, patchHeroBark, patchHeroLeaf, patchLeaf, patchUltraLeaf, recolor } from './kit/treeGen'
+import type { HeroUniforms } from './kit/treeGen'
+import { MAN, SPECIES as LAB_ROCKS, heroRockUniforms, makeHeroRock, makeRock, patchHeroRock } from './kit/rockGen'
 import { COURSE_ART, getQuality } from './quality'
 import type { CourseArt as ArtTier } from './quality'
 import { TreeRole, VARIANTS } from '../../../../shared/course/obstaclePlan'
@@ -45,6 +50,8 @@ interface TreeShape {
   l1: THREE.BufferGeometry
   imp: THREE.BufferGeometry
   top: number
+  seed: number
+  hero?: { bark: THREE.BufferGeometry; leaf: THREE.BufferGeometry }
 }
 interface TreeArt {
   bark: THREE.MeshStandardMaterial
@@ -52,12 +59,16 @@ interface TreeArt {
   imp: THREE.MeshBasicMaterial
   atlas: THREE.WebGLRenderTarget
   shapes: TreeShape[]
+  p: Record<string, unknown>
+  hero?: { bark: THREE.Material; leaf: THREE.Material; u: HeroUniforms }
 }
 interface RockShape {
   g: [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry]
   size: THREE.Vector3
+  hero?: THREE.BufferGeometry
 }
 interface RockArt {
+  hero?: THREE.Material
   mats: THREE.Material[]
   far: THREE.Material
   shapes: Map<number, RockShape>
@@ -73,8 +84,20 @@ export class CourseArtKit {
   private textures = new Map<string, Promise<THREE.Texture>>()
   private loader = new THREE.TextureLoader()
   readonly tier: ArtTier = COURSE_ART[getQuality()]
+  /** Ultra trees share one clock and one wind. */
+  private time = { value: 0 }
+  private windK = { value: 0.6 }
 
   constructor(private renderer: THREE.WebGLRenderer) {}
+
+  /** Ultra trees sway with the day's wind. */
+  setTime(seconds: number): void {
+    this.time.value = seconds
+  }
+
+  setWind(mph: number): void {
+    this.windK.value = Math.max(0.12, Math.min(2.6, mph / 10)) * 0.8
+  }
 
   /** A new course: drop the last course's shapes. */
   useCourse(layoutSeed: number, look?: CourseLook): void {
@@ -112,7 +135,9 @@ export class CourseArtKit {
     for (const t of trees) {
       const a = await t.catch(() => null)
       if (!a) continue
-      a.shapes.forEach((s) => [s.b0, s.l0, s.b1, s.l1, s.imp].forEach((g) => g.dispose()))
+      a.shapes.forEach((s) => [s.b0, s.l0, s.b1, s.l1, s.imp, s.hero?.bark, s.hero?.leaf].forEach((g) => g?.dispose()))
+      a.hero?.bark.dispose()
+      a.hero?.leaf.dispose()
       a.atlas.dispose()
       a.bark.dispose()
       a.leaf.dispose()
@@ -121,7 +146,8 @@ export class CourseArtKit {
     for (const r of rocks) {
       const a = await r.catch(() => null)
       if (!a) continue
-      a.shapes.forEach((s) => s.g.forEach((g) => g.dispose()))
+      a.shapes.forEach((s) => [...s.g, s.hero].forEach((g) => g?.dispose()))
+      a.hero?.dispose()
       a.mats.forEach((m) => m.dispose())
       a.far.dispose()
     }
@@ -138,7 +164,7 @@ export class CourseArtKit {
     if (!t) {
       t = this.loader.loadAsync(url).then((x) => {
         x.wrapS = x.wrapT = THREE.RepeatWrapping
-        x.anisotropy = 4
+        x.anisotropy = this.tier.hero ? 16 : 4
         if (srgb) x.colorSpace = THREE.SRGBColorSpace
         return x
       })
@@ -175,18 +201,20 @@ export class CourseArtKit {
     ])
     const bark = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, map: bc, normalMap: bn })
     bark.color.setScalar(p.barkB ?? 1)
-    const leaf = patchLeaf(new THREE.MeshStandardMaterial({ alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.78, metalness: 0 }))
+    const leafMat = new THREE.MeshStandardMaterial({ alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.78, metalness: 0 })
+    const leaf = this.tier.hero ? patchUltraLeaf(leafMat) : patchLeaf(leafMat)
     if (p.leaf) leaf.map = await this.leafTexture(p.leaf, p.hue ?? 0, p.bright ?? 1, p.autumn ?? 0)
 
     const n = Math.max(1, Math.min(VARIANTS, this.tier.variants))
     const shapes: TreeShape[] = []
     for (let v = 0; v < n; v++) {
-      const S = grow(p, hashSeed(seed, strHash(custom ? JSON.stringify(custom) : species), v) % 1000003)
+      const shapeSeed = hashSeed(seed, strHash(custom ? JSON.stringify(custom) : species), v) % 1000003
+      const S = grow(p, shapeSeed)
       const b0 = buildBark(S, 0)
       const l0 = buildLeaves(S, 0, p)
       const box = new THREE.Box3().setFromBufferAttribute(b0.attributes.position as THREE.BufferAttribute)
       if (l0.attributes.position.count) box.union(new THREE.Box3().setFromBufferAttribute(l0.attributes.position as THREE.BufferAttribute))
-      shapes.push({ b0, l0, b1: buildBark(S, 1), l1: buildLeaves(S, 1, p), imp: new THREE.BufferGeometry(), top: Math.max(0.5, box.max.y) })
+      shapes.push({ b0, l0, b1: buildBark(S, 1), l1: buildLeaves(S, 1, p), imp: new THREE.BufferGeometry(), top: Math.max(0.5, box.max.y), seed: shapeSeed })
       await nextTick()
     }
     const tile = this.tier.tile
@@ -194,7 +222,29 @@ export class CourseArtKit {
     atlas.texture.colorSpace = THREE.SRGBColorSpace
     shapes.forEach((s, row) => (s.imp = this.bakeImpostor(s, bark, leaf, atlas, row, n, tile)))
     const imp = new THREE.MeshBasicMaterial({ map: atlas.texture, alphaTest: 0.5, side: THREE.DoubleSide })
-    return { bark, leaf, imp, atlas, shapes }
+    // The real trees shade themselves on Ultra; the flat ones far off are toned down to match.
+    if (this.tier.hero) imp.color.setScalar(0.72)
+    let hero: TreeArt['hero']
+    if (this.tier.hero) {
+      const u = heroUniforms()
+      u.uTime = this.time
+      u.uWindK = this.windK
+      u.uTreeH.value = p.height
+      u.uMoss.value = heroMoss(p.kind, p.bark)
+      u.uDepth.value = p.kind === 'cactus' ? 0.15 : 1
+      u.uMossMap.value = await this.texture(base() + 'rocks/tex/cover_moss002_c.jpg', true)
+      const hb = patchHeroBark(new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, vertexColors: true, map: bc, normalMap: bn }), u)
+      hb.color.copy(bark.color)
+      const hl = patchHeroLeaf(new THREE.MeshStandardMaterial({ alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.7, metalness: 0, map: leaf.map }), u)
+      hero = { bark: hb, leaf: hl, u }
+    }
+    return { bark, leaf, imp, atlas, shapes, p, hero }
+  }
+
+  /** Builds one shape's close-up (Ultra). About 50 ms: the forest asks for one at a time. */
+  heroTree(art: TreeArt, shape: number): NonNullable<TreeShape['hero']> {
+    const s = art.shapes[shape]
+    return (s.hero ??= buildHero(grow(art.p, s.seed), art.p, s.seed))
   }
 
   private async leafTexture(name: string, hue: number, bright: number, autumn: number): Promise<THREE.Texture> {
@@ -202,7 +252,7 @@ export class CourseArtKit {
       const i = new Image()
       i.onload = () => res(i)
       i.onerror = () => rej(new Error('Could not load leaf ' + name))
-      i.src = base() + (name === 'frond' ? 'trees/tex/leaf_frond.png' : `trees/tex/leaf_${name}.webp`)
+      i.src = base() + (name === 'frond' ? 'trees/tex/leaf_frond.png' : `trees/tex/leaf_${this.tier.hero && name === 'longpine' ? 'longpine_u' : name}.webp`)
     })
     const cv = document.createElement('canvas')
     cv.width = img.width
@@ -214,6 +264,7 @@ export class CourseArtKit {
     out.height = img.height
     const tex = new THREE.CanvasTexture(out)
     tex.colorSpace = THREE.SRGBColorSpace
+    if (this.tier.hero) tex.anisotropy = 8
     recolor({ src: g.getImageData(0, 0, img.width, img.height), out, tex, key: '' }, hue, bright, autumn)
     return tex
   }
@@ -300,7 +351,17 @@ export class CourseArtKit {
       cover = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, map: cc, normalMap: cn })
     }
     void MAN
-    return { mats: [rock, cover], far: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }), shapes: new Map(), p }
+    let hero: THREE.Material | undefined
+    if (this.tier.hero) {
+      const u = heroRockUniforms()
+      const c = cover as THREE.MeshStandardMaterial
+      u.uTile.value = p.texScale
+      u.uHasCov.value = p.cover && p.coverAmt > 0 ? 1 : 0
+      u.uCovMap.value = c.map
+      u.uCovN.value = c.normalMap
+      hero = patchHeroRock(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: p.rough ?? 0.9, metalness: 0, map: rc, normalMap: rn }), u)
+    }
+    return { hero, mats: [rock, cover], far: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }), shapes: new Map(), p }
   }
 
   rockShape(type: string, art: RockArt, variant: number): RockShape {
@@ -309,10 +370,11 @@ export class CourseArtKit {
     let s = art.shapes.get(v)
     if (!s) {
       const custom = this.rockType(type)
-      const r = makeRock(art.p, hashSeed(this.seed, strHash(custom ? JSON.stringify(custom) : type), v) % 1000003)
+      const seed = hashSeed(this.seed, strHash(custom ? JSON.stringify(custom) : type), v) % 1000003
+      const r = makeRock(art.p, seed)
       r.g.l0.computeBoundingBox()
       const size = r.g.l0.boundingBox!.getSize(new THREE.Vector3())
-      s = { g: [r.g.l0, r.g.l1, r.g.l2], size }
+      s = { g: [r.g.l0, r.g.l1, r.g.l2], size, hero: art.hero ? makeHeroRock(art.p, seed) : undefined }
       art.shapes.set(v, s)
     }
     return s
@@ -328,6 +390,7 @@ interface Planted {
   role: number
   shape: number
   art: number
+  top: number
 }
 
 /** Every tree of a hole, drawn as instances of the course's shapes with distance-based detail. */
@@ -336,6 +399,16 @@ export class Forest {
   private planted: Planted[] = []
   private meshes: THREE.InstancedMesh[][][] = [] // [art][shape][level 0..4]
   private lastAt = new THREE.Vector3(1e9, 0, 1e9)
+  private lastDir = new THREE.Vector3()
+  // Ultra close-ups: [bark, leaf] per "art|shape", built one at a time, nearest first.
+  private hero = new Map<string, [THREE.InstancedMesh, THREE.InstancedMesh]>()
+  private heroQueue: string[] = []
+  private heroBusy = false
+  private gone = false
+  private arts: TreeArt[] = []
+  private kit: CourseArtKit | null = null
+  /** A close-up tree is ready: update and draw again. */
+  onHero: (() => void) | null = null
 
   static async build(kit: CourseArtKit, h: HoleView, groundAt: (x: number, z: number) => number, alive: () => boolean): Promise<Forest | null> {
     const f = new Forest()
@@ -375,19 +448,22 @@ export class Forest {
         const s = height / art.shapes[shape].top
         q.setFromAxisAngle(up, (hashSeed(Math.round(x * 8), Math.round(z * 8)) % 6283) / 1000)
         const m = new THREE.Matrix4().compose(new THREE.Vector3(x, groundAt(x, z) - 0.1, z), q, new THREE.Vector3(s, s, s))
-        f.planted.push({ x, z, matrix: m, role: set.role(k), shape, art: a })
+        f.planted.push({ x, z, matrix: m, role: set.role(k), shape, art: a, top: height })
       }
     }
+    f.arts = arts
+    f.kit = kit
     f.meshes = arts.map((art, ai) =>
       art.shapes.map((shape, si) => {
         const n = Math.max(1, f.planted.filter((p) => p.art === ai && p.shape === si).length)
         const parts: [THREE.BufferGeometry, THREE.Material][] = [
           [shape.b0, art.bark], [shape.l0, art.leaf], [shape.b1, art.bark], [shape.l1, art.leaf], [shape.imp, art.imp],
         ]
-        return parts.map(([g, m]) => {
+        return parts.map(([g, m], level) => {
           const im = new THREE.InstancedMesh(g, m, n)
           im.count = 0
           im.frustumCulled = false
+          im.castShadow = im.receiveShadow = !!kit.tier.hero && level < 4
           f.group.add(im)
           return im
         })
@@ -398,11 +474,17 @@ export class Forest {
   }
 
   /** Pick full / lite / impostor for each tree by distance from the camera. Cheap to call often. */
-  update(cam: THREE.Vector3, tier: ArtTier, force = false): void {
-    if (!force && Math.hypot(cam.x - this.lastAt.x, cam.z - this.lastAt.z) < 6) return
+  update(camera: THREE.PerspectiveCamera, tier: ArtTier, force = false): boolean {
+    const cam = camera.position
+    const dir = camera.getWorldDirection(new THREE.Vector3())
+    const turned = !!tier.hero && dir.dot(this.lastDir) < 0.985
+    if (!force && !turned && Math.hypot(cam.x - this.lastAt.x, cam.z - this.lastAt.z) < 6 && (!tier.hero || Math.abs(cam.y - this.lastAt.y) < 12)) return false
     this.lastAt.copy(cam)
+    this.lastDir.copy(dir)
+    const close = tier.hero ? this.pickHeroes(camera, tier.hero) : null
     const counts = this.meshes.map((s) => s.map(() => [0, 0, 0]))
     for (const p of this.planted) {
+      if (close?.has(p)) continue
       const d = Math.hypot(p.x - cam.x, p.z - cam.z)
       let level = 2
       if (p.role === TreeRole.Feature || p.role === TreeRole.Edge) level = d < tier.full ? 0 : d < tier.lite ? 1 : 2
@@ -424,10 +506,85 @@ export class Forest {
         })
       }),
     )
+    return true
+  }
+
+  /**
+   * The front-row and feature trees that get the close-up build from here: in view, nearest first, up
+   * to the tier's count. Ones whose shape isn't built yet stay normal and go to the front of the queue.
+   */
+  private pickHeroes(camera: THREE.PerspectiveCamera, h: NonNullable<ArtTier['hero']>): Set<Planted> {
+    const cam = camera.position
+    camera.updateMatrixWorld()
+    const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    const ball = new THREE.Sphere()
+    const near: { p: Planted; d: number }[] = []
+    for (const p of this.planted) {
+      if (p.role !== TreeRole.Feature && p.role !== TreeRole.Edge) continue
+      const y = p.matrix.elements[13]
+      const d = Math.hypot(p.x - cam.x, y + p.top / 2 - cam.y, p.z - cam.z)
+      if (d > (p.role === TreeRole.Feature ? h.feature : h.dist)) continue
+      // A little wider than the view, so a small turn doesn't show a tree changing.
+      ball.center.set(p.x, y + p.top / 2, p.z)
+      ball.radius = p.top * 0.8 + d * 0.18
+      if (view.intersectsSphere(ball)) near.push({ p, d })
+    }
+    near.sort((a, b) => a.d - b.d)
+    const out = new Set<Planted>()
+    const counts = new Map<string, number>()
+    const want: string[] = []
+    for (const { p } of near.slice(0, h.max)) {
+      const key = `${p.art}|${p.shape}`
+      const im = this.hero.get(key)
+      if (!im) {
+        if (!want.includes(key)) want.push(key)
+        continue
+      }
+      const i = counts.get(key) ?? 0
+      counts.set(key, i + 1)
+      im[0].setMatrixAt(i, p.matrix)
+      im[1].setMatrixAt(i, p.matrix)
+      out.add(p)
+    }
+    this.hero.forEach((im, key) =>
+      im.forEach((m) => {
+        m.count = counts.get(key) ?? 0
+        m.instanceMatrix.needsUpdate = true
+      }),
+    )
+    this.heroQueue = want
+    if (want.length && !this.heroBusy) void this.buildHeroes(h.max)
+    return out
+  }
+
+  private async buildHeroes(max: number): Promise<void> {
+    this.heroBusy = true
+    while (this.heroQueue.length) {
+      await new Promise((r) => setTimeout(r, 15))
+      const key = this.heroQueue.shift()
+      if (this.gone || !key || !this.kit) break
+      const [a, s] = key.split('|').map(Number)
+      const art = this.arts[a]
+      if (!art.hero) break
+      const g = this.kit.heroTree(art, s)
+      const mk = (geo: THREE.BufferGeometry, m: THREE.Material): THREE.InstancedMesh => {
+        const im = new THREE.InstancedMesh(geo, m, max)
+        im.count = 0
+        im.frustumCulled = false
+        im.castShadow = im.receiveShadow = true
+        this.group.add(im)
+        return im
+      }
+      this.hero.set(key, [mk(g.bark, art.hero.bark), mk(g.leaf, art.hero.leaf)])
+      // Redraw now and then, not for every one: each redraw re-sorts the whole forest.
+      if (this.hero.size % 3 === 0 || !this.heroQueue.length) this.onHero?.()
+    }
+    this.heroBusy = false
   }
 
   dispose(): void {
     // Geometries and materials belong to the kit (shared by every hole of the course).
+    this.gone = true
     this.group.children.forEach((c) => (c as THREE.InstancedMesh).dispose())
     this.group.clear()
   }
@@ -452,9 +609,15 @@ export async function buildRocks(kit: CourseArtKit, h: HoleView, groundAt: (x: n
     const sz = (2 * r[3]) / Math.max(0.2, shape.size.z)
     const sy = Math.min((sx + sz) / 2, Math.max(1.5, r[3] * 0.9) / Math.max(0.1, shape.size.y))
     const lod = new THREE.LOD()
-    lod.addLevel(new THREE.Mesh(shape.g[0], art.mats), 0)
+    if (tier.hero && shape.hero && art.hero) {
+      lod.addLevel(new THREE.Mesh(shape.hero, art.hero), 0)
+      lod.addLevel(new THREE.Mesh(shape.g[0], art.mats), tier.hero.dist)
+      await nextTick()
+      if (!alive()) return null
+    } else lod.addLevel(new THREE.Mesh(shape.g[0], art.mats), 0)
     lod.addLevel(new THREE.Mesh(shape.g[1], art.mats), Math.max(30, tier.full))
     lod.addLevel(new THREE.Mesh(shape.g[2], art.far), Math.max(80, tier.lite))
+    if (tier.hero) lod.children.forEach((c) => (c.castShadow = c.receiveShadow = true))
     lod.position.set(x, groundAt(x, z), z)
     lod.rotation.y = -r[4]
     lod.scale.set(sx, sy, sz)

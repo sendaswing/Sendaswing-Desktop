@@ -8,4 +8,12 @@ export function buildBark(S: any, lod: number): import('three').BufferGeometry
 export function buildLeaves(S: any, lod: number, p: any): import('three').BufferGeometry
 export function recolor(L: any, hue: number, bright: number, autumn: number): void
 export function patchLeaf<T>(m: T): T
+/** Ultra close-up tree from the same skeleton as buildBark / buildLeaves. */
+export function buildHero(S: any, p: any, seed: number): { bark: import('three').BufferGeometry; leaf: import('three').BufferGeometry }
+export interface HeroUniforms { [k: string]: { value: any } }
+export function heroUniforms(): HeroUniforms
+export function heroMoss(kind: string, bark: string): number
+export function patchHeroLeaf<T>(m: T, u: HeroUniforms): T
+export function patchHeroBark<T>(m: T, u: HeroUniforms): T
+export function patchUltraLeaf<T>(m: T): T
 export function geom(A: any, col?: boolean): import('three').BufferGeometry

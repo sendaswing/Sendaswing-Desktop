@@ -190,6 +190,7 @@ function grow(p,seed){
    d.addScaledVector(UP,trop/segs);d.x+=r(-1,1)*p.gnarl*.35;d.y+=r(-1,1)*p.gnarl*.2;d.z+=r(-1,1)*p.gnarl*.35;d.normalize();
    pos=pos.clone().addScaledVector(d,len/segs);pts.push(pos);rad.push(Math.max(.006,r0*(1-.82*t)))}
   const b={pts,rad,level,len};S.branches.push(b);return b};
+ // (par, at, br, t below say what hangs off what: only the Ultra trees read them)
  // trunk
  const tLen=H*(p.kind==='broad'?p.leader:p.kind==='conifer'?.97:1),tSegs=p.kind==='palm'||p.kind==='cactus'?16:12;
  {const pts=[],rad=[];let pos=new V3();
@@ -215,14 +216,14 @@ function grow(p,seed){
   const term=[];
   for(const b of L1){term.push(b);const m=Math.round(p.sub*Math.min(1.5,Math.max(.4,b.len/(H*.25))));
    for(let j=0;j<m;j++){const t=r(.25,.95),at=sample(b,t);let d=spin(at.dir,r(0,6.283),r(30,55)*D2R);if(d.y<-.25)d.y=-d.y*.5,d.normalize();
-    term.push(limb(at.pos,d,b.len*((1-t)*r(.45,.8)+.18)*(1+p.weep*1.3),at.rad*.6,2,p.weep>.3?5:3,(.25-p.droop)-p.weep*4.5))}}
+    const q=limb(at.pos,d,b.len*((1-t)*r(.45,.8)+.18)*(1+p.weep*1.3),at.rad*.6,2,p.weep>.3?5:3,(.25-p.droop)-p.weep*4.5);q.par=b;q.at=t;term.push(q)}}
   const cc=new V3(0,H*(p.crown+1)/2,0);
   for(const b of term){const cnt=Math.round(p.density*b.len/(p.leafSize*.55))+1;
-   for(let c=0;c<cnt;c++){const at=sample(b,r(b.level===1?.55:.3,1));
+   for(let c=0;c<cnt;c++){const bt=r(b.level===1?.55:.3,1),at=sample(b,bt);
     const out=at.pos.clone().sub(cc).normalize();
     const up=at.dir.clone().multiplyScalar(.6).addScaledVector(out,.6).add(new V3(r(-.5,.5),r(-.2,.6),r(-.5,.5))).normalize().lerp(new V3(r(-.15,.15),-1,r(-.15,.15)),p.weep).normalize();
     const side=new V3(r(-1,1),r(-1,1),r(-1,1)).cross(up).normalize();
-    S.cards.push({pos:at.pos,up,side,size:p.leafSize*r(.75,1.2),v:R()})}}
+    S.cards.push({pos:at.pos,up,side,size:p.leafSize*r(.75,1.2),v:R(),br:b,t:bt})}}
  } else if(p.kind==='conifer'){
   const n=Math.round(p.branches),per=Math.max(2,Math.round(p.sub));
   for(let w=0;w<n;w++){const tc=n<2?.5:w/(n-1),h=p.crown+(.97-p.crown)*tc+r(-.01,.01);
@@ -235,8 +236,8 @@ function grow(p,seed){
      const up=a.dir.clone().addScaledVector(UP,.12).normalize();
      const side=new V3().crossVectors(up,UP).normalize().applyAxisAngle(up,r(-.45,.45));
      const sz=Math.min(p.leafSize,b.len*.55+.45)*r(.8,1.1);
-     S.cards.push({pos:a.pos.clone().addScaledVector(up,-sz*.15),up,side,size:sz,v:R()});
-     if(R()<.5)S.cards.push({pos:a.pos.clone().addScaledVector(up,-sz*.15),up,side:side.clone().applyAxisAngle(up,1.1),size:sz*.85,v:R()})}}}
+     S.cards.push({pos:a.pos.clone().addScaledVector(up,-sz*.15),up,side,size:sz,v:R(),br:b,t});
+     if(R()<.5)S.cards.push({pos:a.pos.clone().addScaledVector(up,-sz*.15),up,side:side.clone().applyAxisAngle(up,1.1),size:sz*.85,v:R(),br:b,t})}}}
   for(let k=0;k<3;k++){const ang=k*Math.PI/3;S.cards.push({pos:trunk.pts[tSegs-2].clone(),up:UP.clone(),side:new V3(Math.cos(ang),0,Math.sin(ang)),size:p.leafSize*.9,v:R()})}
  } else if(p.kind==='cactus'){
   const n=Math.round(p.branches);
@@ -306,6 +307,98 @@ function buildLeaves(S,lod,p){
   A.I.push(base,base+1,base+2,base,base+2,base+3)}
  return geom(A,true)}
 
+// ---------- Ultra ("hero") trees (Dec 12 2026, Brendan: "the eye draws quality from how the trees look") ----------
+// The same skeleton as the normal tree, so the two swap without a jump: rounder limbs, a root flare, a
+// shoot under every leaf card with many small leaf sprays on it, shade baked from the canopy's own
+// density, and a wind weight per vertex. Only the Ultra tier builds these, for the trees up close.
+// Vertex data is packed (8-bit) to keep a 40-60k triangle tree to about 3 MB. Colour is stored halved.
+const HERO_LEAVES=6800;
+const heroArr=()=>({P:[],N:[],U:[],C:[],W:[],I:[]});
+function heroGeom(A){const g=new THREE.BufferGeometry(),b8=(a,s)=>{const o=new Int8Array(a.length);for(let i=0;i<a.length;i++)o[i]=Math.max(-127,Math.min(127,Math.round(a[i]*s)));return o},u8=(a,s)=>{const o=new Uint8Array(a.length);for(let i=0;i<a.length;i++)o[i]=Math.max(0,Math.min(255,Math.round(a[i]*s)));return o};
+ g.setAttribute('position',new THREE.Float32BufferAttribute(A.P,3));g.setAttribute('normal',new THREE.BufferAttribute(b8(A.N,127),3,true));g.setAttribute('uv',new THREE.Float32BufferAttribute(A.U,2));
+ g.setAttribute('color',new THREE.BufferAttribute(u8(A.C,127.5),3,true));g.setAttribute('aWind',new THREE.BufferAttribute(u8(A.W,255),3,true));g.setIndex(A.I);g.computeBoundingSphere();return g}
+// Smooth curve through the limb's points (Catmull-Rom), k steps per piece.
+function smoothLimb(pts,rad,k){const n=pts.length-1,P=[],R=[],at=i=>pts[Math.max(0,Math.min(n,i))];
+ for(let i=0;i<n;i++)for(let j=0;j<k;j++){const t=j/k,t2=t*t,t3=t2*t,a=at(i-1),b=at(i),c=at(i+1),d=at(i+2),f=(x)=>.5*(2*b[x]+(c[x]-a[x])*t+(2*a[x]-5*b[x]+4*c[x]-d[x])*t2+(3*b[x]-a[x]-3*c[x]+d[x])*t3);
+  P.push(new V3(f('x'),f('y'),f('z')));R.push(rad[i]+(rad[i+1]-rad[i])*t)}
+ P.push(pts[n].clone());R.push(rad[n]);return{pts:P,rad:R}}
+// A tube whose radius can change round the limb (roots, ribs, lumps), with real surface normals.
+function heroTube(pts,rad,rs,A,tw,shape,wind,shade){const base=A.P.length/3,n=pts.length,T=new V3(),B=new V3(),G=[];let nrm=null,v=0;
+ const uRep=Math.max(1,Math.round(2*Math.PI*rad[Math.min(n-1,shape?Math.floor(n*.3):0)]/tw)),V=[];
+ for(let i=0;i<n;i++){T.subVectors(pts[Math.min(n-1,i+1)],pts[Math.max(0,i-1)]).normalize();
+  if(!nrm)nrm=perp(T).clone();else nrm.addScaledVector(T,-nrm.dot(T)).normalize();B.crossVectors(T,nrm);if(i>0)v+=pts[i].distanceTo(pts[i-1])/tw;V.push(v);const row=[];
+  for(let j=0;j<rs;j++){const a=j/rs*6.28318,c=Math.cos(a),s=Math.sin(a),r=rad[i]*(shape?shape(a,pts[i].y,i/(n-1),uRep):1);row.push(new V3(pts[i].x+(nrm.x*c+B.x*s)*r,pts[i].y+(nrm.y*c+B.y*s)*r,pts[i].z+(nrm.z*c+B.z*s)*r))}G.push(row)}
+ const du=new V3(),dv=new V3(),N=new V3();
+ for(let i=0;i<n;i++){const t=i/(n-1),w=wind(t),sh=shade?shade(pts[i],t):1;for(let j=0;j<=rs;j++){const q=G[i][j%rs];
+  du.subVectors(G[i][(j+1)%rs],G[i][(j+rs-1)%rs]);dv.subVectors(G[Math.min(n-1,i+1)][j%rs],G[Math.max(0,i-1)][j%rs]);N.crossVectors(du,dv).normalize();if(!(N.lengthSq()>.5))N.copy(q).sub(pts[i]).normalize();
+  if(N.dot(du.copy(q).sub(pts[i]))<0)N.negate();
+  A.P.push(q.x,q.y,q.z);A.N.push(N.x,N.y,N.z);A.U.push(j/rs*uRep,V[i]);A.C.push(sh,sh,sh);A.W.push(w[0],w[1],0)}}
+ for(let i=0;i<n-1;i++)for(let j=0;j<rs;j++){const a=base+i*(rs+1)+j,b=a+rs+1;A.I.push(a,a+1,b,a+1,b+1,b)}}
+// How much leaf sits between a point and the open sky: leaf area in a coarse grid, walked outwards.
+function canopyShade(S){const bb=new THREE.Box3();for(const c of S.cards)bb.expandByPoint(c.pos);bb.expandByScalar(.8);const sz=bb.getSize(new V3()),cell=Math.max(.5,Math.max(sz.x,sz.y,sz.z)/18),nx=Math.ceil(sz.x/cell)+1,ny=Math.ceil(sz.y/cell)+1,nz=Math.ceil(sz.z/cell)+1,F=new Float32Array(nx*ny*nz);
+ const ix=p=>{const x=Math.floor((p.x-bb.min.x)/cell),y=Math.floor((p.y-bb.min.y)/cell),z=Math.floor((p.z-bb.min.z)/cell);return x<0||y<0||z<0||x>=nx||y>=ny||z>=nz?-1:(z*ny+y)*nx+x},q=new V3();
+ for(const c of S.cards){q.copy(c.pos).addScaledVector(c.up,c.size*.5);const i=ix(q);if(i>=0)F[i]+=c.size*c.size*.45/(cell*cell)}
+ const cen=bb.getCenter(new V3()),dirs=[new V3(0,1,0),new V3(),new V3()];
+ return p=>{dirs[1].copy(p).sub(cen);dirs[1].y=Math.max(dirs[1].y,0)+.1;dirs[1].normalize();dirs[2].copy(dirs[1]).setY(0).normalize();let best=0;
+  for(const d of dirs){let s=0;for(let k=1;k<=7;k++){const i=ix(q.copy(p).addScaledVector(d,k*cell*.9));if(i<0)break;s+=F[i]}best+=Math.exp(-s*.42)}return best/3}}
+// Returns {bark,leaf}: one tree, drawn with heroBark and heroLeaf below.
+function buildHero(S,p,seed){const R=rng(seed+4242),r=(a,b)=>a+(b-a)*R(),BA=heroArr(),LA=heroArr(),H=p.height,trunk=S.branches[0],nz=[r(0,6),r(0,6),r(0,6),r(0,6)];
+ const roots=4+Math.floor(R()*3),girth=trunk.rad[Math.min(3,trunk.rad.length-1)],fl=S.kind==='broad'?1.15:.75,rp=Array.from({length:roots},(_,k)=>[k/roots*6.28318+r(-.35,.35),r(.55,1.1),r(5,9)]);
+ const lump=(a,y)=>1+.045*Math.sin(a*3+y*1.3+nz[0])+.035*Math.sin(a*5-y*2.1+nz[1])+.02*Math.sin(a*9+y*4.7+nz[2]);
+ const trunkShape=(a,y)=>{const k=Math.exp(-Math.max(0,y)/(girth*1.9));let s=0;if(k>.01)for(const [ra,h,w] of rp){const d=Math.cos(a-ra);if(d>0)s+=h*Math.pow(d,w)}return lump(a,y)*(1+fl*k*(.12+s))};
+ const shade=S.cards.length?canopyShade(S):()=>1,barkSh=q=>.5+.5*shade(q);
+ const W0=new Map();let nb=0;// wind: [how far a limb swings, its own rhythm]
+ const windOf=(b,t)=>{if(b.level===0)return[0,0];let w=W0.get(b);if(!w){const up=b.par?windOf(b.par,b.at||0):[0,(++nb*.37)%1];w=[up[0],up[1],b.level===1?.55:.3];W0.set(b,w)}return[Math.min(1,w[0]+w[2]*t*t),w[1]]};
+ if(S.kind==='palm'){
+  const s=smoothLimb(trunk.pts,trunk.rad,5);s.pts.unshift(s.pts[0].clone().setY(-.6));s.rad.unshift(s.rad[0]);
+  heroTube(s.pts,s.rad,20,BA,.9,(a,y)=>1+.035*Math.abs(Math.sin(y*9.5))+.25*Math.exp(-Math.max(0,y)/.3),()=>[0,0],(q)=>.75+.25*Math.min(1,(H-q.y)/1.2+.2));
+  const O=[.23,.5,.2];let fi=0;
+  for(const f of S.fronds){fi++;const ph=(fi*.37)%1,c=smoothLimb(f.pts,f.pts.map((_,i)=>.045*(1-.85*i/(f.pts.length-1))+.006),3),n=c.pts.length-1,tint=leafColor(f.v,1,p);
+   {const A0=LA.P.length/3;heroTube(c.pts,c.rad,4,LA,9,null,t=>[t*t*.9,ph]);for(let i=A0;i<LA.P.length/3;i++){LA.U[i*2]=.5;LA.U[i*2+1]=.5;const k=f.dead?1:.8;LA.C[i*3]=k;LA.C[i*3+1]=k*(f.dead?.85:1.05);LA.C[i*3+2]=k*.8}}
+   const m=58,L0=f.width*.62;
+   for(let k=0;k<m;k++)for(const sd of [-1,1]){const t=.1+.89*(k+R()*.5)/m,x=t*n,i=Math.min(n-1,Math.floor(x)),o=c.pts[i].clone().lerp(c.pts[i+1],x-i),T=c.pts[i+1].clone().sub(c.pts[i]).normalize(),sv=perp(T).multiplyScalar(sd),up=new V3().crossVectors(sv,T).multiplyScalar(sd).normalize();if(up.y<0&&!f.dead)up.negate();
+    const len=L0*Math.pow(Math.sin(Math.PI*Math.min(1,.12+t*.86)),.6)*r(.85,1.1),sweep=.35+.75*t,d=sv.clone().multiplyScalar(Math.cos(sweep)).addScaledVector(T,Math.sin(sweep)).addScaledVector(up,f.dead?-.5:.28).normalize();
+    const w=.03+.012*R(),b=LA.P.length/3,pos=o.clone(),dr=f.dead?1.6:.75,lum=r(.75,1.2)*(f.dead?1:1),across=T.clone().multiplyScalar(w);
+    for(let j=0;j<=4;j++){const u=j/4,ww=(1-u)*(.55+1.3*Math.min(u*3,1))*.75,nn=up.clone().addScaledVector(d,.2).normalize(),q=[pos.clone().addScaledVector(across,-ww),pos.clone().addScaledVector(across,ww)];
+     for(const v of (j<4?q:[pos.clone()])){LA.P.push(v.x,v.y,v.z);LA.N.push(nn.x,nn.y,nn.z);LA.U.push(.5,.5);const g=lum*(.75+.35*u);f.dead?LA.C.push(g*.8,g*.62,g*.55):LA.C.push(O[0]*g*tint.r*(1+u*.4),O[1]*g*tint.g,O[2]*g*tint.b);LA.W.push(Math.min(1,t*t*.9+.05*u),ph,u)}
+     d.addScaledVector(UP,-dr/4*(.5+u)).normalize();pos.addScaledVector(d,len/4)}
+    for(let j=0;j<3;j++){const a=b+j*2;LA.I.push(a,a+1,a+2,a+1,a+3,a+2)}LA.I.push(b+6,b+7,b+8)}}
+  return{bark:heroGeom(BA),leaf:heroGeom(LA)}}
+ if(S.kind==='cactus'){for(const b of S.branches){const s=smoothLimb(b.pts,b.rad,4);if(!b.level){s.pts.unshift(s.pts[0].clone().setY(-.5));s.rad.unshift(s.rad[0])}
+   heroTube(s.pts,s.rad,b.level?64:96,BA,.8,(a,y,t,u)=>1+.085*Math.cos(a*u*4)+.012*Math.sin(y*7+a*2),t=>b.level?[t*.06,.3]:[0,0],null)}
+  return{bark:heroGeom(BA),leaf:heroGeom(LA)}}
+ // trunk and limbs
+ // a weeping tree's crown: its own cards all hang, which leaves the top bare
+ const cards=S.cards.slice();if((p.weep||0)>.3)for(const b of S.branches)if(b.level===1)for(let i=0;i<16;i++){const t=r(.12,1),at=sample(b,t);cards.push({pos:at.pos,up:new V3(r(-.8,.8),r(-.7,.3),r(-.8,.8)).normalize(),side:new V3(r(-1,1),r(-.3,.3),r(-1,1)).normalize(),size:p.leafSize*r(.35,.65),v:R(),br:b,t,arch:true})}
+ const twigs=cards.length,RS=S.kind==='conifer'?[28,5]:[32,10,5];
+ for(const b of S.branches){const s=smoothLimb(b.pts,b.rad,b.level===0?4:b.level===1&&S.kind==='broad'?3:2);
+  if(b.level===0){const f=s.pts.slice(0,3);s.pts.splice(0,1,f[0].clone().setY(-.6),f[0].clone(),f[0].clone().lerp(f[1],.35),f[0].clone().lerp(f[1],.7));s.rad.splice(0,1,s.rad[0],s.rad[0],s.rad[0],s.rad[0])}
+  // a collar where a limb leaves its parent
+  else{s.rad[0]*=1.45;if(s.rad.length>3)s.rad[1]*=1.15;for(let i=2;i<s.pts.length-1;i++){const k=s.rad[i]*.5*p.gnarl+.01;s.pts[i].x+=r(-k,k);s.pts[i].y+=r(-k,k);s.pts[i].z+=r(-k,k)}}
+  heroTube(s.pts,s.rad,RS[b.level]||6,BA,1.3,b.level===0?trunkShape:b.level===1&&S.kind==='broad'?(a,y,t)=>1+.06*Math.sin(a*3+t*9+nz[3]):null,t=>windOf(b,t),barkSh)}
+ // leaves: one shoot per original card, small sprays along it
+ const k=Math.max(3,Math.min(26,Math.round(HERO_LEAVES/Math.max(1,twigs)))),con=S.kind==='conifer',f=Math.max(.2,Math.sqrt((con?1.7:1.55)/k)*((p.weep||0)>.3?1.15:1)),tubes=Math.min(1,700/Math.max(1,twigs));
+ const bb=new THREE.Box3();for(const c of S.cards)bb.expandByPoint(c.pos);const cen=bb.getCenter(new V3()),fn=new V3(),up=new V3(),side=new V3(),out=new V3(),n=new V3(),q=new V3();
+ for(const c of cards){const s=c.size,weep=c.arch?.6:(p.weep||0),wi=c.br?windOf(c.br,c.t||0):[.1,0];
+  const L=s*.95,bend=new V3(r(-.25,.25),con?-.18:r(-.2,.12)-weep*.3,r(-.25,.25)),spine=[];for(let i=0;i<=3;i++){const t=i/3;spine.push(c.pos.clone().addScaledVector(c.up,L*t).addScaledVector(bend,L*t*t))}
+  if(R()<tubes)heroTube(spine,[.016,.012,.008,.004].map(x=>x*(.6+s*.5)),3,BA,1.3,null,t=>[Math.min(1,wi[0]+.15*t),wi[1]],barkSh);
+  const fan=new V3().crossVectors(c.side,c.up).normalize();
+  for(let j=0;j<k;j++){const t=j===k-1?.82:(j+R()*.7)/k*.9,x=t*3,i=Math.min(2,Math.floor(x)),o=q.copy(spine[i]).lerp(spine[i+1],x-i),sd=j%2?1:-1,tip=j===k-1;
+   const sp=tip?0:(con?r(.7,1.05):r(.5,1.25))*(1-.35*t),az=con?r(-.45,.45):r(-1.5,1.5),lat=side.copy(c.side).multiplyScalar(sd*Math.cos(az)).addScaledVector(fan,Math.sin(az));
+   up.copy(c.up).multiplyScalar(Math.cos(sp)).addScaledVector(lat,Math.sin(sp)).addScaledVector(UP,con?-.08:-.12).lerp(new V3(r(-.12,.12),-1,r(-.12,.12)),weep*.8).normalize();
+   // sprays sit out from the shoot, so a shoot fills the space its old card covered
+   const reach=con?.1:.28,px=o.x+up.x*s*reach*(tip?0:R()),py=o.y+up.y*s*reach*(tip?0:R()),pz=o.z+up.z*s*reach*(tip?0:R());
+   fn.copy(con?UP:fan).addScaledVector(new V3(r(-1,1),r(-.4,1),r(-1,1)),con?.45:1).normalize();const sv=new V3().crossVectors(up,fn).normalize();fn.crossVectors(sv,up).normalize();
+   const sz=s*f*r(.8,1.25)*(con?1-.3*t:1),P0=new V3(px,py,pz);
+   out.copy(P0).sub(cen);if(con)out.y=Math.hypot(out.x,out.z)*.6+.15;out.normalize();if(fn.dot(out)<0)fn.negate();n.copy(out).multiplyScalar(.72).addScaledVector(fn,.5).normalize();
+   const ao=shade(P0),v=R(),cl=leafColor(v,(con?.74:.72)+(con?.4:.46)*ao,p),warm=.94+.12*R(),base=LA.P.length/3;
+   // two panels folded along the middle, tip bent down
+   for(let a=0;a<=1;a++){const vv=a,curl=-.12*vv*sz;for(let b=-1;b<=1;b++){const fold=Math.abs(b)*-.13*sz;
+     LA.P.push(P0.x+sv.x*b*.5*sz+up.x*vv*sz+fn.x*(fold+curl),P0.y+sv.y*b*.5*sz+up.y*vv*sz+fn.y*(fold+curl),P0.z+sv.z*b*.5*sz+up.z*vv*sz+fn.z*(fold+curl));
+     const nx=n.x+sv.x*b*.3,ny=n.y+sv.y*b*.3,nzz=n.z+sv.z*b*.3,l=Math.hypot(nx,ny,nzz)||1;LA.N.push(nx/l,ny/l,nzz/l);LA.U.push(.5+b*.5,vv);LA.C.push(cl.r*warm,cl.g,cl.b*(2-warm));LA.W.push(Math.min(1,wi[0]+.2*t),wi[1],.35+.65*vv)}}
+   for(let b=0;b<2;b++){const m=base+b;LA.I.push(m,m+1,m+3,m+1,m+4,m+3)}}}
+ return{bark:heroGeom(BA),leaf:heroGeom(LA)}}
+
 // ---------- three setup ----------
 const view=$('view'),renderer=new THREE.WebGLRenderer({antialias:SAS.Q.antialias,alpha:true,preserveDrawingBuffer:false});
 renderer.setPixelRatio(SAS.pixelRatio());renderer.setClearColor(0,0);
@@ -334,7 +427,7 @@ async function barkTex(name){if(texCache[name])return SAS.touch(texCache,name);
  const [c,n]=await Promise.all([loader.loadAsync(`tex/bark_${name}_c.jpg`),loader.loadAsync(`tex/bark_${name}_n.jpg`)]);
  for(const t of [c,n]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=SAS.Q.anisotropy;t.userData.mimeType='image/jpeg'}c.colorSpace=THREE.SRGBColorSpace;
  return texCache[name]={c,n}}
-async function leafBase(name){if(leafCache[name])return leafCache[name];if(!name)name='oak';const img=await loadImg(name==='frond'?'tex/leaf_frond.png':`tex/leaf_${name}.webp`);
+async function leafBase(name){if(leafCache[name])return leafCache[name];if(!name)name='oak';const img=await loadImg(name==='frond'?'tex/leaf_frond.png':`tex/leaf_${SAS.Q.hero&&name==='longpine'?'longpine_u':name}.webp`);
  const cv=document.createElement('canvas');cv.width=img.width;cv.height=img.height;const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);
  const out=document.createElement('canvas');out.width=img.width;out.height=img.height;
  const tex=new THREE.CanvasTexture(out);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;tex.userData.mimeType='image/png';
@@ -348,9 +441,73 @@ function recolor(L,hue,bright,autumn){const key=[hue,bright,autumn].join();if(L.
 
 // ---------- materials ----------
 function patchLeaf(m){m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal = normalize( vNormal );')};return m}
+// ---------- Ultra ("hero") materials ----------
+// Shared uniforms: time, wind (1 = a 10 mph day) and its direction, tree height, moss.
+function heroUniforms(){return{uTime:{value:0},uWindK:{value:.6},uWindDir:{value:new THREE.Vector2(.94,.34)},uTreeH:{value:12},uMossMap:{value:null},uMoss:{value:0},uDepth:{value:1}}}
+// Trunk leans a little, each limb swings on its own rhythm, leaves flutter on top of that.
+const HERO_WIND=`
+ {
+  #ifdef USE_INSTANCING
+   vec3 wd=normalize((vec4(uWindDir.x,0.,uWindDir.y,0.)*instanceMatrix).xyz);float ip=dot(instanceMatrix[3].xz,vec2(.13,.21));
+  #else
+   vec3 wd=vec3(uWindDir.x,0.,uWindDir.y);float ip=0.;
+  #endif
+  float hh=clamp(position.y/uTreeH,0.,1.2),ph=aWind.y*6.283+ip,gust=.6+.4*sin(uTime*.37+ip*.7)+.25*sin(uTime*.83+ip);
+  transformed+=wd*uTreeH*.007*hh*hh*uWindK*gust*(.7+.5*sin(uTime*.9+ip));
+  float sw=uWindK*gust*aWind.x;
+  transformed+=(wd*(.35+sin(uTime*1.5+ph))+vec3(0.,.6,0.)*sin(uTime*1.9+ph*1.7))*sw*.075;
+  float lp=dot(position,vec3(7.1,3.3,5.7));
+  transformed+=normal*aWind.z*uWindK*.022*sin(uTime*(4.2+aWind.y*2.)+lp);
+ }`;
+function heroVertex(sh,U){Object.assign(sh.uniforms,U);sh.vertexShader=sh.vertexShader.replace('void main() {','attribute vec3 aWind;uniform float uTime,uWindK,uTreeH;uniform vec2 uWindDir;varying float vTreeY;\nvoid main() {\nvTreeY=position.y;').replace('#include <color_vertex>','#include <color_vertex>\n vColor.rgb*=2.;').replace('#include <begin_vertex>','#include <begin_vertex>'+HERO_WIND)}
+// Light shining through leaves with the sun behind them, full crowns at any distance, and no smeared
+// texture on a spray seen edge-on (it fades out instead).
+const LEAF_GLOW=`
+ #if NUM_DIR_LIGHTS > 0
+ {vec3 Ls=directionalLights[0].direction,Vs=normalize(vViewPosition);float back=max(0.,dot(-normal,Ls)),thru=pow(max(0.,dot(-Vs,Ls)),3.);
+  outgoingLight+=pow(diffuseColor.rgb,vec3(.85))*vec3(1.15,1.25,.42)*directLight.color*(back*.3+thru*(.35+.5*back))*.55;
+  outgoingLight+=diffuseColor.rgb*vec3(1.,1.1,.6)*directionalLights[0].color*.045;}
+ #endif
+ #include <opaque_fragment>`;
+// The cut-out's empty parts are black, which would leave a dark line round every leaf: dividing by the
+// coverage takes it out again.
+function patchLight(sh){sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal = normalize( vNormal );')
+ .replace('#include <map_fragment>','#include <map_fragment>\n#ifdef USE_MAP\n{diffuseColor.rgb/=clamp(sampledDiffuseColor.a,.4,1.);vec2 ts=vec2(textureSize(map,0))*vMapUv;float ml=.5*log2(max(dot(dFdx(ts),dFdx(ts)),dot(dFdy(ts),dFdy(ts))));diffuseColor.a*=1.+max(0.,ml)*.22;vec3 gn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));diffuseColor.a*=smoothstep(.02,.3,abs(dot(gn,normalize(vViewPosition))));}\n#endif')
+ .replace('#include <opaque_fragment>',LEAF_GLOW)}
+function patchHeroLeaf(m,U){m.onBeforeCompile=sh=>{heroVertex(sh,U);patchLight(sh)};m.customProgramCacheKey=()=>'heroLeaf';return m}
+// The normal (full and lite) trees on Ultra: same light through the leaves, no wind.
+function patchUltraLeaf(m){m.onBeforeCompile=patchLight;m.customProgramCacheKey=()=>'ultraLeaf';return m}
+// Bark: the texture's own light and dark used as depth (it shifts as you move), a finer second layer up
+// close so it stays sharp at the trunk, darker cracks, and moss creeping up from the roots.
+function patchHeroBark(m,U){m.onBeforeCompile=sh=>{heroVertex(sh,U);
+ sh.vertexShader=sh.vertexShader.replace('varying float vTreeY;','varying float vTreeY;varying vec3 vObjN;varying vec3 vObjP;').replace('vTreeY=position.y;','vTreeY=position.y;vObjN=normal;vObjP=position;');
+ sh.fragmentShader=sh.fragmentShader.replace('void main() {',`uniform sampler2D uMossMap;uniform float uMoss,uDepth;varying float vTreeY;varying vec3 vObjN;varying vec3 vObjP;
+  float lumB(vec3 c){return dot(c,vec3(.35,.5,.15));}
+  void main() {`)
+ .replace('#include <map_fragment>',`
+  vec2 buv=vMapUv;float bd=length(vViewPosition),nearK=uDepth*(1.-smoothstep(6.,38.,bd));
+  vec3 avgB=textureLod(map,buv,8.).rgb;float avgL=max(.02,lumB(avgB));
+  {mat3 TB=getTangentFrame(-vViewPosition,normalize(vNormal),vMapUv);vec3 Vt=normalize(vViewPosition)*TB;vec2 st=Vt.xy/max(.35,abs(Vt.z))*.035*nearK;
+   for(int i=0;i<3;i++){float h=clamp(lumB(texture2D(map,buv).rgb)/avgL*.5,0.,1.);buv=vMapUv+st*(h-.6);}}
+  vec3 bc=texture2D(map,buv).rgb;vec2 duv=buv*vec2(4.,3.)+.31;
+  float det=lumB(texture2D(map,duv).rgb)/avgL;bc*=mix(1.,clamp(det,.45,1.7),.55*nearK);
+  float bl=lumB(bc)/avgL;bc*=mix(1.,mix(.55,1.12,smoothstep(.25,1.05,bl)),uDepth);
+  float mossW=0.;
+  if(uMoss>0.){float pat=.5+.28*sin(vObjP.x*2.3+vObjP.y*1.1)*sin(vObjP.z*2.7-vObjP.y*.7)+.22*sin(vObjP.y*3.1+vObjP.x*5.);
+   float top=uMoss*2.6*(.45+.8*pat)*(1.+.5*normalize(vObjN).z);mossW=uMoss*smoothstep(top,top*.15,vTreeY)*smoothstep(.15,.75,pat+.55*(1.-bl)+.4*(1.-smoothstep(0.,top,vTreeY)));
+   mossW=max(mossW,uMoss*.8*smoothstep(.55,.95,normalize(vObjN).y)*step(vTreeY,uMoss*9.)*pat);
+   vec3 mc=texture2D(uMossMap,vMapUv*1.7).rgb;bc=mix(bc,mc*(.75+.5*bl),clamp(mossW,0.,.95));}
+  diffuseColor.rgb*=bc;`)
+ .replace('#include <normal_fragment_maps>',`
+  {vec3 bn=texture2D(normalMap,buv).xyz*2.-1.;bn.xy+=(texture2D(normalMap,duv).xy*2.-1.)*.8*nearK;bn.xy*=normalScale*(1.-.5*mossW);normal=normalize(tbn*bn);}`)};
+ m.customProgramCacheKey=()=>'heroBark';return m}
+// How mossy each kind of tree gets at its foot (dry country and palms: none).
+const heroMoss=(kind,bark)=>kind==='palm'||kind==='cactus'||/bark00[67]|bark015|birch/.test(bark||'')?0:kind==='conifer'?.55:.7;
 const barkMat=new THREE.MeshStandardMaterial({roughness:.95,metalness:0});
 const leafMat=patchLeaf(new THREE.MeshStandardMaterial({alphaTest:.45,side:THREE.DoubleSide,vertexColors:true,roughness:.78,metalness:0}));
 const leafDepth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,alphaTest:.45,side:THREE.DoubleSide});
+// Ultra only: the tree in the Full view is the close-up build.
+const heroU=heroUniforms(),heroBarkMat=patchHeroBark(new THREE.MeshStandardMaterial({roughness:.95,metalness:0,vertexColors:true}),heroU),heroLeafMat=patchHeroLeaf(new THREE.MeshStandardMaterial({alphaTest:.45,side:THREE.DoubleSide,vertexColors:true,roughness:.7,metalness:0}),heroU);
 const impMat=new THREE.MeshBasicMaterial({alphaTest:.5,side:THREE.DoubleSide});
 const impDepth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,alphaTest:.5,side:THREE.DoubleSide});
 
@@ -418,9 +575,12 @@ async function rebuild(){
  recolor(lb,p.hue,p.bright,p.autumn);
  barkMat.map=bt.c;barkMat.normalMap=bt.n;barkMat.color.setScalar(p.barkB);barkMat.needsUpdate=true;SAS.trimTex(texCache,[bt.c]);
  leafMat.map=lb.tex;leafDepth.map=lb.tex;leafMat.needsUpdate=true;leafDepth.needsUpdate=true;
+ if(SAS.Q.hero){if(!heroU.uMossMap.value){const t=await loader.loadAsync('../rocks/tex/cover_moss002_c.jpg');t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=SAS.Q.anisotropy;heroU.uMossMap.value=t}
+  heroBarkMat.map=bt.c;heroBarkMat.normalMap=bt.n;heroBarkMat.color.setScalar(p.barkB);heroLeafMat.map=lb.tex;heroU.uTreeH.value=p.height;heroU.uMoss.value=heroMoss(sp.kind,p.bark);heroU.uDepth.value=sp.kind==='cactus'?.15:1;heroBarkMat.needsUpdate=heroLeafMat.needsUpdate=true}
  const S=grow(p,state.seed|0);
  const g={b0:buildBark(S,0),l0:buildLeaves(S,0,p),b1:buildBark(S,1),l1:buildLeaves(S,1,p)};
  g.imp=buildImpostor(g.b0,g.l0);
+ if(SAS.Q.hero){const h=buildHero(S,p,state.seed|0);g.hb=h.bark;g.hl=h.leaf}
  if(cur)for(const k in cur.g)cur.g[k].dispose();
  if(cur&&cur.col){cur.col.capGeo.forEach(x=>x.dispose());cur.col.hulls.forEach(x=>x.dispose())}
  cur={col:buildCollision(S,p),S,g,cards:S.kind==='palm'?S.fronds.length:S.cards.length};
@@ -428,7 +588,8 @@ async function rebuild(){
 }
 function mesh(geo,mat,depth){const m=new THREE.Mesh(geo,mat);m.castShadow=true;m.receiveShadow=true;if(depth)m.customDepthMaterial=depth;return m}
 function treeGroup(level){const G=new THREE.Group(),g=cur.g;
- if(level===0)G.add(mesh(g.b0,barkMat),mesh(g.l0,leafMat,leafDepth));
+ if(level===0&&g.hb&&state.mode==='full'){G.add(mesh(g.hb,heroBarkMat));if(g.hl.index.count)G.add(mesh(g.hl,heroLeafMat,leafDepth))}
+ else if(level===0)G.add(mesh(g.b0,barkMat),mesh(g.l0,leafMat,leafDepth));
  else if(level===1)G.add(mesh(g.b1,barkMat),mesh(g.l1,leafMat,leafDepth));
  else G.add(mesh(g.imp,impMat,impDepth));return G}
 let lastFrame='';
@@ -532,14 +693,14 @@ async function run(){if(busy){again=true;return}busy=true;
  busy=false;if(again){again=false;run()}}
 function updateBudget(){const g=cur.g,f=n=>Math.round(n).toLocaleString();
  const t0=tris(g.b0)+tris(g.l0),t1=tris(g.b1)+tris(g.l1);
- const rows=[['LOD0 triangles',f(t0)],['  bark / leaves',f(tris(g.b0))+' / '+f(tris(g.l0))],['LOD1 triangles',f(t1)],['Impostor triangles','6'],[SPECIES[state.species].kind==='palm'?'Fronds':'Leaf cards',f(cur.cards)],['Height',state.p.height.toFixed(1)+' m ('+Math.round(state.p.height*3.281)+' ft)'],['Collision',cur.col.caps.length+' capsules, '+cur.col.hulls.length+' canopy hulls'],['Draw calls per tree','2 (impostor 1)'],['Textures','bark 1K + normal, leaf 1K, impostor 1536×512']];
+ const rows=[...(g.hb?[['Ultra, up close',f(tris(g.hb)+tris(g.hl))]]:[]),['LOD0 triangles',f(t0)],['  bark / leaves',f(tris(g.b0))+' / '+f(tris(g.l0))],['LOD1 triangles',f(t1)],['Impostor triangles','6'],[SPECIES[state.species].kind==='palm'?'Fronds':'Leaf cards',f(cur.cards)],['Height',state.p.height.toFixed(1)+' m ('+Math.round(state.p.height*3.281)+' ft)'],['Collision',cur.col.caps.length+' capsules, '+cur.col.hulls.length+' canopy hulls'],['Draw calls per tree','2 (impostor 1)'],['Textures','bark 1K + normal, leaf 1K, impostor 1536×512']];
  $('budget').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}
 let fps=60,fpsT=performance.now(),frames=0;
 function updateTag(){if(!cur)return;const g=cur.g,f=n=>Math.round(n).toLocaleString(),sp=SPECIES[state.species];let line;
  if(state.mode==='forest'){const i=renderer.info.render,fs=fstats;line=`${f(fs.n0)} full · ${f(fs.n1)} lite · ${f(fs.n2)} impostor · ${f(fs.cut||0)} cut · ${f(i.triangles)} tris · ${i.calls} draws · ${Math.round(fps)} fps`}
  else if(state.mode==='collision')line=`${cur.col.caps.length} hard capsules (trunk, branches) · ${cur.col.hulls.length} soft canopy hull${cur.col.hulls.length===1?'':'s'}`;
  else if(state.mode==='compare')line=`Left LOD0 ${f(tris(g.b0)+tris(g.l0))} · middle LOD1 ${f(tris(g.b1)+tris(g.l1))} · right impostor 6 tris`;
- else line=`${state.mode==='full'?'LOD0':state.mode==='lod1'?'LOD1':'Impostor'} · ${f(state.mode==='full'?tris(g.b0)+tris(g.l0):state.mode==='lod1'?tris(g.b1)+tris(g.l1):6)} triangles · ${state.p.height.toFixed(1)} m`;
+ else line=`${state.mode==='full'?(g.hb?'Ultra':'LOD0'):state.mode==='lod1'?'LOD1':'Impostor'} · ${f(state.mode==='full'?(g.hb?tris(g.hb)+tris(g.hl):tris(g.b0)+tris(g.l0)):state.mode==='lod1'?tris(g.b1)+tris(g.l1):6)} triangles · ${state.p.height.toFixed(1)} m`;
  $('tag').innerHTML=`<b></b><span class="n"></span>`;$('tag').querySelector('b').textContent=`${sp.name} · seed ${state.seed}`;$('tag').querySelector('.n').textContent=line}
 
 // ---------- export ----------
@@ -569,12 +730,12 @@ $('copy').addEventListener('click',async()=>{const t=JSON.stringify({species:sta
 function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(view);resize();
 let tagT=0;
-SAS.loop(renderer,t=>{controls.update();if(lastT)ftimes.push(t-lastT);lastT=t;if(state.mode==='forest'&&t-perfT>500){perfT=t;updatePerf()}
+SAS.loop(renderer,t=>{controls.update();heroU.uTime.value=t/1000;if(lastT)ftimes.push(t-lastT);lastT=t;if(state.mode==='forest'&&t-perfT>500){perfT=t;updatePerf()}
  if(fly){const u=Math.min(1,(t-fly.t0)/40000),z=-270+u*540;camera.position.set(Math.sin(u*9)*6,1.7,z);controls.target.set(0,1.8,z+60);if(u>=1){fly=null;controls.enabled=true}lodTick=99}
  if(state.mode==='forest'&&++lodTick>8){lodTick=0;updateForest();if(scene.fog){scene.fog.near=Math.max(60,state.forest.far*.45);scene.fog.far=state.forest.far*1.15+40}}
  renderer.render(scene,camera);frames++;if(t-fpsT>1000){fps=frames*1000/(t-fpsT);frames=0;fpsT=t;if(state.mode==='forest')updateTag()}});
 chips();syncSliders();syncSel();run();
-window.__tree={state,get cur(){return cur},renderer,rebuild,layout};
+window.__tree={state,camera,controls,setSpecies,scene,get cur(){return cur},renderer,rebuild,layout};
 
 // ---------- save to the library (Dec 10 2026): save this tree as a type for course codes ----------
 {

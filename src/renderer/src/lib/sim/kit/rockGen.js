@@ -100,7 +100,7 @@ function shapeVerts(p,sp,d){
    const h=hash3(lay,sp.ns&1023,3,9)/4294967296,inset=p.strata*(.11*h+.07*(1-sstep(0,.14,fb))+.03*(sstep(.86,1,fb)));px*=1-inset;pz*=1-inset}
   P[i*3]=px;P[i*3+1]=py;P[i*3+2]=pz}
  return{P,S}}
-function piece(p,sp,d){
+function piece(p,sp,d,wear=1){// wear: more smoothing steps for a finer mesh, so it weathers the same
  if(sp.col)return column(p,sp,d);
  if(!sp.planes){const c=shapeVerts(p,sp,4).P,R=rng(sp.ns+3),pl=[];
   const sup=n=>{let m=-1e9;for(let i=0;i<c.length;i+=3)m=Math.max(m,c[i]*n.x+c[i+1]*n.y+c[i+2]*n.z);return m};
@@ -112,7 +112,7 @@ function piece(p,sp,d){
   for(const {n:nn,o} of sp.planes){const dd=x*nn.x+y*nn.y+z*nn.z-o;if(dd>0){x-=nn.x*dd;y-=nn.y*dd;z-=nn.z*dd}}
   const l=Math.hypot(x,y,z)||1,g=p.grain*.012*L*fbm(gz,x*gf,y*gf,z*gf,3)-(p.pits>0?p.pits*.035*L*(1-sstep(.05,.42,worley(x*wf,y*wf,z*wf,sp.ns))):0);
   P[i*3]=x+x/l*g;P[i*3+1]=y+y/l*g;P[i*3+2]=z+z/l*g}
- const it=Math.round(p.erosion*7);if(it){const T=new Float32Array(P.length);
+ const it=Math.round(p.erosion*7*wear);if(it){const T=new Float32Array(P.length);
   for(let k=0;k<it*2;k++){const f=k%2?-.53:.5;for(let i=0;i<n;i++){const nb=S.nb[i];let ax=0,ay=0,az=0;for(const j of nb){ax+=P[j*3];ay+=P[j*3+1];az+=P[j*3+2]}const m=nb.length;
     T[i*3]=P[i*3]+f*(ax/m-P[i*3]);T[i*3+1]=P[i*3+1]+f*(ay/m-P[i*3+1]);T[i*3+2]=P[i*3+2]+f*(az/m-P[i*3+2])}P.set(T)}}
  // place
@@ -122,7 +122,7 @@ function piece(p,sp,d){
  for(let i=0;i<n;i++){P[i*3]+=sp.x;P[i*3+1]=Math.max(sp.clampY,P[i*3+1]+sp.yOff);P[i*3+2]+=sp.z}
  return{P,I:S.I}}
 function column(p,sp,d){
- const segs=d>8?4:d>4?2:1,g=new THREE.CylinderGeometry(sp.r,sp.r*1.03,sp.h,Math.round(p.sides),segs).toNonIndexed(),P=g.attributes.position.array.slice(),nz=perlin(sp.ns);
+ const segs=d>30?12:d>8?4:d>4?2:1,g=new THREE.CylinderGeometry(sp.r,sp.r*1.03,sp.h,Math.round(p.sides),segs).toNonIndexed(),P=g.attributes.position.array.slice(),nz=perlin(sp.ns);
  const top=sp.h/2-1e-4;
  for(let i=0;i<P.length;i+=3){let x=P[i],y=P[i+1],z=P[i+2];
   if(y>=top)y+=sp.a*x/sp.r*sp.r+sp.b*z/sp.r*sp.r;
@@ -151,6 +151,7 @@ function decorate(raw,p,far){
   sh*=1-p.ao*.45*(1-sstep(-.05,top*.25+.12,y));sh*=1+.12*tn(x*.6,y*.6,z*.6);sh*=p.bright;
   let w=0;if(hasCov&&y>.01){const thr=1-p.coverAmt*1.5,val=ny+fbm(cn,x*.9,y*.9,z*.9,3)*.9+.15*y/(top||1);w=sstep(thr-.12,thr+.12,val)}W[i]=w;
   for(let k=0;k<3;k++){rockC[i*3+k]=sh*warm[k]*(1+(ctint[k]-1)*w*.55);col[i*3+k]=sh*warm[k]}}
+ if(far==='hero'){for(let i=0;i<n*3;i++)rockC[i]=col[i];const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setAttribute('normal',new THREE.BufferAttribute(N,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setAttribute('aCov',new THREE.BufferAttribute(W,1));g.setIndex(new THREE.BufferAttribute(I,1));g.computeBoundingSphere();g.computeBoundingBox();return g}
  if(far){const C=new Float32Array(n*3);for(let i=0;i<n;i++){const w=W[i];C[i*3]=(rc.r*rockC[i*3]*(1-w)+cc.r*col[i*3]*w)*1.3;C[i*3+1]=(rc.g*rockC[i*3+1]*(1-w)+cc.g*col[i*3+1]*w)*1.3;C[i*3+2]=(rc.b*rockC[i*3+2]*(1-w)+cc.b*col[i*3+2]*w)*1.15}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(P.slice(),3));g.setAttribute('normal',new THREE.BufferAttribute(N.slice(),3));g.setAttribute('color',new THREE.BufferAttribute(C,3));g.setIndex(new THREE.BufferAttribute(I.slice(),1));g.computeBoundingSphere();g.computeBoundingBox();return g}
  const map=new Map(),OP=[],ON=[],OU=[],OC=[],L0=[],L1=[],ts=p.texScale,ax=[0,0,0];
@@ -174,5 +175,47 @@ function makeRock(p,seed){
  const g0=decorate(assemble(raw[0]),p),g1=decorate(assemble(raw[1]),p),g2=decorate(assemble(raw[2]),p,true);
  return{g:{l0:g0,l1:g1,l2:g2},hulls,parts:parts.length}}
 
+// ---------- Ultra ("hero") rocks (Dec 12 2026) ----------
+// The same rock as the normal one, cut much finer (about 4x the triangles), with small chips, cracks
+// and bedding lines added, smooth moss or sand edges, and textures laid on from three sides (no seams).
+const HERO_DETAIL=46;
+function roughen(p,sp,q){if(!q.I)return;const P=q.P,n=P.length/3,L=sp.L||p.length,nz=perlin((sp.ns||1)+61),cz=perlin((sp.ns||1)+83),k=(1-.65*p.erosion)*L,g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setIndex(new THREE.BufferAttribute(q.I,1));g.computeVertexNormals();const N=g.attributes.normal.array;g.dispose();
+ const f1=7/L,f2=2.1/L;
+ for(let i=0;i<n;i++){const x=P[i*3],y=P[i*3+1],z=P[i*3+2];let d=.010*k*ridged(nz,x*f1,y*f1,z*f1,4)-.006*k+.004*k*fbm(nz,x*f1*3.1,y*f1*3.1,z*f1*3.1,2);
+  const c=Math.abs(cz(x*f2+3,y*f2*.7,z*f2)+.35*cz(x*f2*2.7,y*f2*2.7,z*f2*2.7));d-=.011*k*(1-sstep(0,.03,c));
+  if(p.strata>0)d-=.010*k*p.strata*(1-sstep(0,.16,Math.abs(Math.sin(y*p.bands*5/L+2*cz(x*f2*.5,9,z*f2*.5)))));
+  P[i*3]+=N[i*3]*d;P[i*3+1]+=N[i*3+1]*d;P[i*3+2]+=N[i*3+2]*d}}
+// One rock with a cover weight per vertex (aCov); pair it with heroRockMat.
+function makeHeroRock(p,seed){const parts=plan(p,seed),D=HERO_DETAIL,base=Math.round(p.detail),raw=[];
+ for(const sp of parts){const s=Math.sqrt(sp.scale||1);if(sp.stack)sp.base=parts[0].h!==undefined?parts[0].h*(1-p.embed)*.75:0;
+  if(!sp.col)piece(p,sp,Math.max(4,Math.round(base*s)));// same seat in the ground as the normal rock
+  const d=Math.max(10,Math.round(D*s*(parts.length>6?.55:parts.length>1?.75:1))),q=piece(p,sp,sp.col?40:d,sp.col?1:Math.min(5,(d/Math.max(4,Math.round(base*s)))**2));roughen(p,sp,q);raw.push(q)}
+ return decorate(assemble(raw),p,'hero')}
+const TRI3=`
+ vec3 tw=pow(abs(normalize(vRN)),vec3(5.));tw/=tw.x+tw.y+tw.z;float rd=length(vViewPosition),rNear=1.-smoothstep(5.,40.,rd);
+ vec2 px=vRP.zy/uTile,py=vRP.xz/uTile+.37,pz=vRP.xy/uTile+.74;`;
+/** Shared patch for a MeshStandardMaterial (map + normalMap = the rock, uCovMap / uCovN = moss, sand, snow). */
+function patchHeroRock(m,U){m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
+ sh.vertexShader=sh.vertexShader.replace('void main() {','attribute float aCov;varying float vCov;varying vec3 vRP;varying vec3 vRN;\nvoid main() {\nvCov=aCov;vRP=position;vRN=normal;');
+ sh.fragmentShader=sh.fragmentShader.replace('void main() {',`uniform sampler2D uCovMap,uCovN;uniform float uTile,uHasCov;varying float vCov;varying vec3 vRP;varying vec3 vRN;uniform mat3 normalMatrix;
+  vec3 tri(sampler2D t,vec2 a,vec2 b,vec2 c,vec3 w){return texture2D(t,a).rgb*w.x+texture2D(t,b).rgb*w.y+texture2D(t,c).rgb*w.z;}
+  vec3 triN(sampler2D t,vec2 a,vec2 b,vec2 c,vec3 w,vec3 n){vec3 x=texture2D(t,a).xyz*2.-1.,y=texture2D(t,b).xyz*2.-1.,z=texture2D(t,c).xyz*2.-1.;return vec3(0.,x.y,x.x)*w.x+vec3(y.x,0.,y.y)*w.y+vec3(z.x,z.y,0.)*w.z;}
+  void main() {`)
+ .replace('#include <map_fragment>',TRI3+`
+  vec3 rAvg=textureLod(map,px,8.).rgb;float rL=max(.02,dot(rAvg,vec3(.35,.5,.15)));
+  vec3 rc=tri(map,px,py,pz,tw);rc=mix(rc,tri(map,px*.31+.2,py*.31+.2,pz*.31+.2,tw),.3);
+  float rdL=dot(tri(map,px*4.3,py*4.3,pz*4.3,tw),vec3(.35,.5,.15))/rL;rc*=mix(1.,clamp(rdL,.5,1.6),.6*rNear);
+  float rl=dot(rc,vec3(.35,.5,.15))/rL;rc*=mix(.72,1.1,smoothstep(.3,1.05,rl));
+  // moss and sand settle in the low, dark parts of the texture first
+  float cw=uHasCov*smoothstep(.36,.64,vCov+(1.-clamp(rl,0.,1.6))*.28*(1.-abs(vCov*2.-1.)));
+  if(cw>0.){vec3 cc=tri(uCovMap,px,py,pz,tw);cc=mix(cc,tri(uCovMap,px*5.1,py*5.1,pz*5.1,tw),.4*rNear);rc=mix(rc,cc,cw);}
+  diffuseColor.rgb*=rc;`)
+ .replace('#include <normal_fragment_maps>',`
+  {vec3 on=normalize(vRN);vec3 dn=triN(normalMap,px,py,pz,tw,on)+triN(normalMap,px*4.3,py*4.3,pz*4.3,tw,on)*.7*rNear;
+   if(cw>0.)dn=mix(dn,triN(uCovN,px,py,pz,tw,on)*1.2,cw);normal=normalize(normalMatrix*(on+dn*normalScale.x));}`)};
+ m.customProgramCacheKey=()=>'heroRock';return m}
+const heroRockUniforms=()=>({uCovMap:{value:null},uCovN:{value:null},uTile:{value:1.6},uHasCov:{value:0}});
 
-export { MAN, SPECIES, BIOMES, makeRock, rng }
+
+export { MAN, SPECIES, BIOMES, makeRock, rng, makeHeroRock, patchHeroRock, heroRockUniforms }

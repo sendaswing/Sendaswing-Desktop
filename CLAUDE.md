@@ -563,6 +563,17 @@ Core workflows the app supports:
   `#1c2521` on `#101613`, gold = active only. Sliders = `SimRange.tsx`,
   switches/ticks = `.sim-ui` in globals.css; the labs get the same look from
   `sim-labs/theme.css` + `theme.js`, loaded after each lab's own styles.
+  **Ultra close-ups** (Dec 12 2026, Brendan: "the eye draws quality of
+  display from how the trees look"): ULTRA ONLY, everything gated on
+  `tier.hero` / `SAS.Q.hero`; lower tiers must keep drawing exactly the
+  same. Trees `buildHero` (same skeleton + seed as the normal tree, so no
+  jump), rocks `makeHeroRock`: both live in the labs, above their "three
+  setup" line, and reach the course through build-kits. `Forest.pickHeroes`
+  gives them to the nearest front-row and feature trees in view only, built
+  one at a time after the forest is up (`onHero`). The sun's shadow map
+  follows the camera (`castShade`) and the turf's own shader reads it
+  (`patchShade`: it throws if a lab shader marker moved). Ultra redraws at
+  ~30 fps while on screen (wind); other tiers still draw on demand.
   **Texture tiles** (Dec 11 2026, Brendan: every texture as tiled,
   scrollable pictures, no drop-downs). Labs: `sim-labs/tiles.js` turns each
   texture `<select>` into a tile panel; the hidden select stays the source of

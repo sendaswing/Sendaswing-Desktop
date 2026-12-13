@@ -30,7 +30,7 @@ const tree = check('trees', [
 ].join('\n'))
 writeFileSync(join(root, 'src/renderer/src/lib/sim/kit/treeGen.js'),
   head('trees') + 'const V3=THREE.Vector3, UP=new V3(0,1,0), D2R=Math.PI/180;\n' + tree +
-  '\nexport { SPECIES, BIOMES, grow, buildBark, buildLeaves, recolor, patchLeaf, geom, rng }\n')
+  '\nexport { SPECIES, BIOMES, grow, buildBark, buildLeaves, recolor, patchLeaf, geom, rng, buildHero, heroUniforms, heroMoss, patchHeroLeaf, patchHeroBark, patchUltraLeaf }\n')
 
 const r = lab('rocks')
 let rock = [
@@ -42,7 +42,7 @@ rock = rock.replace(/ const hulls=raw\[2\]\.map\([\s\S]*?return g\}\);\n/, ' con
 check('rocks', rock)
 writeFileSync(join(root, 'src/renderer/src/lib/sim/kit/rockGen.js'),
   head('rocks') + "import {mergeVertices} from 'three/examples/jsm/utils/BufferGeometryUtils.js';\nconst V3=THREE.Vector3, UP=new V3(0,1,0), D2R=Math.PI/180;\n" + rock +
-  '\nexport { MAN, SPECIES, BIOMES, makeRock, rng }\n')
+  '\nexport { MAN, SPECIES, BIOMES, makeRock, rng, makeHeroRock, patchHeroRock, heroRockUniforms }\n')
 const gl = lab('ground')
 let ground = [
   cut(gl, '/* Slots:', 'const S={'),

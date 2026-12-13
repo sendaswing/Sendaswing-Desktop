@@ -45,7 +45,48 @@ export class CourseGround {
     gm.fragmentShader = gm.fragmentShader
       .replace('void main(){', 'uniform int uHiSlot;uniform float uHiK;\n  void main(){')
       .replace('gl_FragColor=vec4(col,1.);', 'if(uHiK>0.){float hw=0.;for(int i=0;i<11;i++)if(i==uHiSlot)hw=w[i];col=mix(col,vec3(1.,.62,.16),uHiK*hw);}\n    gl_FragColor=vec4(col,1.);')
+    if (tier.hero) this.patchShade()
     this.apply(this.settings)
+  }
+
+  /** Ultra: the sun's shadow map on the turf and the grass blades (SimScene draws the map). */
+  private patchShade(): void {
+    const u = { uShMap: { value: null as THREE.Texture | null }, uShMat: { value: new THREE.Matrix4() }, uShTexel: { value: 1 / 4096 }, uShOn: { value: 0 } }
+    const look = `#include <packing>
+  uniform sampler2D uShMap;uniform mat4 uShMat;uniform float uShTexel,uShOn;
+  float shTap(vec3 c,vec2 o){return step(c.z-.0008,unpackRGBAToDepth(textureLod(uShMap,c.xy+o*uShTexel,0.)));}
+  // Fades out at the edge of the map, so shade never ends in a line.
+  float shEdge(vec3 c){vec2 e=min(c.xy,1.-c.xy);return uShOn*smoothstep(0.,.08,min(e.x,e.y))*step(c.z,1.);}
+`
+    const gm = this.kit.groundMat
+    const bm = this.kit.bladeMat
+    const swap = (src: string, a: string, b: string): string => {
+      if (!src.includes(a)) throw new Error('courseGround: shade marker moved: ' + a)
+      return src.replace(a, b)
+    }
+    Object.assign(gm.uniforms, u)
+    Object.assign(bm.uniforms, u)
+    gm.fragmentShader = swap(gm.fragmentShader, 'uniform sampler2DArray uAlb', look + 'uniform sampler2DArray uAlb')
+    gm.fragmentShader = swap(gm.fragmentShader, 'float dif=max(dot(N,uSun),0.);', `float dif=max(dot(N,uSun),0.);
+    if(uShOn>0.){vec3 sc=(uShMat*vec4(vW,1.)).xyz;float sk=shEdge(sc);if(sk>0.){float s=0.;float rr=h21(floor(p*37.))*6.283;vec2 cs=vec2(cos(rr),sin(rr))*1.1;
+      for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){vec2 o=vec2(float(i),float(j))*1.15;s+=shTap(sc,vec2(o.x*cs.x-o.y*cs.y,o.x*cs.y+o.y*cs.x));}
+      dif*=mix(1.,.36+.64*s/9.,sk);}}`)
+    bm.vertexShader = swap(bm.vertexShader, 'attribute vec2 aLat;', look + 'varying float vSh;attribute vec2 aLat;')
+    bm.vertexShader = swap(bm.vertexShader, 'vW=wp;vY=y;', 'vW=wp;vY=y;vSh=1.;if(uShOn>0.){vec3 sc=(uShMat*vec4(xz.x,g+.1,xz.y,1.)).xyz;float sk=shEdge(sc);if(sk>0.)vSh=mix(1.,(shTap(sc,vec2(0.))+shTap(sc,vec2(2.,1.))+shTap(sc,vec2(-1.,-2.)))/3.,sk);}')
+    bm.fragmentShader = swap(bm.fragmentShader, 'varying vec3 vC;', 'varying float vSh;varying vec3 vC;')
+    bm.fragmentShader = swap(bm.fragmentShader, 'uSunCol*.55*', 'uSunCol*.55*(.36+.64*vSh)*')
+  }
+
+  /** The shadow map to read. Returns true when it wasn't set before (draw once more to show it). */
+  setShade(map: THREE.Texture, matrix: THREE.Matrix4, size: number): boolean {
+    const u = this.kit.groundMat.uniforms
+    if (!u.uShMap) return false
+    const fresh = u.uShMap.value !== map
+    u.uShMap.value = map
+    u.uShMat.value = matrix
+    u.uShTexel.value = 1 / size
+    u.uShOn.value = 1
+    return fresh
   }
 
   /**

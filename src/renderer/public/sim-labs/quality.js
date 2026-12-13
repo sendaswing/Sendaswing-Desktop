@@ -15,6 +15,7 @@ export const TIERS = {
   ultra: {
     name: 'Ultra', pixelRatio: 2, antialias: true, shadows: true, shadowSize: 4096, softShadows: true, fps: 0,
     anisotropy: 16, texCache: 48,
+    hero: true, // close-up trees and rocks: 45-60k triangles, moss, light through the leaves, wind
     trees: { shape: { density: 2.5, branches: 40, sub: 10 }, forest: { count: 6000, vars: 6, near: 300, mid: 600, far: 1000 } },
     rocks: { shape: { detail: 24 }, course: { count: 3000, near: 150, mid: 400 } },
     ground: { blades: true, density: 150, radius: 60, stepMin: 1 },

@@ -60,6 +60,15 @@ hand-edit code.
 
 ---
 
+### Sim, for the next thread (Dec 12 2026, branch `sas-sim`)
+
+- **Works:** gen 6 course generator and SAS1/2/3 codes, course designer (Sim → Quickplay → Design a course: Course, Trees and rocks, Grass), 3D course with five quality tiers, d20 Quickplay (arcade test mode), tree / rock / ground labs in Test.
+- **Not merged:** everything after v1.0.4 (designer pages, texture tiles, Ultra) is on `sas-sim` only. Merging to main is Brendan's call. He has not yet opened the new designer in the real desktop window.
+- **Next, each its own thread:** Ultra grass and draw distances (Brendan asked Dec 12; far woods are still flat pictures beyond the tier distances in `COURSE_ART`); size of featured trees and rocks (`bigTreeScale`); ball and ground physics (wind, lies, slopes in roll); real putting; launch-monitor play with the Scorecard switch; career and online play.
+- **How to look at it without the app window:** load any page of the dev server, import `/src/components/sim/SimScene.ts` and `/src/lib/sim/courseClient.ts`, then `new SimScene(div)`, `setHole(await loadHole(code, 0, 1.7), true)`, `setCamera('player', false)`.
+
+---
+
 ## 3. Decisions
 
 **Open**
@@ -162,6 +171,8 @@ electron-builder 26 installs Microsoft's TrustedSigning PowerShell module on fir
 
 | Date | Change | Commit / PR |
 |---|---|---|
+| 2026-12-12 | **Ultra trees and rocks** (Brendan: "the eye draws quality of display from how the trees look"). Ultra only: close-up tree build (`buildHero`, about 45-60k triangles: root flare, smooth limbs, twigs, small leaf sprays, light through leaves, deeper bark, moss, wind) and rock build (`makeHeroRock`, about 44k: chips, cracks, three-sided textures, smooth moss edges), used for the nearest 36 front-row / feature trees in view and rocks within 110 yd (`COURSE_ART.ultra.hero`); sun shade on trees and turf (4096 map, `SimScene.castShade`, `CourseGround.patchShade`); cleaned long-leaf pine texture (`leaf_longpine_u.webp`). Lower tiers draw exactly what they did (old vs new generator output compared: 0 differences). RTX 3070 laptop at 2400×1426: 17-26 ms a frame with shade redrawn every frame | `sas-sim` |
+| 2026-12-12 | **Designer rounds 2-4**: texture tiles everywhere, click the hole to pick a surface, no build profiles (tick to use, Mine / Everyone), star = featured, mowing and blades in sections, rough pattern, save box above the seed | `sas-sim` 5a6f312 |
 | 2026-12-11 | **v1.0.4**: merged PR 25 (screen reading / Trackman numbers screen, camera mode on Windows kill), PR 26 (scoring model 3.2) and the `sas-sim` branch (gen 6 course, design menu, course codes, 3D course with tree/rock/ground labs, quality tiers) into main; version 1.0.4; notes `docs/release-notes/v1.0.4.md` | tag v1.0.4 |
 | 2026-12-10 | **Scoring model 3.2**: stricter accuracy curve (Brendan after Granite Links test 1: 90s need a near-perfect miss, OK misses 70s–80s). Mid iron 2% → 100, 4% → 90, 7% → 80, 10.5% → 70, 15% → 58. That session regraded: 90s 24 → 15, session 88 → 83. Baseline still physics only; collects into scorecard-master-3.2.json. Old shots keep their 3.1 grades | branch claude/scoring-3.2-stricter |
 | 2026-12-10 | Screen reading root fix (Granite Links test 1: Trackman's full-screen numbers were taken for the GSPro connector): new `trackman-tps-numbers` layout; `identifySim` weighs tile names over positions and counts other sims' labels against a match; connector-only left-aligned label pairing used only for the connector; a label between a label and a number blocks the pair; decimal memory per screen + layout; whole-screen picture + read saved to `<userData>/scan-debug` when the sim/tiles change (newest 8) | PR 25 |

@@ -6,7 +6,9 @@
  * plan (lib/sim/courseArt.ts). Both Dec 10 2026, detail set by the quality tier.
  *
  * Units: 1 = 1 yard. Grid x → world x, grid y → world z, elevation feet ÷ 3 → world y.
- * Draws only when something changed (one rAF loop at most), like the Scorecard range.
+ * Draws only when something changed (one rAF loop at most), like the Scorecard range. On Ultra the trees
+ * and grass move in the wind, so it keeps drawing at about 30 frames a second while it's on screen, and
+ * the sun casts shade from trees and rocks onto each other and the turf.
  */
 import { qualitySpec } from '../../lib/sim/quality'
 import { CourseArtKit, Forest, buildRocks } from '../../lib/sim/courseArt'
@@ -75,6 +77,9 @@ export class SimScene {
   private keys = new Set<string>()
   private fast = false
   private movedAt = 0
+  // Ultra only.
+  private sun: THREE.DirectionalLight
+  private breeze = 0
 
   constructor(private host: HTMLElement) {
     const q = qualitySpec()
@@ -95,6 +100,21 @@ export class SimScene {
     const sun = new THREE.DirectionalLight(0xfff2d8, 1.9)
     sun.position.copy(new THREE.Vector3(-0.45, 0.62, -0.35).normalize()).multiplyScalar(500)
     this.scene.add(sun)
+    this.sun = sun
+    const hero = this.kit.tier.hero
+    if (hero) {
+      this.renderer.shadowMap.enabled = true
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+      this.renderer.shadowMap.autoUpdate = false
+      sun.castShadow = true
+      sun.shadow.mapSize.set(hero.shadow, hero.shadow)
+      sun.shadow.bias = -0.0005
+      sun.shadow.normalBias = 0.06
+      // Sky light reaches into the shade; full black shade looked like holes in the turf.
+      sun.shadow.intensity = 0.8
+      this.scene.add(sun.target)
+      this.breathe()
+    }
     this.scene.add(this.world)
     this.scene.add(this.ground.group)
     this.ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }))
@@ -138,6 +158,8 @@ export class SimScene {
 
   dispose(): void {
     cancelAnimationFrame(this.raf)
+    clearTimeout(this.breeze)
+    this.sun.shadow.map?.dispose()
     this.ro.disconnect()
     window.removeEventListener('keydown', this.onKeyDown)
     window.removeEventListener('keyup', this.onKeyUp)
@@ -198,9 +220,15 @@ export class SimScene {
         }
         forest.group.userData.art = true
         this.forest = forest
-        forest.update(this.camera.position, this.kit.tier, true)
+        forest.onHero = () => {
+          forest.update(this.camera, this.kit.tier, true)
+          this.castShade()
+          this.invalidate()
+        }
+        forest.update(this.camera, this.kit.tier, true)
         this.world.add(forest.group)
       }
+      this.castShade()
       this.invalidate()
       this.onArt?.('ready')
     } catch (err) {
@@ -218,7 +246,44 @@ export class SimScene {
   /** The day's wind speed (blade sway). */
   setWind(mph: number): void {
     this.ground.setWind(mph)
+    this.kit.setWind(mph)
     this.invalidate()
+  }
+
+  /** On screen and near enough to see leaves move. */
+  private breathe = (): void => {
+    const shown = !document.hidden && this.host.offsetParent !== null && getComputedStyle(this.host).visibility !== 'hidden'
+    const p = this.camera.position
+    const low = !!this.hole && p.y - this.groundAt(p.x, p.z) < 110
+    if (shown && low) this.invalidate()
+    this.breeze = window.setTimeout(this.breathe, shown && low ? 30 : 400)
+  }
+
+  /** Ultra: points the sun's shadow map at what the camera sees, and redraws it on the next frame. */
+  private castShade(): void {
+    const hero = this.kit.tier.hero
+    if (!hero || !this.hole) return
+    const p = this.camera.position
+    const height = p.y - this.groundAt(p.x, p.z)
+    const f = this.camera.getWorldDirection(new THREE.Vector3())
+    // Low: the ground ahead. High: wherever the view meets the ground.
+    const reach = height < 25 ? 75 : Math.min(400, height / Math.max(0.15, -f.y))
+    const ext = height < 25 ? 105 : Math.min(330, Math.max(110, reach * 0.85))
+    const flat = height < 25 ? f.setY(0).normalize() : f
+    const step = (ext * 2) / hero.shadow
+    const x = Math.round((p.x + flat.x * reach) / step) * step
+    const z = Math.round((p.z + flat.z * reach) / step) * step
+    const t = this.sun.target.position.set(x, this.groundAt(x, z), z)
+    this.sun.position.set(-0.45, 0.62, -0.35).normalize().multiplyScalar(500).add(t)
+    const c = this.sun.shadow.camera
+    if (c.right !== ext) {
+      c.left = c.bottom = -ext
+      c.right = c.top = ext
+      c.near = 50
+      c.far = 1000
+      c.updateProjectionMatrix()
+    }
+    this.renderer.shadowMap.needsUpdate = true
   }
 
   setCamera(preset: SimCamera, animate = true): void {
@@ -565,9 +630,13 @@ export class SimScene {
     // Keep the ball visible from far away (a real ball is a few pixels at 100 yards).
     if (this.play.visible) this.ballMesh.scale.setScalar(Math.max(1, this.camera.position.distanceTo(this.ballMesh.position) / 25))
     this.controls.update()
-    this.forest?.update(this.camera.position, this.kit.tier)
-    this.ground.update(this.camera.position, (performance.now() - this.t0) / 1000)
+    if (this.forest?.update(this.camera, this.kit.tier)) this.castShade()
+    const now = (performance.now() - this.t0) / 1000
+    this.ground.update(this.camera.position, now)
+    this.kit.setTime(now)
     this.renderer.render(this.scene, this.camera)
+    // The turf is its own shader: it reads the same shadow map (made by the first frame that has one).
+    if (this.kit.tier.hero && this.sun.shadow.map && this.ground.setShade(this.sun.shadow.map.texture, this.sun.shadow.matrix, this.kit.tier.hero.shadow)) this.invalidate()
     if (busy) this.invalidate()
   }
 }
