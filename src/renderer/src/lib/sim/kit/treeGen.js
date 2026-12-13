@@ -136,26 +136,37 @@ function tube(pts,rad,rs,A,tw){
    A.P.push(pts[i].x+nx*rad[i],pts[i].y+ny*rad[i],pts[i].z+nz*rad[i]);A.N.push(nx,ny,nz);A.U.push(j/rs*uRep,v)}}
  for(let i=0;i<pts.length-1;i++)for(let j=0;j<rs;j++){const a=base+i*(rs+1)+j,b=a+rs+1;A.I.push(a,a+1,b,a+1,b+1,b)}
 }
-function geom(A,col){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(A.P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(A.N,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(A.U,2));if(col)g.setAttribute('color',new THREE.Float32BufferAttribute(A.C,3));g.setIndex(A.I);g.computeBoundingSphere();return g}
-function buildBark(S,lod){
- const A={P:[],N:[],U:[],I:[]},RS=S.kind==='cactus'?(lod?[8,6]:[14,10]):lod?[6,4,3]:[S.kind==='palm'?12:10,6,4];
+function geom(A,col){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(A.P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(A.N,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(A.U,2));if(col)g.setAttribute('color',new THREE.Float32BufferAttribute(A.C,3));if(A.W)g.setAttribute('wind',windAttr(A.W));g.setIndex(A.I);g.computeBoundingSphere();return g}
+// Wind: one layout for every tree, so full, lite and close-up trees move together (layout and shader
+// adapted from ProcThreeTree, https://github.com/SamG-Coder/ProcThreeTree, src/wind.js + src/leaf-wind.js,
+// Copyright (c) 2026 SamG-Coder and contributors, MIT, see THIRD_PARTY_NOTICES.md). Four bytes a vertex:
+// how far out on its limb it sits (0 trunk, 1 tip), the limb's own rhythm, how loose it is (0 wood, 1 leaf
+// tip), and the leaf's size in metres (1 at most).
+function windAttr(W){const a=new Uint8Array(W.length);for(let i=0;i<W.length;i++)a[i]=Math.max(0,Math.min(255,Math.round(W[i]*255)));return new THREE.BufferAttribute(a,4,true)}
+// (branch, how far along it) -> [swing, rhythm]. Numbered in skeleton order, so every build of a tree agrees.
+function limbWind(S){const M=new Map();let nb=0;const at=(b,t)=>{if(b.level===0)return[0,0];let w=M.get(b);
+  if(!w){const up=b.par?at(b.par,b.at||0):[0,(++nb*.37)%1];w=[up[0],up[1],b.level===1?.55:.3];M.set(b,w)}return[Math.min(1,w[0]+w[2]*t*t),w[1]]};
+ for(const b of S.branches)at(b,0);return S.kind==='cactus'?(b,t)=>b.level?[t*.06,.3]:[0,0]:at}
+function buildBark(S,lod,wind){
+ const A={P:[],N:[],U:[],I:[]},W=wind&&limbWind(S),RS=S.kind==='cactus'?(lod?[8,6]:[14,10]):lod?[6,4,3]:[S.kind==='palm'?12:10,6,4];
  for(const b of S.branches){if(lod&&b.level>=2)continue;
   let pts=b.pts,rad=b.rad;if(lod&&pts.length>4){const k=pts.map((_,i)=>i).filter(i=>i%2===0||i===pts.length-1);pts=k.map(i=>b.pts[i]);rad=k.map(i=>b.rad[i])}
-  tube(pts,rad,RS[b.level],A,S.kind==='palm'?.9:S.kind==='cactus'?.8:1.3)}
+  tube(pts,rad,RS[b.level],A,S.kind==='palm'?.9:S.kind==='cactus'?.8:1.3);
+  if(W){A.W||=[];for(let i=0;i<pts.length;i++){const w=W(b,i/(pts.length-1));for(let j=0;j<=RS[b.level];j++)A.W.push(w[0],w[1],0,0)}}}
  return geom(A)}
 function leafColor(v,shade,p){const a=p.autumn*(.5+.5*Math.abs(Math.sin(v*40)));const c=new THREE.Color(1,1,1);
  if(a>0){const t=new THREE.Color().setRGB(1,v<.5?.62:.92,v<.5?.5:.55);c.lerp(t,a)}
  const k=shade*(.85+.3*((v*7.3)%1));return c.multiplyScalar(k)}
-function buildLeaves(S,lod,p){
- const A={P:[],N:[],U:[],I:[],C:[]};
+function buildLeaves(S,lod,p,wind){
+ const A={P:[],N:[],U:[],I:[],C:[]},W=wind&&limbWind(S);if(wind)A.W=[];
  if(S.kind==='palm'){
-  const cen=S.fronds.length?S.fronds[0].pts[0]:new V3();
-  for(const f of S.fronds){const step=lod?2:1,base=A.P.length/3;let rows=0;
+  const cen=S.fronds.length?S.fronds[0].pts[0]:new V3();let fi=0;
+  for(const f of S.fronds){const ph=(++fi*.37)%1,step=lod?2:1,base=A.P.length/3;let rows=0;
    for(let i=0;i<f.pts.length;i+=step){const a=f.pts[Math.max(0,i-1)],b=f.pts[Math.min(f.pts.length-1,i+1)];
     const t=b.clone().sub(a).normalize(),side=perp(t),nr=new V3().crossVectors(side,t).normalize(),w=f.width,fold=w*.16,P=f.pts[i];
     const out=P.clone().sub(cen).setY(0).normalize(),n=nr.clone().addScaledVector(out,.5).normalize(),vv=i/(f.pts.length-1);
     for(const [k,u] of [[-1,0],[0,.5],[1,1]]){const q=P.clone().addScaledVector(side,k*w/2).addScaledVector(nr,k?-fold:0);A.P.push(q.x,q.y,q.z);A.N.push(n.x,n.y,n.z);A.U.push(u,vv);
-     const c=f.dead?new THREE.Color(.95,.7,.42):leafColor(f.v,1,p);A.C.push(c.r,c.g,c.b)}rows++}
+     const c=f.dead?new THREE.Color(.95,.7,.42):leafColor(f.v,1,p);A.C.push(c.r,c.g,c.b);if(wind)A.W.push(vv*vv*.9,ph,k?.8:0,.35)}rows++}
    for(let r=0;r<rows-1;r++){const L=base+r*3,C=L+1,Rr=L+2,L2=L+3,C2=L+4,R2=L+5;A.I.push(L,C,C2,L,C2,L2,C,Rr,R2,C,R2,C2)}}
   return geom(A,true)}
  if(!S.cards.length)return geom(A,true);
@@ -166,8 +177,8 @@ function buildLeaves(S,lod,p){
   const depth=Math.min(1,rel.length()),out=(S.kind==='conifer'?new V3(c.pos.x-cen.x,Math.hypot(c.pos.x-cen.x,c.pos.z-cen.z)*.6+.15,c.pos.z-cen.z):c.pos.clone().sub(cen)).normalize();
   const fn=new V3().crossVectors(c.side,c.up).normalize(),n=out.clone().multiplyScalar(.85).addScaledVector(fn,fn.dot(out)>=0?.25:-.25).normalize();
   const shade=S.kind==='conifer'?(.85+.15*depth)*(.9+.1*(rel.y+1)/2):(.66+.34*depth)*(.86+.14*(rel.y+1)/2),col=leafColor(c.v,shade,p);
-  const q=[[-.5,0,0,0],[.5,0,1,0],[.5,1,1,1],[-.5,1,0,1]];
-  for(const [x,y,u,v] of q){const P=c.pos.clone().addScaledVector(c.side,x*s).addScaledVector(c.up,y*s);A.P.push(P.x,P.y,P.z);A.N.push(n.x,n.y,n.z);A.U.push(u,v);A.C.push(col.r,col.g,col.b)}
+  const q=[[-.5,0,0,0],[.5,0,1,0],[.5,1,1,1],[-.5,1,0,1]],w=W&&(c.br?W(c.br,c.t||0):[.1,0]);
+  for(const [x,y,u,v] of q){const P=c.pos.clone().addScaledVector(c.side,x*s).addScaledVector(c.up,y*s);A.P.push(P.x,P.y,P.z);A.N.push(n.x,n.y,n.z);A.U.push(u,v);A.C.push(col.r,col.g,col.b);if(w)A.W.push(Math.min(1,w[0]+.2*y),w[1],y,s)}
   A.I.push(base,base+1,base+2,base,base+2,base+3)}
  return geom(A,true)}
 
@@ -180,7 +191,7 @@ const HERO_LEAVES=6800;
 const heroArr=()=>({P:[],N:[],U:[],C:[],W:[],I:[]});
 function heroGeom(A){const g=new THREE.BufferGeometry(),b8=(a,s)=>{const o=new Int8Array(a.length);for(let i=0;i<a.length;i++)o[i]=Math.max(-127,Math.min(127,Math.round(a[i]*s)));return o},u8=(a,s)=>{const o=new Uint8Array(a.length);for(let i=0;i<a.length;i++)o[i]=Math.max(0,Math.min(255,Math.round(a[i]*s)));return o};
  g.setAttribute('position',new THREE.Float32BufferAttribute(A.P,3));g.setAttribute('normal',new THREE.BufferAttribute(b8(A.N,127),3,true));g.setAttribute('uv',new THREE.Float32BufferAttribute(A.U,2));
- g.setAttribute('color',new THREE.BufferAttribute(u8(A.C,127.5),3,true));g.setAttribute('aWind',new THREE.BufferAttribute(u8(A.W,255),3,true));g.setIndex(A.I);g.computeBoundingSphere();return g}
+ g.setAttribute('color',new THREE.BufferAttribute(u8(A.C,127.5),3,true));g.setAttribute('wind',windAttr(A.W));g.setIndex(A.I);g.computeBoundingSphere();return g}
 // Smooth curve through the limb's points (Catmull-Rom), k steps per piece.
 function smoothLimb(pts,rad,k){const n=pts.length-1,P=[],R=[],at=i=>pts[Math.max(0,Math.min(n,i))];
  for(let i=0;i<n;i++)for(let j=0;j<k;j++){const t=j/k,t2=t*t,t3=t2*t,a=at(i-1),b=at(i),c=at(i+1),d=at(i+2),f=(x)=>.5*(2*b[x]+(c[x]-a[x])*t+(2*a[x]-5*b[x]+4*c[x]-d[x])*t2+(3*b[x]-a[x]-3*c[x]+d[x])*t3);
@@ -196,7 +207,7 @@ function heroTube(pts,rad,rs,A,tw,shape,wind,shade){const base=A.P.length/3,n=pt
  for(let i=0;i<n;i++){const t=i/(n-1),w=wind(t),sh=shade?shade(pts[i],t):1;for(let j=0;j<=rs;j++){const q=G[i][j%rs];
   du.subVectors(G[i][(j+1)%rs],G[i][(j+rs-1)%rs]);dv.subVectors(G[Math.min(n-1,i+1)][j%rs],G[Math.max(0,i-1)][j%rs]);N.crossVectors(du,dv).normalize();if(!(N.lengthSq()>.5))N.copy(q).sub(pts[i]).normalize();
   if(N.dot(du.copy(q).sub(pts[i]))<0)N.negate();
-  A.P.push(q.x,q.y,q.z);A.N.push(N.x,N.y,N.z);A.U.push(j/rs*uRep,V[i]);A.C.push(sh,sh,sh);A.W.push(w[0],w[1],0)}}
+  A.P.push(q.x,q.y,q.z);A.N.push(N.x,N.y,N.z);A.U.push(j/rs*uRep,V[i]);A.C.push(sh,sh,sh);A.W.push(w[0],w[1],0,0)}}
  for(let i=0;i<n-1;i++)for(let j=0;j<rs;j++){const a=base+i*(rs+1)+j,b=a+rs+1;A.I.push(a,a+1,b,a+1,b+1,b)}}
 // How much leaf sits between a point and the open sky: leaf area in a coarse grid, walked outwards.
 function canopyShade(S){const bb=new THREE.Box3();for(const c of S.cards)bb.expandByPoint(c.pos);bb.expandByScalar(.8);const sz=bb.getSize(new V3()),cell=Math.max(.5,Math.max(sz.x,sz.y,sz.z)/18),nx=Math.ceil(sz.x/cell)+1,ny=Math.ceil(sz.y/cell)+1,nz=Math.ceil(sz.z/cell)+1,F=new Float32Array(nx*ny*nz);
@@ -211,8 +222,7 @@ function buildHero(S,p,seed){const R=rng(seed+4242),r=(a,b)=>a+(b-a)*R(),BA=hero
  const lump=(a,y)=>1+.045*Math.sin(a*3+y*1.3+nz[0])+.035*Math.sin(a*5-y*2.1+nz[1])+.02*Math.sin(a*9+y*4.7+nz[2]);
  const trunkShape=(a,y)=>{const k=Math.exp(-Math.max(0,y)/(girth*1.9));let s=0;if(k>.01)for(const [ra,h,w] of rp){const d=Math.cos(a-ra);if(d>0)s+=h*Math.pow(d,w)}return lump(a,y)*(1+fl*k*(.12+s))};
  const shade=S.cards.length?canopyShade(S):()=>1,barkSh=q=>.5+.5*shade(q);
- const W0=new Map();let nb=0;// wind: [how far a limb swings, its own rhythm]
- const windOf=(b,t)=>{if(b.level===0)return[0,0];let w=W0.get(b);if(!w){const up=b.par?windOf(b.par,b.at||0):[0,(++nb*.37)%1];w=[up[0],up[1],b.level===1?.55:.3];W0.set(b,w)}return[Math.min(1,w[0]+w[2]*t*t),w[1]]};
+ const windOf=limbWind(S);
  if(S.kind==='palm'){
   const s=smoothLimb(trunk.pts,trunk.rad,5);s.pts.unshift(s.pts[0].clone().setY(-.6));s.rad.unshift(s.rad[0]);
   heroTube(s.pts,s.rad,20,BA,.9,(a,y)=>1+.035*Math.abs(Math.sin(y*9.5))+.25*Math.exp(-Math.max(0,y)/.3),()=>[0,0],(q)=>.75+.25*Math.min(1,(H-q.y)/1.2+.2));
@@ -224,12 +234,12 @@ function buildHero(S,p,seed){const R=rng(seed+4242),r=(a,b)=>a+(b-a)*R(),BA=hero
     const len=L0*Math.pow(Math.sin(Math.PI*Math.min(1,.12+t*.86)),.6)*r(.85,1.1),sweep=.35+.75*t,d=sv.clone().multiplyScalar(Math.cos(sweep)).addScaledVector(T,Math.sin(sweep)).addScaledVector(up,f.dead?-.5:.28).normalize();
     const w=.03+.012*R(),b=LA.P.length/3,pos=o.clone(),dr=f.dead?1.6:.75,lum=r(.75,1.2)*(f.dead?1:1),across=T.clone().multiplyScalar(w);
     for(let j=0;j<=4;j++){const u=j/4,ww=(1-u)*(.55+1.3*Math.min(u*3,1))*.75,nn=up.clone().addScaledVector(d,.2).normalize(),q=[pos.clone().addScaledVector(across,-ww),pos.clone().addScaledVector(across,ww)];
-     for(const v of (j<4?q:[pos.clone()])){LA.P.push(v.x,v.y,v.z);LA.N.push(nn.x,nn.y,nn.z);LA.U.push(.5,.5);const g=lum*(.75+.35*u);f.dead?LA.C.push(g*.8,g*.62,g*.55):LA.C.push(O[0]*g*tint.r*(1+u*.4),O[1]*g*tint.g,O[2]*g*tint.b);LA.W.push(Math.min(1,t*t*.9+.05*u),ph,u)}
+     for(const v of (j<4?q:[pos.clone()])){LA.P.push(v.x,v.y,v.z);LA.N.push(nn.x,nn.y,nn.z);LA.U.push(.5,.5);const g=lum*(.75+.35*u);f.dead?LA.C.push(g*.8,g*.62,g*.55):LA.C.push(O[0]*g*tint.r*(1+u*.4),O[1]*g*tint.g,O[2]*g*tint.b);LA.W.push(Math.min(1,t*t*.9+.05*u),ph,u,.35)}
      d.addScaledVector(UP,-dr/4*(.5+u)).normalize();pos.addScaledVector(d,len/4)}
     for(let j=0;j<3;j++){const a=b+j*2;LA.I.push(a,a+1,a+2,a+1,a+3,a+2)}LA.I.push(b+6,b+7,b+8)}}
   return{bark:heroGeom(BA),leaf:heroGeom(LA)}}
  if(S.kind==='cactus'){for(const b of S.branches){const s=smoothLimb(b.pts,b.rad,4);if(!b.level){s.pts.unshift(s.pts[0].clone().setY(-.5));s.rad.unshift(s.rad[0])}
-   heroTube(s.pts,s.rad,b.level?64:96,BA,.8,(a,y,t,u)=>1+.085*Math.cos(a*u*4)+.012*Math.sin(y*7+a*2),t=>b.level?[t*.06,.3]:[0,0],null)}
+   heroTube(s.pts,s.rad,b.level?64:96,BA,.8,(a,y,t,u)=>1+.085*Math.cos(a*u*4)+.012*Math.sin(y*7+a*2),t=>windOf(b,t),null)}
   return{bark:heroGeom(BA),leaf:heroGeom(LA)}}
  // trunk and limbs
  // a weeping tree's crown: its own cards all hang, which leaves the top bare
@@ -259,7 +269,7 @@ function buildHero(S,p,seed){const R=rng(seed+4242),r=(a,b)=>a+(b-a)*R(),BA=hero
    // two panels folded along the middle, tip bent down
    for(let a=0;a<=1;a++){const vv=a,curl=-.12*vv*sz;for(let b=-1;b<=1;b++){const fold=Math.abs(b)*-.13*sz;
      LA.P.push(P0.x+sv.x*b*.5*sz+up.x*vv*sz+fn.x*(fold+curl),P0.y+sv.y*b*.5*sz+up.y*vv*sz+fn.y*(fold+curl),P0.z+sv.z*b*.5*sz+up.z*vv*sz+fn.z*(fold+curl));
-     const nx=n.x+sv.x*b*.3,ny=n.y+sv.y*b*.3,nzz=n.z+sv.z*b*.3,l=Math.hypot(nx,ny,nzz)||1;LA.N.push(nx/l,ny/l,nzz/l);LA.U.push(.5+b*.5,vv);LA.C.push(cl.r*warm,cl.g,cl.b*(2-warm));LA.W.push(Math.min(1,wi[0]+.2*t),wi[1],.35+.65*vv)}}
+     const nx=n.x+sv.x*b*.3,ny=n.y+sv.y*b*.3,nzz=n.z+sv.z*b*.3,l=Math.hypot(nx,ny,nzz)||1;LA.N.push(nx/l,ny/l,nzz/l);LA.U.push(.5+b*.5,vv);LA.C.push(cl.r*warm,cl.g,cl.b*(2-warm));LA.W.push(Math.min(1,wi[0]+.2*t),wi[1],.35+.65*vv,sz)}}
    for(let b=0;b<2;b++){const m=base+b;LA.I.push(m,m+1,m+3,m+1,m+4,m+3)}}}
  return{bark:heroGeom(BA),leaf:heroGeom(LA)}}
 
@@ -274,24 +284,31 @@ function recolor(L,hue,bright,autumn){const key=[hue,bright,autumn].join();if(L.
 
 function patchLeaf(m){m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal = normalize( vNormal );')};return m}
 // ---------- Ultra ("hero") materials ----------
-// Shared uniforms: time, wind (1 = a 10 mph day) and its direction, tree height, moss.
-function heroUniforms(){return{uTime:{value:0},uWindK:{value:.6},uWindDir:{value:new THREE.Vector2(.94,.34)},uTreeH:{value:12},uMossMap:{value:null},uMoss:{value:0},uDepth:{value:1}}}
-// Trunk leans a little, each limb swings on its own rhythm, leaves flutter on top of that.
-const HERO_WIND=`
+// Shared uniforms: time, wind (1 = a 10 mph day) and its direction, tree height; and moss for close-ups.
+function windUniforms(){return{uTime:{value:0},uWindK:{value:.6},uWindDir:{value:new THREE.Vector2(.94,.34)},uTreeH:{value:12}}}
+function heroUniforms(){return{...windUniforms(),uMossMap:{value:null},uMoss:{value:0},uDepth:{value:1}}}
+// The whole tree leans with the gusts, each limb swings on its own rhythm, leaves flutter on top of that.
+// (Trunk sway, gusts and flutter from ProcThreeTree's wind.js, see windAttr above; the limb swing is ours.)
+const WIND=`
  {
+  vec2 wd=uWindDir;float off=0.;
   #ifdef USE_INSTANCING
-   vec3 wd=normalize((vec4(uWindDir.x,0.,uWindDir.y,0.)*instanceMatrix).xyz);float ip=dot(instanceMatrix[3].xz,vec2(.13,.21));
-  #else
-   vec3 wd=vec3(uWindDir.x,0.,uWindDir.y);float ip=0.;
+   off=dot(instanceMatrix[3].xz,vec2(.21,.33));
+   wd=vec2(dot(uWindDir,normalize(instanceMatrix[0].xz)),dot(uWindDir,normalize(instanceMatrix[2].xz)));
   #endif
-  float hh=clamp(position.y/uTreeH,0.,1.2),ph=aWind.y*6.283+ip,gust=.6+.4*sin(uTime*.37+ip*.7)+.25*sin(uTime*.83+ip);
-  transformed+=wd*uTreeH*.007*hh*hh*uWindK*gust*(.7+.5*sin(uTime*.9+ip));
-  float sw=uWindK*gust*aWind.x;
-  transformed+=(wd*(.35+sin(uTime*1.5+ph))+vec3(0.,.6,0.)*sin(uTime*1.9+ph*1.7))*sw*.075;
-  float lp=dot(position,vec3(7.1,3.3,5.7));
-  transformed+=normal*aWind.z*uWindK*.022*sin(uTime*(4.2+aWind.y*2.)+lp);
+  float hh=clamp(position.y/uTreeH,0.,1.),gust=sin(uTime*1.72+off+dot(position.xz,vec2(.35,.22)));
+  transformed.xz+=wd*uWindK*hh*hh*min(1.,uTreeH*.55)*(.084+.112*gust+.047*sin(uTime*2.45+position.y+off));
+  float ph=6.283185*wind.y+off,sw=uWindK*wind.x*.075*(.65+.35*sin(uTime*.37+off*.7)+.2*sin(uTime*.83+off));
+  transformed+=(vec3(wd.x,0.,wd.y)*(.35+sin(uTime*1.5+ph))+vec3(0.,.6,0.)*sin(uTime*1.9+ph*1.7))*sw;
+  float lt=uTime*(6.+wind.y*4.)+ph+dot(position,vec3(7.1,3.3,5.7)),tip=wind.z*wind.z*wind.w*uWindK*.06*(.78+.27*gust);
+  transformed+=tip*(normal*(sin(lt)+.34*sin(lt*1.71+ph))+vec3(wd.x,.35,wd.y)*.48*cos(lt));
  }`;
-function heroVertex(sh,U){Object.assign(sh.uniforms,U);sh.vertexShader=sh.vertexShader.replace('void main() {','attribute vec3 aWind;uniform float uTime,uWindK,uTreeH;uniform vec2 uWindDir;varying float vTreeY;\nvoid main() {\nvTreeY=position.y;').replace('#include <color_vertex>','#include <color_vertex>\n vColor.rgb*=2.;').replace('#include <begin_vertex>','#include <begin_vertex>'+HERO_WIND)}
+function windVertex(sh,U){Object.assign(sh.uniforms,U);sh.vertexShader='attribute vec4 wind;uniform float uTime,uWindK,uTreeH;uniform vec2 uWindDir;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>'+WIND)}
+// Adds the wind to any tree material, after whatever that material already changes.
+function windPatch(m,U){const before=m.onBeforeCompile,key=m.customProgramCacheKey();m.onBeforeCompile=function(sh,r){before.call(this,sh,r);windVertex(sh,U)};m.customProgramCacheKey=()=>key+'-treewind';return m}
+// What the sun's shadow map draws for a swaying tree, so its shade sways with it.
+function windDepth(m,U){return windPatch(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:m.map,alphaTest:m.alphaTest,side:m.side}),U)}
+function heroVertex(sh,U){windVertex(sh,U);sh.vertexShader=sh.vertexShader.replace('void main() {','varying float vTreeY;\nvoid main() {\nvTreeY=position.y;').replace('#include <color_vertex>','#include <color_vertex>\n vColor.rgb*=2.;')}
 // Light shining through leaves with the sun behind them, full crowns at any distance, and no smeared
 // texture on a spray seen edge-on (it fades out instead).
 const LEAF_GLOW=`
@@ -307,7 +324,7 @@ function patchLight(sh){sh.fragmentShader=sh.fragmentShader.replace('#include <n
  .replace('#include <map_fragment>','#include <map_fragment>\n#ifdef USE_MAP\n{diffuseColor.rgb/=clamp(sampledDiffuseColor.a,.4,1.);vec2 ts=vec2(textureSize(map,0))*vMapUv;float ml=.5*log2(max(dot(dFdx(ts),dFdx(ts)),dot(dFdy(ts),dFdy(ts))));diffuseColor.a*=1.+max(0.,ml)*.22;vec3 gn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));diffuseColor.a*=smoothstep(.02,.3,abs(dot(gn,normalize(vViewPosition))));}\n#endif')
  .replace('#include <opaque_fragment>',LEAF_GLOW)}
 function patchHeroLeaf(m,U){m.onBeforeCompile=sh=>{heroVertex(sh,U);patchLight(sh)};m.customProgramCacheKey=()=>'heroLeaf';return m}
-// The normal (full and lite) trees on Ultra: same light through the leaves, no wind.
+// The normal (full and lite) trees on Ultra: same light through the leaves.
 function patchUltraLeaf(m){m.onBeforeCompile=patchLight;m.customProgramCacheKey=()=>'ultraLeaf';return m}
 // Bark: the texture's own light and dark used as depth (it shifts as you move), a finer second layer up
 // close so it stays sharp at the trunk, darker cracks, and moss creeping up from the roots.
@@ -336,4 +353,4 @@ function patchHeroBark(m,U){m.onBeforeCompile=sh=>{heroVertex(sh,U);
 // How mossy each kind of tree gets at its foot (dry country and palms: none).
 const heroMoss=(kind,bark)=>kind==='palm'||kind==='cactus'||/bark00[67]|bark015|birch/.test(bark||'')?0:kind==='conifer'?.55:.7;
 
-export { SPECIES, BIOMES, grow, buildBark, buildLeaves, recolor, patchLeaf, geom, rng, buildHero, heroUniforms, heroMoss, patchHeroLeaf, patchHeroBark, patchUltraLeaf }
+export { SPECIES, BIOMES, grow, buildBark, buildLeaves, recolor, patchLeaf, geom, rng, buildHero, heroUniforms, heroMoss, patchHeroLeaf, patchHeroBark, patchUltraLeaf, windUniforms, windPatch, windDepth }

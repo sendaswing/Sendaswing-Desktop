@@ -7,6 +7,8 @@ Code from other projects that is part of Sendaswing Desktop.
 https://github.com/SamG-Coder/ProcThreeTree (commit a531b05, Dec 13 2026). Adapted pieces:
 
 - Far-off trees lit by the scene's sun: `src/renderer/src/lib/sim/relitImpostor.ts`
+- Wind: `src/renderer/public/sim-labs/trees/index.html` (and the generated
+  `src/renderer/src/lib/sim/kit/treeGen.js`)
 
 MIT License
 

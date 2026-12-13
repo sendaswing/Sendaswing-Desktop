@@ -6,9 +6,10 @@
  * plan (lib/sim/courseArt.ts). Both Dec 10 2026, detail set by the quality tier.
  *
  * Units: 1 = 1 yard. Grid x → world x, grid y → world z, elevation feet ÷ 3 → world y.
- * Draws only when something changed (one rAF loop at most), like the Scorecard range. On Ultra the trees
- * and grass move in the wind, so it keeps drawing at about 30 frames a second while it's on screen, and
- * the sun casts shade from trees and rocks onto each other and the turf.
+ * Draws only when something changed (one rAF loop at most), like the Scorecard range. On Medium and up
+ * the trees and grass move in the wind, so it keeps drawing at about 30 frames a second while it's on
+ * screen and near the ground. On Ultra the sun casts shade from trees and rocks onto each other and the
+ * turf, and the shade sways too.
  */
 import { qualitySpec } from '../../lib/sim/quality'
 import { CourseArtKit, Forest, buildRocks } from '../../lib/sim/courseArt'
@@ -77,9 +78,9 @@ export class SimScene {
   private keys = new Set<string>()
   private fast = false
   private movedAt = 0
-  // Ultra only.
   private sun: THREE.DirectionalLight
   private breeze = 0
+  private breaths = 0
 
   constructor(private host: HTMLElement) {
     const q = qualitySpec()
@@ -113,8 +114,8 @@ export class SimScene {
       // Sky light reaches into the shade; full black shade looked like holes in the turf.
       sun.shadow.intensity = 0.8
       this.scene.add(sun.target)
-      this.breathe()
     }
+    if (this.kit.tier.wind) this.breathe()
     this.scene.add(this.world)
     this.scene.add(this.ground.group)
     this.ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }))
@@ -255,7 +256,11 @@ export class SimScene {
     const shown = !document.hidden && this.host.offsetParent !== null && getComputedStyle(this.host).visibility !== 'hidden'
     const p = this.camera.position
     const low = !!this.hole && p.y - this.groundAt(p.x, p.z) < 110
-    if (shown && low) this.invalidate()
+    if (shown && low) {
+      // Shade moves slowly: a fresh shadow map every fourth drawing is enough, and it's the dear part.
+      if (this.kit.tier.hero && ++this.breaths % 4 === 0) this.renderer.shadowMap.needsUpdate = true
+      this.invalidate()
+    }
     this.breeze = window.setTimeout(this.breathe, shown && low ? 30 : 400)
   }
 

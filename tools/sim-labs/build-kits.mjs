@@ -30,7 +30,7 @@ const tree = check('trees', [
 ].join('\n'))
 writeFileSync(join(root, 'src/renderer/src/lib/sim/kit/treeGen.js'),
   head('trees') + 'const V3=THREE.Vector3, UP=new V3(0,1,0), D2R=Math.PI/180;\n' + tree +
-  '\nexport { SPECIES, BIOMES, grow, buildBark, buildLeaves, recolor, patchLeaf, geom, rng, buildHero, heroUniforms, heroMoss, patchHeroLeaf, patchHeroBark, patchUltraLeaf }\n')
+  '\nexport { SPECIES, BIOMES, grow, buildBark, buildLeaves, recolor, patchLeaf, geom, rng, buildHero, heroUniforms, heroMoss, patchHeroLeaf, patchHeroBark, patchUltraLeaf, windUniforms, windPatch, windDepth }\n')
 
 const r = lab('rocks')
 let rock = [

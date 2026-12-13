@@ -21,7 +21,7 @@
  * up (Forest.onHero), from the same skeleton as the normal tree, so they swap in without a jump.
  */
 import * as THREE from 'three'
-import { SPECIES as LAB_TREES, buildBark, buildHero, buildLeaves, grow, heroMoss, heroUniforms, patchHeroBark, patchHeroLeaf, patchLeaf, patchUltraLeaf, recolor } from './kit/treeGen'
+import { SPECIES as LAB_TREES, buildBark, buildHero, buildLeaves, grow, heroMoss, heroUniforms, patchHeroBark, patchHeroLeaf, patchLeaf, patchUltraLeaf, recolor, windDepth, windPatch, windUniforms } from './kit/treeGen'
 import type { HeroUniforms } from './kit/treeGen'
 import { MAN, SPECIES as LAB_ROCKS, heroRockUniforms, makeHeroRock, makeRock, patchHeroRock } from './kit/rockGen'
 import { bakeRelit, relitLook } from './relitImpostor'
@@ -65,7 +65,9 @@ interface TreeArt {
   atlas?: THREE.WebGLRenderTarget
   shapes: TreeShape[]
   p: Record<string, unknown>
-  hero?: { bark: THREE.Material; leaf: THREE.Material; u: HeroUniforms }
+  /** Ultra: what the shadow map draws, swaying like the tree: [bark, leaf]. */
+  depth?: [THREE.Material, THREE.Material]
+  hero?: { bark: THREE.Material; leaf: THREE.Material; depth: [THREE.Material, THREE.Material]; u: HeroUniforms }
 }
 interface RockShape {
   g: [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry]
@@ -89,17 +91,17 @@ export class CourseArtKit {
   private textures = new Map<string, Promise<THREE.Texture>>()
   private loader = new THREE.TextureLoader()
   readonly tier: ArtTier = COURSE_ART[getQuality()]
-  /** Ultra trees share one clock and one wind. */
+  /** All swaying trees (Medium and up) share one clock and one wind. */
   private time = { value: 0 }
   private windK = { value: 0.6 }
 
   constructor(private renderer: THREE.WebGLRenderer) {}
 
-  /** Ultra trees sway with the day's wind. */
   setTime(seconds: number): void {
     this.time.value = seconds
   }
 
+  /** Trees sway with the day's wind. */
   setWind(mph: number): void {
     this.windK.value = Math.max(0.12, Math.min(2.6, mph / 10)) * 0.8
   }
@@ -147,8 +149,7 @@ export class CourseArtKit {
         relit?.material.dispose()
         relit?.depth.dispose()
       })
-      a.hero?.bark.dispose()
-      a.hero?.leaf.dispose()
+      ;[a.hero?.bark, a.hero?.leaf, ...(a.hero?.depth ?? []), ...(a.depth ?? [])].forEach((m) => m?.dispose())
       a.atlas?.dispose()
       a.bark.dispose()
       a.leaf.dispose()
@@ -221,11 +222,12 @@ export class CourseArtKit {
     for (let v = 0; v < n; v++) {
       const shapeSeed = hashSeed(seed, strHash(custom ? JSON.stringify(custom) : species), v) % 1000003
       const S = grow(p, shapeSeed)
-      const b0 = buildBark(S, 0)
-      const l0 = buildLeaves(S, 0, p)
+      const sway = !!this.tier.wind
+      const b0 = buildBark(S, 0, sway)
+      const l0 = buildLeaves(S, 0, p, sway)
       const box = new THREE.Box3().setFromBufferAttribute(b0.attributes.position as THREE.BufferAttribute)
       if (l0.attributes.position.count) box.union(new THREE.Box3().setFromBufferAttribute(l0.attributes.position as THREE.BufferAttribute))
-      shapes.push({ b0, l0, b1: buildBark(S, 1), l1: buildLeaves(S, 1, p), imp: new THREE.BufferGeometry(), top: Math.max(0.5, box.max.y), seed: shapeSeed })
+      shapes.push({ b0, l0, b1: buildBark(S, 1, sway), l1: buildLeaves(S, 1, p, sway), imp: new THREE.BufferGeometry(), top: Math.max(0.5, box.max.y), seed: shapeSeed })
       await nextTick()
     }
     const tile = this.tier.tile
@@ -243,21 +245,31 @@ export class CourseArtKit {
       shapes.forEach((s, row) => (s.imp = this.bakeImpostor(s, bark, leaf, rt, row, n, tile)))
     }
     const imp = new THREE.MeshBasicMaterial({ map: atlas?.texture ?? null, alphaTest: 0.5, side: THREE.DoubleSide })
-    let hero: TreeArt['hero']
-    if (this.tier.hero) {
-      const u = heroUniforms()
+    let depth: TreeArt['depth']
+    const wind = (u: HeroUniforms): HeroUniforms => {
       u.uTime = this.time
       u.uWindK = this.windK
       u.uTreeH.value = p.height
+      return u
+    }
+    if (this.tier.wind) {
+      const u = wind(windUniforms())
+      windPatch(bark, u)
+      windPatch(leaf, u)
+      if (this.tier.hero) depth = [windDepth(bark, u), windDepth(leaf, u)]
+    }
+    let hero: TreeArt['hero']
+    if (this.tier.hero) {
+      const u = wind(heroUniforms())
       u.uMoss.value = heroMoss(p.kind, p.bark)
       u.uDepth.value = p.kind === 'cactus' ? 0.15 : 1
       u.uMossMap.value = await this.texture(base() + 'rocks/tex/cover_moss002_c.jpg', true)
       const hb = patchHeroBark(new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, vertexColors: true, map: bc, normalMap: bn }), u)
       hb.color.copy(bark.color)
       const hl = patchHeroLeaf(new THREE.MeshStandardMaterial({ alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.7, metalness: 0, map: leaf.map }), u)
-      hero = { bark: hb, leaf: hl, u }
+      hero = { bark: hb, leaf: hl, depth: [windDepth(hb, u), windDepth(hl, u)], u }
     }
-    return { bark, leaf, imp, atlas, shapes, p, hero }
+    return { bark, leaf, imp, atlas, shapes, p, depth, hero }
   }
 
   /** Builds one shape's close-up (Ultra). About 50 ms: the forest asks for one at a time. */
@@ -484,6 +496,7 @@ export class Forest {
           im.frustumCulled = false
           im.castShadow = im.receiveShadow = !!kit.tier.hero && (level < 4 || !!shape.relit)
           if (level === 4 && shape.relit) im.customDepthMaterial = shape.relit.depth
+          else if (art.depth && level < 4) im.customDepthMaterial = art.depth[level % 2]
           f.group.add(im)
           return im
         })
@@ -587,15 +600,16 @@ export class Forest {
       const art = this.arts[a]
       if (!art.hero) break
       const g = this.kit.heroTree(art, s)
-      const mk = (geo: THREE.BufferGeometry, m: THREE.Material): THREE.InstancedMesh => {
+      const mk = (geo: THREE.BufferGeometry, m: THREE.Material, depth: THREE.Material): THREE.InstancedMesh => {
         const im = new THREE.InstancedMesh(geo, m, max)
+        im.customDepthMaterial = depth
         im.count = 0
         im.frustumCulled = false
         im.castShadow = im.receiveShadow = true
         this.group.add(im)
         return im
       }
-      this.hero.set(key, [mk(g.bark, art.hero.bark), mk(g.leaf, art.hero.leaf)])
+      this.hero.set(key, [mk(g.bark, art.hero.bark, art.hero.depth[0]), mk(g.leaf, art.hero.leaf, art.hero.depth[1])])
       // Redraw now and then, not for every one: each redraw re-sorts the whole forest.
       if (this.hero.size % 3 === 0 || !this.heroQueue.length) this.onHero?.()
     }
