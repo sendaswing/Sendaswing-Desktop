@@ -25,6 +25,9 @@ if (process.platform === 'win32' && getCameraBackend() === 'compatibility') {
 app.commandLine.appendSwitch('disable-features', disabledFeatures.join(','))
 app.commandLine.appendSwitch('disable-renderer-backgrounding')
 app.commandLine.appendSwitch('disable-background-timer-throttling')
+// Laptops with two graphics chips: Windows gives us the slow built-in one unless asked (the Sim ran at
+// 12-16 fps on it, with an RTX 3070 idle beside it). No effect on a PC with one.
+app.commandLine.appendSwitch('force_high_performance_gpu')
 
 /** window.open() name the renderer uses for the OBS stream window (see components/stream/streamWindow.tsx). */
 const STREAM_WINDOW_NAME = 'sas-stream'

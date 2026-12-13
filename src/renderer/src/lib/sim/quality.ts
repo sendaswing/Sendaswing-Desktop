@@ -55,7 +55,11 @@ export function getQuality(): QualityTier {
   return QUALITY_TIERS.some((t) => t.id === k) ? (k as QualityTier) : 'medium'
 }
 
+/** Steps down taken to stay smooth (frameBudget.ts), per tier, until the app closes or a quality is picked. */
+export const eased: Partial<Record<QualityTier, number>> = {}
+
 export function setQuality(t: QualityTier): void {
+  delete eased[t]
   localStorage.setItem(QUALITY_KEY, t)
 }
 

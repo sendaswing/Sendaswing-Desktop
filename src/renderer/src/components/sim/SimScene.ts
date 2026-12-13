@@ -11,7 +11,9 @@
  * screen and near the ground. On Ultra the sun casts shade from trees and rocks onto each other and the
  * turf, and the shade sways too.
  */
-import { qualitySpec } from '../../lib/sim/quality'
+import { eased, getQuality, qualitySpec } from '../../lib/sim/quality'
+import type { CourseArt as ArtTier } from '../../lib/sim/quality'
+import { CardTimer, EASE_STEPS, FrameBudget } from '../../lib/sim/frameBudget'
 import { CourseArtKit, Forest, buildRocks } from '../../lib/sim/courseArt'
 import { CourseGround } from '../../lib/sim/courseGround'
 import { SLOT_SURFACE } from '../../lib/sim/groundSettings'
@@ -81,6 +83,13 @@ export class SimScene {
   private sun: THREE.DirectionalLight
   private breeze = 0
   private breaths = 0
+  // High and Medium: the wind keeps the view drawing at an even pace, and a budget keeps it smooth.
+  private windy = false
+  private drawnAt = 0
+  private tierId = getQuality()
+  private budget: FrameBudget | null = null
+  private timer: CardTimer | null = null
+  private artTier: ArtTier
 
   constructor(private host: HTMLElement) {
     const q = qualitySpec()
@@ -91,6 +100,12 @@ export class SimScene {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.05
     this.kit = new CourseArtKit(this.renderer)
+    this.artTier = this.kit.tier
+    if (this.kit.tier.screen && !this.kit.tier.hero) {
+      this.budget = new FrameBudget(eased[this.tierId] ?? 0)
+      this.timer = new CardTimer(this.renderer.getContext() as WebGL2RenderingContext)
+      this.applyEase()
+    }
     this.ground = new CourseGround(this.kit.tier)
     this.ground.onChange = () => this.invalidate()
     host.appendChild(this.renderer.domElement)
@@ -222,11 +237,11 @@ export class SimScene {
         forest.group.userData.art = true
         this.forest = forest
         forest.onHero = () => {
-          forest.update(this.camera, this.kit.tier, true)
+          forest.update(this.camera, this.artTier, true)
           this.castShade()
           this.invalidate()
         }
-        forest.update(this.camera, this.kit.tier, true)
+        forest.update(this.camera, this.artTier, true)
         this.world.add(forest.group)
       }
       this.castShade()
@@ -251,6 +266,16 @@ export class SimScene {
     this.invalidate()
   }
 
+  /** Sharpness and tree detail for the budget's step. */
+  private applyEase(): void {
+    if (!this.budget) return
+    const step = EASE_STEPS[this.budget.step]
+    const t = this.kit.tier
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, qualitySpec(this.tierId).pixelRatio) * step.sharp)
+    this.artTier = { ...t, screen: t.screen && [t.screen[0] * step.trees, t.screen[1] * step.trees] }
+    eased[this.tierId] = this.budget.step
+  }
+
   /** On screen and near enough to see leaves move. */
   private breathe = (): void => {
     const shown = !document.hidden && this.host.offsetParent !== null && getComputedStyle(this.host).visibility !== 'hidden'
@@ -261,7 +286,9 @@ export class SimScene {
       if (this.kit.tier.hero && ++this.breaths % 4 === 0) this.renderer.shadowMap.needsUpdate = true
       this.invalidate()
     }
-    this.breeze = window.setTimeout(this.breathe, shown && low ? 30 : 400)
+    // Ultra draws on this timer; the others draw on every screen refresh that fits (see frame).
+    this.windy = shown && low && !this.kit.tier.hero
+    this.breeze = window.setTimeout(this.breathe, shown && low && this.kit.tier.hero ? 30 : 400)
   }
 
   /** Ultra: points the sun's shadow map at what the camera sees, and redraws it on the next frame. */
@@ -614,7 +641,15 @@ export class SimScene {
 
   private frame(): void {
     this.raf = 0
-    let busy = false
+    const began = performance.now()
+    if (this.windy) {
+      // An even pace: every refresh on a 60 Hz screen, every second one at 120-165 Hz.
+      if (began - this.drawnAt < 10.5) return this.invalidate()
+    }
+    // After a pause the card has slowed itself down: don't judge it by that.
+    if (began - this.drawnAt > 500) this.budget?.clear()
+    this.drawnAt = began
+    let busy = this.windy
     if (this.tween) {
       const t = Math.min(1, (performance.now() - this.tween.start) / 700)
       const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2
@@ -635,11 +670,21 @@ export class SimScene {
     // Keep the ball visible from far away (a real ball is a few pixels at 100 yards).
     if (this.play.visible) this.ballMesh.scale.setScalar(Math.max(1, this.camera.position.distanceTo(this.ballMesh.position) / 25))
     this.controls.update()
-    if (this.forest?.update(this.camera, this.kit.tier)) this.castShade()
+    if (this.forest?.update(this.camera, this.artTier)) this.castShade()
     const now = (performance.now() - this.t0) / 1000
     this.ground.update(this.camera.position, now)
     this.kit.setTime(now)
+    this.timer?.begin()
     this.renderer.render(this.scene, this.camera)
+    // Judged only once the trees are up: building them keeps the card busy too.
+    for (const ms of this.timer?.end() ?? []) {
+      if (this.forest && this.budget?.add(ms)) {
+        this.applyEase()
+        this.forest.update(this.camera, this.artTier, true)
+        // A new size empties the picture: draw it again now, so nothing flashes.
+        this.renderer.render(this.scene, this.camera)
+      }
+    }
     // The turf is its own shader: it reads the same shadow map (made by the first frame that has one).
     if (this.kit.tier.hero && this.sun.shadow.map && this.ground.setShade(this.sun.shadow.map.texture, this.sun.shadow.matrix, this.kit.tier.hero.shadow)) this.invalidate()
     if (busy) this.invalidate()
