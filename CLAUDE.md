@@ -492,8 +492,8 @@ Core workflows the app supports:
   treeGen.js` + `rockGen.js`, generated: after changing a lab's generator run
   `node tools/sim-labs/build-kits.mjs`), bakes one impostor atlas per
   species, and instances them: full near, lite further, impostors for woods
-  and scenery (distances per tier in `COURSE_ART`). Shapes are cached per
-  course.
+  and scenery (distances per tier in `COURSE_ART`). Shapes come
+  from the course's seed (`courseSeed`) and are shared by all its holes.
   **Course ground** (Dec 10 2026, Brendan): `lib/sim/courseGround.ts` puts
   the Ground lab's turf on the 3D course (CC0 photo textures + normal maps
   per surface, mowing stripes, green cross cut,
@@ -573,7 +573,8 @@ Core workflows the app supports:
   one at a time after the forest is up (`onHero`). The sun's shadow map
   follows the camera (`castShade`) and the turf's own shader reads it
   (`patchShade`: it throws if a lab shader marker moved). Ultra redraws at
-  ~30 fps while on screen (wind), Medium and High too since Dec 13.
+  ~30 fps while on screen (wind); Medium and High draw on every screen
+  refresh that fits (about 60 fps).
   **Borrowed from ProcThreeTree** (Dec 13 2026, Brendan: "copy the pieces as
   we are going for the budget build"; MIT, keep `THIRD_PARTY_NOTICES.md` and
   the note at the top of each piece). All switched per tier in `COURSE_ART`;
@@ -587,6 +588,17 @@ Core workflows the app supports:
   the trunk (`findJoint` / `fitJoint` in the trees lab, `b.root` = where on
   the trunk; finer branches only get a collar). `full` / `lite` yards now
   only matter for rocks on those tiers.
+  **60 fps on High** (Dec 13 2026, Brendan: "at high i should be able to
+  achieve a stable 60fps on this laptop"). `force_high_performance_gpu` in
+  `main/index.ts`: without it Windows gave the app a laptop's slow built-in
+  chip (High 24-32 fps; the RTX 3070 holds 60). `lib/sim/frameBudget.ts`
+  (High and Medium): card time over 13 ms for a while = one step less
+  sharpness and tree detail, never back up until a quality is picked. It
+  reads card time, not fps: on battery the laptop itself limits 3D (about
+  30 fps, and the slow chip when nearly empty), so always measure plugged in.
+  **Hole on screen first** (same day): `courseClient.ts` is a queue. Waited-for
+  holes go first; `loadHole(..., true)` = background, only when idle and no
+  hole is being built in 3D (`holdBackground`). Trees show one kind at a time.
   **Texture tiles** (Dec 11 2026, Brendan: every texture as tiled,
   scrollable pictures, no drop-downs). Labs: `sim-labs/tiles.js` turns each
   texture `<select>` into a tile panel; the hidden select stays the source of

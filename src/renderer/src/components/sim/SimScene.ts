@@ -106,7 +106,13 @@ export class SimScene {
     this.artTier = this.kit.tier
     if (this.kit.tier.screen && !this.kit.tier.hero) {
       this.budget = new FrameBudget(eased[this.tierId] ?? 0)
-      this.timer = new CardTimer(this.renderer.getContext() as WebGL2RenderingContext)
+      const timer = (): void => {
+        this.timer = new CardTimer(this.renderer.getContext() as WebGL2RenderingContext)
+      }
+      timer()
+      // The driver restarted: the old stopwatch belongs to the lost picture.
+      this.renderer.domElement.addEventListener('webglcontextlost', () => (this.timer = null))
+      this.renderer.domElement.addEventListener('webglcontextrestored', timer)
       this.applyEase()
     }
     this.ground = new CourseGround(this.kit.tier)
