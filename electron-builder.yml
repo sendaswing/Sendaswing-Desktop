@@ -9,6 +9,7 @@ directories:
 files:
   - out/**/*
   - package.json
+  - THIRD_PARTY_NOTICES.md
   # ffprobe-static ships binaries for every platform; only keep this one's
   - '!node_modules/ffprobe-static/bin/darwin/**'
   - '!node_modules/ffprobe-static/bin/linux/**'

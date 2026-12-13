@@ -5,7 +5,8 @@
  * For each course (layout seed) and species, a few tree shapes are grown with the tree lab's own
  * code (kit/treeGen.js, built from the lab by tools/sim-labs/build-kits.mjs); every planted tree
  * reuses one of them, sized to the layout's height and turned. Each shape has a full, a lite and
- * an impostor (3 baked views in one atlas per species). Rocks work the same way with the rock
+ * an impostor: pictures lit by the scene's own sun on Medium and up (relitImpostor.ts), 3 flat views in
+ * one atlas per species on Low and Potato. Rocks work the same way with the rock
  * lab's code. The quality tier (lib/sim/quality.ts COURSE_ART) sets how many shapes are built,
  * leaf density, rock detail and how far out the full / lite trees reach. Shapes are cached for the
  * course, so other holes of the same course load faster.
@@ -23,6 +24,8 @@ import * as THREE from 'three'
 import { SPECIES as LAB_TREES, buildBark, buildHero, buildLeaves, grow, heroMoss, heroUniforms, patchHeroBark, patchHeroLeaf, patchLeaf, patchUltraLeaf, recolor } from './kit/treeGen'
 import type { HeroUniforms } from './kit/treeGen'
 import { MAN, SPECIES as LAB_ROCKS, heroRockUniforms, makeHeroRock, makeRock, patchHeroRock } from './kit/rockGen'
+import { bakeRelit, relitLook } from './relitImpostor'
+import type { RelitAtlas, RelitLook } from './relitImpostor'
 import { COURSE_ART, getQuality } from './quality'
 import type { CourseArt as ArtTier } from './quality'
 import { TreeRole, VARIANTS } from '../../../../shared/course/obstaclePlan'
@@ -49,6 +52,8 @@ interface TreeShape {
   b1: THREE.BufferGeometry
   l1: THREE.BufferGeometry
   imp: THREE.BufferGeometry
+  /** Medium and up: far-off pictures lit by the scene (instead of `imp`). */
+  relit?: RelitLook & { atlas: RelitAtlas }
   top: number
   seed: number
   hero?: { bark: THREE.BufferGeometry; leaf: THREE.BufferGeometry }
@@ -56,8 +61,8 @@ interface TreeShape {
 interface TreeArt {
   bark: THREE.MeshStandardMaterial
   leaf: THREE.MeshStandardMaterial
-  imp: THREE.MeshBasicMaterial
-  atlas: THREE.WebGLRenderTarget
+  imp: THREE.Material
+  atlas?: THREE.WebGLRenderTarget
   shapes: TreeShape[]
   p: Record<string, unknown>
   hero?: { bark: THREE.Material; leaf: THREE.Material; u: HeroUniforms }
@@ -136,9 +141,15 @@ export class CourseArtKit {
       const a = await t.catch(() => null)
       if (!a) continue
       a.shapes.forEach((s) => [s.b0, s.l0, s.b1, s.l1, s.imp, s.hero?.bark, s.hero?.leaf].forEach((g) => g?.dispose()))
+      a.shapes.forEach(({ relit }) => {
+        relit?.atlas.target.dispose()
+        relit?.geometry.dispose()
+        relit?.material.dispose()
+        relit?.depth.dispose()
+      })
       a.hero?.bark.dispose()
       a.hero?.leaf.dispose()
-      a.atlas.dispose()
+      a.atlas?.dispose()
       a.bark.dispose()
       a.leaf.dispose()
       a.imp.dispose()
@@ -218,12 +229,20 @@ export class CourseArtKit {
       await nextTick()
     }
     const tile = this.tier.tile
-    const atlas = new THREE.WebGLRenderTarget(tile * 3, tile * n)
-    atlas.texture.colorSpace = THREE.SRGBColorSpace
-    shapes.forEach((s, row) => (s.imp = this.bakeImpostor(s, bark, leaf, atlas, row, n, tile)))
-    const imp = new THREE.MeshBasicMaterial({ map: atlas.texture, alphaTest: 0.5, side: THREE.DoubleSide })
-    // The real trees shade themselves on Ultra; the flat ones far off are toned down to match.
-    if (this.tier.hero) imp.color.setScalar(0.72)
+    const relit = this.tier.relit
+    let atlas: THREE.WebGLRenderTarget | undefined
+    if (relit) {
+      for (const s of shapes) {
+        const shot = bakeRelit(this.renderer, [{ geometry: s.b0, material: bark, leaf: false }, { geometry: s.l0, material: leaf, leaf: true }], relit.grid, relit.tile, !!this.tier.hero)
+        s.relit = { atlas: shot, ...relitLook(shot, { glow: !!this.tier.hero, trueDepth: relit.trueDepth }) }
+        await nextTick()
+      }
+    } else {
+      const rt = (atlas = new THREE.WebGLRenderTarget(tile * 3, tile * n))
+      rt.texture.colorSpace = THREE.SRGBColorSpace
+      shapes.forEach((s, row) => (s.imp = this.bakeImpostor(s, bark, leaf, rt, row, n, tile)))
+    }
+    const imp = new THREE.MeshBasicMaterial({ map: atlas?.texture ?? null, alphaTest: 0.5, side: THREE.DoubleSide })
     let hero: TreeArt['hero']
     if (this.tier.hero) {
       const u = heroUniforms()
@@ -457,13 +476,14 @@ export class Forest {
       art.shapes.map((shape, si) => {
         const n = Math.max(1, f.planted.filter((p) => p.art === ai && p.shape === si).length)
         const parts: [THREE.BufferGeometry, THREE.Material][] = [
-          [shape.b0, art.bark], [shape.l0, art.leaf], [shape.b1, art.bark], [shape.l1, art.leaf], [shape.imp, art.imp],
+          [shape.b0, art.bark], [shape.l0, art.leaf], [shape.b1, art.bark], [shape.l1, art.leaf], [shape.relit?.geometry ?? shape.imp, shape.relit?.material ?? art.imp],
         ]
         return parts.map(([g, m], level) => {
           const im = new THREE.InstancedMesh(g, m, n)
           im.count = 0
           im.frustumCulled = false
-          im.castShadow = im.receiveShadow = !!kit.tier.hero && level < 4
+          im.castShadow = im.receiveShadow = !!kit.tier.hero && (level < 4 || !!shape.relit)
+          if (level === 4 && shape.relit) im.customDepthMaterial = shape.relit.depth
           f.group.add(im)
           return im
         })

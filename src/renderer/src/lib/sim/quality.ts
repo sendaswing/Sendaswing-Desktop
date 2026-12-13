@@ -27,15 +27,19 @@ export interface CourseArt {
   /** Ground (from the Ground lab): colour / normal texture size, blades per square yard and their
    *  radius round the camera (0 = no blades), terrain mesh spacing in yards. */
   groundTex: number; normalTex: number; blades: number; bladeRadius: number; step: number
+  /** Medium and up: far-off trees are pictures lit by the scene's sun (relitImpostor.ts): `grid` x `grid`
+   *  directions, `tile` pixels each. `trueDepth`: every pixel sits at its real depth, so trees and hills
+   *  cut into each other properly (costs some speed). Without this, `tile` is the old flat cards' size. */
+  relit?: { grid: number; tile: number; trueDepth: boolean }
   /** Ultra only: the close-up trees and rocks (45-60k triangles each, light through the leaves, moss,
    *  wind) within `dist` yards, the nearest `max` trees in view, feature trees out to `feature`; and
    *  the sun's shadow map size. Front-row trees only: the woods behind stay lite. */
   hero?: { dist: number; max: number; feature: number; shadow: number }
 }
 export const COURSE_ART: Record<QualityTier, CourseArt> = {
-  ultra: { variants: 10, full: 300, lite: 900, tile: 512, woodsLite: true, density: 2.5, branches: 40, sub: 10, rockDetail: 24, groundTex: 1024, normalTex: 512, blades: 100, bladeRadius: 40, step: 1, hero: { dist: 110, max: 36, feature: 260, shadow: 4096 } },
-  high: { variants: 8, full: 120, lite: 450, tile: 384, woodsLite: true, density: 2, branches: 30, sub: 8, rockDetail: 18, groundTex: 1024, normalTex: 512, blades: 70, bladeRadius: 28, step: 1 },
-  medium: { variants: 6, full: 60, lite: 220, tile: 256, woodsLite: false, density: 1.5, branches: 20, sub: 6, rockDetail: 14, groundTex: 512, normalTex: 256, blades: 45, bladeRadius: 18, step: 2 },
+  ultra: { variants: 10, full: 300, lite: 900, tile: 512, woodsLite: true, density: 2.5, branches: 40, sub: 10, rockDetail: 24, groundTex: 1024, normalTex: 512, blades: 100, bladeRadius: 40, step: 1, relit: { grid: 5, tile: 192, trueDepth: true }, hero: { dist: 110, max: 36, feature: 260, shadow: 4096 } },
+  high: { variants: 8, full: 120, lite: 450, tile: 384, woodsLite: true, density: 2, branches: 30, sub: 8, rockDetail: 18, groundTex: 1024, normalTex: 512, blades: 70, bladeRadius: 28, step: 1, relit: { grid: 5, tile: 192, trueDepth: false } },
+  medium: { variants: 6, full: 60, lite: 220, tile: 256, woodsLite: false, density: 1.5, branches: 20, sub: 6, rockDetail: 14, groundTex: 512, normalTex: 256, blades: 45, bladeRadius: 18, step: 2, relit: { grid: 5, tile: 128, trueDepth: false } },
   low: { variants: 4, full: 25, lite: 110, tile: 192, woodsLite: false, density: 1.1, branches: 14, sub: 4, rockDetail: 10, groundTex: 512, normalTex: 256, blades: 20, bladeRadius: 10, step: 2 },
   potato: { variants: 2, full: 0, lite: 45, tile: 128, woodsLite: false, density: 0.7, branches: 10, sub: 3, rockDetail: 8, groundTex: 256, normalTex: 256, blades: 0, bladeRadius: 0, step: 3 },
 }
