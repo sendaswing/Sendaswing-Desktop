@@ -10,6 +10,7 @@ https://github.com/SamG-Coder/ProcThreeTree (commit a531b05, Dec 13 2026). Adapt
 - Wind: `src/renderer/public/sim-labs/trees/index.html` (and the generated
   `src/renderer/src/lib/sim/kit/treeGen.js`)
 - Detail level by size on screen: `src/renderer/src/lib/sim/treeLod.ts`
+- Limbs joined to the trunk (Ultra close-up trees): the same tree lab file and its generated copy
 
 MIT License
 

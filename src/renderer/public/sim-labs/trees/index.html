@@ -190,7 +190,7 @@ function grow(p,seed){
    d.addScaledVector(UP,trop/segs);d.x+=r(-1,1)*p.gnarl*.35;d.y+=r(-1,1)*p.gnarl*.2;d.z+=r(-1,1)*p.gnarl*.35;d.normalize();
    pos=pos.clone().addScaledVector(d,len/segs);pts.push(pos);rad.push(Math.max(.006,r0*(1-.82*t)))}
   const b={pts,rad,level,len};S.branches.push(b);return b};
- // (par, at, br, t below say what hangs off what: only the Ultra trees read them)
+ // (par, at, br, t, root below say what hangs off what: only the Ultra trees read them)
  // trunk
  const tLen=H*(p.kind==='broad'?p.leader:p.kind==='conifer'?.97:1),tSegs=p.kind==='palm'||p.kind==='cactus'?16:12;
  {const pts=[],rad=[];let pos=new V3();
@@ -206,10 +206,10 @@ function grow(p,seed){
   const n=Math.round(p.branches),L1=[];
   for(let k=0;k<n;k++){const tc=n<2?.5:k/(n-1);
    const h=(p.crown+(p.leader-p.crown)*tc+r(-.03,.03))/p.leader;
-   const at=sample(trunk,Math.min(.97,Math.max(.04,h)));
+   const root=Math.min(.97,Math.max(.04,h)),at=sample(trunk,root);
    const len=p.length*H*envelope(p.shape,tc)*r(.75,1.15);
    const d=spin(at.dir,k*2.39996+r(-.4,.4),p.angle*D2R*(1-.3*tc)*r(.85,1.15));
-   L1.push(limb(at.pos,d,len,Math.min(at.rad*.85,at.rad*.4+len*.03),1,6,(.3-p.droop)*1.3))}
+   const b=limb(at.pos,d,len,Math.min(at.rad*.85,at.rad*.4+len*.03),1,6,(.3-p.droop)*1.3);b.root=root;L1.push(b)}
   if(p.leader<.93){const m=3+Math.round(R()*2);
    for(let k=0;k<m;k++){const d=spin(trunk.pts[tSegs].clone().sub(trunk.pts[tSegs-1]).normalize(),k*6.283/m+r(-.3,.3),r(25,45)*D2R*(1+p.shape*.8));
     const len=p.length*H*r(.7,.95)*(.6+.5*p.shape);L1.push(limb(top,d,len,trunk.rad[tSegs]*.75,1,6,(.35-p.droop)*1.2))}}
@@ -230,7 +230,7 @@ function grow(p,seed){
    const at=sample(trunk,h);const env=envelope(p.shape*.9,tc)*(1-.75*Math.pow(tc,3));
    for(let k=0;k<per;k++){const len=(p.length*H*env+.25)*r(.8,1.1);
     const d=spin(UP,k*6.283/per+w*1.1+r(-.3,.3),p.angle*D2R*(1-.25*tc)*r(.9,1.1));
-    const b=limb(at.pos,d,len,Math.max(.012,at.rad*.35),1,4,(.15-p.droop)*1.5);
+    const b=limb(at.pos,d,len,Math.max(.012,at.rad*.35),1,4,(.15-p.droop)*1.5);b.root=h;
     const cnt=Math.round(p.density*b.len/(p.leafSize*.45))+1;
     for(let c=0;c<cnt;c++){const t=.12+.88*(c+R()*.6)/cnt,a=sample(b,Math.min(1,t));
      const up=a.dir.clone().addScaledVector(UP,.12).normalize();
@@ -334,17 +334,52 @@ function smoothLimb(pts,rad,k){const n=pts.length-1,P=[],R=[],at=i=>pts[Math.max
   P.push(new V3(f('x'),f('y'),f('z')));R.push(rad[i]+(rad[i+1]-rad[i])*t)}
  P.push(pts[n].clone());R.push(rad[n]);return{pts:P,rad:R}}
 // A tube whose radius can change round the limb (roots, ribs, lumps), with real surface normals.
-function heroTube(pts,rad,rs,A,tw,shape,wind,shade){const base=A.P.length/3,n=pts.length,T=new V3(),B=new V3(),G=[];let nrm=null,v=0;
+// `spare` = empty rows at its foot, for fitJoint to fill. Returns its first vertex.
+function heroTube(pts,rad,rs,A,tw,shape,wind,shade,spare=0){const base=A.P.length/3,n=pts.length,T=new V3(),B=new V3(),G=[];let nrm=null,v=0;
  const uRep=Math.max(1,Math.round(2*Math.PI*rad[Math.min(n-1,shape?Math.floor(n*.3):0)]/tw)),V=[];
  for(let i=0;i<n;i++){T.subVectors(pts[Math.min(n-1,i+1)],pts[Math.max(0,i-1)]).normalize();
   if(!nrm)nrm=perp(T).clone();else nrm.addScaledVector(T,-nrm.dot(T)).normalize();B.crossVectors(T,nrm);if(i>0)v+=pts[i].distanceTo(pts[i-1])/tw;V.push(v);const row=[];
   for(let j=0;j<rs;j++){const a=j/rs*6.28318,c=Math.cos(a),s=Math.sin(a),r=rad[i]*(shape?shape(a,pts[i].y,i/(n-1),uRep):1);row.push(new V3(pts[i].x+(nrm.x*c+B.x*s)*r,pts[i].y+(nrm.y*c+B.y*s)*r,pts[i].z+(nrm.z*c+B.z*s)*r))}G.push(row)}
  const du=new V3(),dv=new V3(),N=new V3();
+ for(let i=0;i<spare*(rs+1);i++){A.P.push(0,0,0);A.N.push(0,1,0);A.U.push(0,0);A.C.push(1,1,1);A.W.push(0,0,0,0)}
  for(let i=0;i<n;i++){const t=i/(n-1),w=wind(t),sh=shade?shade(pts[i],t):1;for(let j=0;j<=rs;j++){const q=G[i][j%rs];
   du.subVectors(G[i][(j+1)%rs],G[i][(j+rs-1)%rs]);dv.subVectors(G[Math.min(n-1,i+1)][j%rs],G[Math.max(0,i-1)][j%rs]);N.crossVectors(du,dv).normalize();if(!(N.lengthSq()>.5))N.copy(q).sub(pts[i]).normalize();
   if(N.dot(du.copy(q).sub(pts[i]))<0)N.negate();
   A.P.push(q.x,q.y,q.z);A.N.push(N.x,N.y,N.z);A.U.push(j/rs*uRep,V[i]);A.C.push(sh,sh,sh);A.W.push(w[0],w[1],0,0)}}
- for(let i=0;i<n-1;i++)for(let j=0;j<rs;j++){const a=base+i*(rs+1)+j,b=a+rs+1;A.I.push(a,a+1,b,a+1,b+1,b)}}
+ for(let i=0;i<n-1+spare;i++)for(let j=0;j<rs;j++){const a=base+i*(rs+1)+j,b=a+rs+1;A.I.push(a,a+1,b,a+1,b+1,b)}
+ return base}
+// Joints (Dec 13 2026): a main limb grows out of the trunk's bark instead of poking through it. Its first
+// rows are bent from the trunk's own surface into the limb. Adapted from ProcThreeTree
+// (https://github.com/SamG-Coder/ProcThreeTree), src/junction.js and the collar in src/grow.js,
+// Copyright (c) 2026 SamG-Coder and contributors, MIT, see THIRD_PARTY_NOTICES.md. Changed here: our trunk's
+// rows and triangles, and wind weights; the bark picture isn't blended across the joint.
+const JOINT_ROWS=5,smooth01=(t,a,b)=>{const x=Math.max(0,Math.min(1,(t-a)/(b-a)));return x*x*(3-2*x)};
+// Where the limb `pts` leaves the trunk `T` ({pts, rs, base, A}) at trunk row `row`; null = leave it as it is.
+function findJoint(T,row,pts,radius){const{pts:path,rs,A,base}=T,i=Math.round(row);if(i<1||i>=path.length-1)return null;
+ const tan=path[i+1].clone().sub(path[i-1]).normalize(),radial=s=>new V3().fromArray(A.P,3*(base+i*(rs+1)+s)).sub(path[i]);
+ const x=radial(0),R=(x.length()+radial(rs/2).length()+radial(rs/4).length()+radial(rs*3/4).length())/4;if(radius>.95*R||radius<.06*R)return null;
+ x.normalize();const y=tan.clone().cross(x).normalize();
+ for(let k=1;k<=(pts.length-1)*.6;k++){const d=pts[k].clone().sub(pts[0]),out=d.clone().addScaledVector(tan,-d.dot(tan));if(out.length()<R+1.3*radius)continue;
+  out.normalize();d.normalize();const sine=d.dot(out);if(sine<.27)return null;
+  const rise=d.dot(tan)/sine,pitch=path[i+1].distanceTo(path[i-1])/2,centre=row+R*rise/pitch;if(centre+1.7*radius/(pitch*sine)>=path.length-1)return null;
+  const angle=Math.atan2(out.dot(y),out.dot(x)),across=tan.clone().cross(out);
+  // a point round the limb -> the trunk row and column it grows from
+  return{k,d,foot:o=>{const up=o.dot(tan)-rise*o.dot(out),bend=Math.asin(Math.max(-.96,Math.min(.96,1.47*o.dot(across)/R)));
+   return[Math.max(0,Math.min(path.length-1.001,centre+(up*(up<0?1.68:1.38)-rise*R*(1-Math.cos(bend)))/pitch)),(angle+bend)*rs/6.28318]}}}
+ return null}
+// The trunk's surface at a fractional row and column, on the very triangles heroTube draws.
+function onTrunk({A,rs,base},row,col){col-=rs*Math.floor(col/rs);const a=base+Math.floor(row)*(rs+1)+Math.min(rs-1,Math.floor(col)),u=col%1,v=row%1,far=u+v>1;
+ const c=far?a+rs+2:a,w=far?u+v-1:1-u-v,wu=far?1-v:u,wv=far?1-u:v,get=X=>new V3(...[0,1,2].map(i=>X[c*3+i]*w+X[(a+1)*3+i]*wu+X[(a+rs+1)*3+i]*wv));
+ return{pos:get(A.P),normal:get(A.N).normalize(),tint:get(A.C)}}
+function fitJoint(T,{k,d,foot},start,rs,pts,tw){const A=T.A,rows=k+JOINT_ROWS,P=new V3(),N=new V3();
+ for(let s=0;s<=rs;s++){const end=start+rows*(rs+1)+s,tip=new V3().fromArray(A.P,3*end),o=tip.clone().sub(pts[k]),g=onTrunk(T,...foot(o)),nr=new V3().fromArray(A.N,3*end),tint=new V3().fromArray(A.C,3*end),wt=A.W[end*4],ph=A.W[end*4+1];
+  // start just under the bark, leave along it, then turn into the limb; its ring k stays where it was
+  const R=o.length(),root=g.pos.clone().addScaledVector(g.normal,-.09*R),a=g.pos.clone().lerp(tip,.57);a.addScaledVector(g.normal,-a.clone().sub(g.pos).dot(g.normal)+.09*R);
+  const len=tip.distanceTo(root),b=tip.clone().addScaledVector(d,-Math.min(.38*len,1.22*R));
+  for(let j=0;j<rows;j++){const id=start+j*(rs+1)+s,t=j/rows,f=1-t,w=smooth01(t,.12,.93);
+   P.copy(root).multiplyScalar(f*f*f).addScaledVector(a,3*t*f*f).addScaledVector(b,3*t*t*f).addScaledVector(tip,t*t*t).toArray(A.P,id*3);
+   N.copy(g.normal).lerp(nr,w).normalize().toArray(A.N,id*3);N.copy(g.tint).lerp(tint,w).toArray(A.C,id*3);
+   A.U[id*2]=A.U[end*2];A.U[id*2+1]=A.U[end*2+1]-f*len/tw;A.W[id*4]=wt*t*t;A.W[id*4+1]=ph}}}
 // How much leaf sits between a point and the open sky: leaf area in a coarse grid, walked outwards.
 function canopyShade(S){const bb=new THREE.Box3();for(const c of S.cards)bb.expandByPoint(c.pos);bb.expandByScalar(.8);const sz=bb.getSize(new V3()),cell=Math.max(.5,Math.max(sz.x,sz.y,sz.z)/18),nx=Math.ceil(sz.x/cell)+1,ny=Math.ceil(sz.y/cell)+1,nz=Math.ceil(sz.z/cell)+1,F=new Float32Array(nx*ny*nz);
  const ix=p=>{const x=Math.floor((p.x-bb.min.x)/cell),y=Math.floor((p.y-bb.min.y)/cell),z=Math.floor((p.z-bb.min.z)/cell);return x<0||y<0||z<0||x>=nx||y>=ny||z>=nz?-1:(z*ny+y)*nx+x},q=new V3();
@@ -381,11 +416,15 @@ function buildHero(S,p,seed){const R=rng(seed+4242),r=(a,b)=>a+(b-a)*R(),BA=hero
  // a weeping tree's crown: its own cards all hang, which leaves the top bare
  const cards=S.cards.slice();if((p.weep||0)>.3)for(const b of S.branches)if(b.level===1)for(let i=0;i<16;i++){const t=r(.12,1),at=sample(b,t);cards.push({pos:at.pos,up:new V3(r(-.8,.8),r(-.7,.3),r(-.8,.8)).normalize(),side:new V3(r(-1,1),r(-.3,.3),r(-1,1)).normalize(),size:p.leafSize*r(.35,.65),v:R(),br:b,t,arch:true})}
  const twigs=cards.length,RS=S.kind==='conifer'?[28,5]:[32,10,5];
+ let T=null;
  for(const b of S.branches){const s=smoothLimb(b.pts,b.rad,b.level===0?4:b.level===1&&S.kind==='broad'?3:2);
   if(b.level===0){const f=s.pts.slice(0,3);s.pts.splice(0,1,f[0].clone().setY(-.6),f[0].clone(),f[0].clone().lerp(f[1],.35),f[0].clone().lerp(f[1],.7));s.rad.splice(0,1,s.rad[0],s.rad[0],s.rad[0],s.rad[0])}
   // a collar where a limb leaves its parent
-  else{s.rad[0]*=1.45;if(s.rad.length>3)s.rad[1]*=1.15;for(let i=2;i<s.pts.length-1;i++){const k=s.rad[i]*.5*p.gnarl+.01;s.pts[i].x+=r(-k,k);s.pts[i].y+=r(-k,k);s.pts[i].z+=r(-k,k)}}
-  heroTube(s.pts,s.rad,RS[b.level]||6,BA,1.3,b.level===0?trunkShape:b.level===1&&S.kind==='broad'?(a,y,t)=>1+.06*Math.sin(a*3+t*9+nz[3]):null,t=>windOf(b,t),barkSh)}
+  else{const m=s.rad.length-1;for(let i=0;i<=m;i++)s.rad[i]*=1+.28*Math.exp(-i/m*15);for(let i=2;i<s.pts.length-1;i++){const k=s.rad[i]*.5*p.gnarl+.01;s.pts[i].x+=r(-k,k);s.pts[i].y+=r(-k,k);s.pts[i].z+=r(-k,k)}}
+  // main limbs are fitted to the trunk (drawn first; 3 extra rows at its root, 4 rows a piece)
+  const join=T&&b.root>.05&&b.root<.97?findJoint(T,3+b.root*(trunk.pts.length-1)*4,s.pts,b.rad[0]):null,rs=RS[b.level]||6;
+  const at=heroTube(s.pts,s.rad,rs,BA,1.3,b.level===0?trunkShape:b.level===1&&S.kind==='broad'?(a,y,t)=>1+.06*Math.sin(a*3+t*9+nz[3]):null,t=>windOf(b,t),barkSh,join?JOINT_ROWS:0);
+  if(b.level===0)T={pts:s.pts,rs,base:at,A:BA};else if(join)fitJoint(T,join,at,rs,s.pts,1.3)}
  // leaves: one shoot per original card, small sprays along it
  const k=Math.max(3,Math.min(26,Math.round(HERO_LEAVES/Math.max(1,twigs)))),con=S.kind==='conifer',f=Math.max(.2,Math.sqrt((con?1.7:1.55)/k)*((p.weep||0)>.3?1.15:1)),tubes=Math.min(1,700/Math.max(1,twigs));
  const bb=new THREE.Box3();for(const c of S.cards)bb.expandByPoint(c.pos);const cen=bb.getCenter(new V3()),fn=new V3(),up=new V3(),side=new V3(),out=new V3(),n=new V3(),q=new V3();
