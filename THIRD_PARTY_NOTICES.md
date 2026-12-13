@@ -9,6 +9,7 @@ https://github.com/SamG-Coder/ProcThreeTree (commit a531b05, Dec 13 2026). Adapt
 - Far-off trees lit by the scene's sun: `src/renderer/src/lib/sim/relitImpostor.ts`
 - Wind: `src/renderer/public/sim-labs/trees/index.html` (and the generated
   `src/renderer/src/lib/sim/kit/treeGen.js`)
+- Detail level by size on screen: `src/renderer/src/lib/sim/treeLod.ts`
 
 MIT License
 

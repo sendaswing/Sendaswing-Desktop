@@ -24,6 +24,7 @@ import * as THREE from 'three'
 import { SPECIES as LAB_TREES, buildBark, buildHero, buildLeaves, grow, heroMoss, heroUniforms, patchHeroBark, patchHeroLeaf, patchLeaf, patchUltraLeaf, recolor, windDepth, windPatch, windUniforms } from './kit/treeGen'
 import type { HeroUniforms } from './kit/treeGen'
 import { MAN, SPECIES as LAB_ROCKS, heroRockUniforms, makeHeroRock, makeRock, patchHeroRock } from './kit/rockGen'
+import { HYSTERESIS, pickLevel, screenPercent } from './treeLod'
 import { bakeRelit, relitLook } from './relitImpostor'
 import type { RelitAtlas, RelitLook } from './relitImpostor'
 import { COURSE_ART, getQuality } from './quality'
@@ -422,6 +423,10 @@ interface Planted {
   shape: number
   art: number
   top: number
+  /** Detail level by size on screen (0 full, 1 lite, 2 far), before the front-row rule; kept so it can't flicker. */
+  level: number
+  /** Drawn as a close-up last time (Ultra). */
+  close: boolean
 }
 
 /** Every tree of a hole, drawn as instances of the course's shapes with distance-based detail. */
@@ -479,7 +484,7 @@ export class Forest {
         const s = height / art.shapes[shape].top
         q.setFromAxisAngle(up, (hashSeed(Math.round(x * 8), Math.round(z * 8)) % 6283) / 1000)
         const m = new THREE.Matrix4().compose(new THREE.Vector3(x, groundAt(x, z) - 0.1, z), q, new THREE.Vector3(s, s, s))
-        f.planted.push({ x, z, matrix: m, role: set.role(k), shape, art: a, top: height })
+        f.planted.push({ x, z, matrix: m, role: set.role(k), shape, art: a, top: height, level: 2, close: false })
       }
     }
     f.arts = arts
@@ -506,22 +511,30 @@ export class Forest {
     return f
   }
 
-  /** Pick full / lite / impostor for each tree by distance from the camera. Cheap to call often. */
+  /** Pick full / lite / impostor for each tree: by its size on screen (Medium and up) or its distance. Cheap to call often. */
   update(camera: THREE.PerspectiveCamera, tier: ArtTier, force = false): boolean {
     const cam = camera.position
     const dir = camera.getWorldDirection(new THREE.Vector3())
     const turned = !!tier.hero && dir.dot(this.lastDir) < 0.985
-    if (!force && !turned && Math.hypot(cam.x - this.lastAt.x, cam.z - this.lastAt.z) < 6 && (!tier.hero || Math.abs(cam.y - this.lastAt.y) < 12)) return false
+    if (!force && !turned && Math.hypot(cam.x - this.lastAt.x, cam.z - this.lastAt.z) < 6 && (!tier.screen || Math.abs(cam.y - this.lastAt.y) < (tier.hero ? 12 : 6))) return false
     this.lastAt.copy(cam)
     this.lastDir.copy(dir)
     const close = tier.hero ? this.pickHeroes(camera, tier.hero) : null
     const counts = this.meshes.map((s) => s.map(() => [0, 0, 0]))
+    const focal = camera.projectionMatrix.elements[5]
     for (const p of this.planted) {
-      if (close?.has(p)) continue
-      const d = Math.hypot(p.x - cam.x, p.z - cam.z)
+      // Which rows may have real detail: the same for every tier, whatever the size on screen.
       let level = 2
-      if (p.role === TreeRole.Feature || p.role === TreeRole.Edge) level = d < tier.full ? 0 : d < tier.lite ? 1 : 2
-      else if (p.role === TreeRole.Woods && tier.woodsLite) level = d < tier.full ? 1 : 2
+      if (tier.screen) {
+        p.level = pickLevel(tier.screen, screenPercent(p.top, Math.hypot(p.x - cam.x, p.matrix.elements[13] + p.top / 2 - cam.y, p.z - cam.z), focal), p.level)
+        if (p.role === TreeRole.Feature || p.role === TreeRole.Edge) level = p.level
+        else if (p.role === TreeRole.Woods && tier.woodsLite && p.level === 0) level = 1
+      } else {
+        const d = Math.hypot(p.x - cam.x, p.z - cam.z)
+        if (p.role === TreeRole.Feature || p.role === TreeRole.Edge) level = d < tier.full ? 0 : d < tier.lite ? 1 : 2
+        else if (p.role === TreeRole.Woods && tier.woodsLite) level = d < tier.full ? 1 : 2
+      }
+      if (close?.has(p)) continue
       const set = this.meshes[p.art][p.shape]
       const i = counts[p.art][p.shape][level]++
       if (level === 2) set[4].setMatrixAt(i, p.matrix)
@@ -552,18 +565,22 @@ export class Forest {
     const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     const ball = new THREE.Sphere()
     const near: { p: Planted; d: number }[] = []
+    const focal = camera.projectionMatrix.elements[5]
     for (const p of this.planted) {
       if (p.role !== TreeRole.Feature && p.role !== TreeRole.Edge) continue
       const y = p.matrix.elements[13]
       const d = Math.hypot(p.x - cam.x, y + p.top / 2 - cam.y, p.z - cam.z)
-      if (d > (p.role === TreeRole.Feature ? h.feature : h.dist)) continue
+      // One that is a close-up already stays one until it looks clearly smaller.
+      const keep = p.close ? 1 + HYSTERESIS : 1
+      if (screenPercent(p.top, d, focal) * keep < (p.role === TreeRole.Feature ? h.feature : h.near)) continue
       // A little wider than the view, so a small turn doesn't show a tree changing.
       ball.center.set(p.x, y + p.top / 2, p.z)
       ball.radius = p.top * 0.8 + d * 0.18
-      if (view.intersectsSphere(ball)) near.push({ p, d })
+      if (view.intersectsSphere(ball)) near.push({ p, d: d / keep })
     }
     near.sort((a, b) => a.d - b.d)
     const out = new Set<Planted>()
+    for (const p of this.planted) p.close = false
     const counts = new Map<string, number>()
     const want: string[] = []
     for (const { p } of near.slice(0, h.max)) {
@@ -577,6 +594,7 @@ export class Forest {
       counts.set(key, i + 1)
       im[0].setMatrixAt(i, p.matrix)
       im[1].setMatrixAt(i, p.matrix)
+      p.close = true
       out.add(p)
     }
     this.hero.forEach((im, key) =>
