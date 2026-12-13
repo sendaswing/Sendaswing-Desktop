@@ -102,6 +102,9 @@ export function captureDirection(i: number, j: number, grid: number): THREE.Vect
   return new THREE.Vector3(x, Math.max(0, 1 - Math.abs(x) - Math.abs(z)), z).normalize()
 }
 
+/** Renderers that already hold the picture shaders. The first set is never thrown away, or every shape would compile them again. */
+const warmed = new WeakSet<THREE.WebGLRenderer>()
+
 /** Takes every picture of one tree shape. The renderer is left as it was found. */
 export function bakeRelit(r: THREE.WebGLRenderer, parts: RelitPart[], grid: number, tile: number, ultra: boolean): RelitAtlas {
   const used = parts.filter((p) => p.geometry.attributes.position.count > 0)
@@ -175,9 +178,12 @@ export function bakeRelit(r: THREE.WebGLRenderer, parts: RelitPart[], grid: numb
     r.setRenderTarget(old)
     r.autoClear = auto
     r.setClearColor(clear, alpha)
-    mats.forEach((m) => m.dispose())
+    if (warmed.has(r)) {
+      mats.forEach((m) => m.dispose())
+      resolve.material.dispose()
+    }
+    warmed.add(r)
     resolve.geometry.dispose()
-    resolve.material.dispose()
     big.dispose()
   }
   const half = new THREE.Vector2(wide, (box.max.y - box.min.y) / 2)

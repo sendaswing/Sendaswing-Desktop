@@ -1,7 +1,7 @@
 /**
  * Builds course holes off the main thread (a hole takes ~0.5–1.5 s with its retries), so the app,
- * the cameras and Buffered capture never wait on the generator. One course is kept at a time; its
- * finished holes are kept too, so a new screen shape only rebuilds the scenery.
+ * the cameras and Buffered capture never wait on the generator. The last two courses are kept (a
+ * course made in the background must not push out the one being looked at) with their finished holes, so a new screen shape only rebuilds the scenery.
  */
 import { designCode, parseDesignCode, planCourse } from '../../../../shared/course/design'
 import type { CoursePlan, GeneratedHole } from '../../../../shared/course/design'
@@ -15,14 +15,16 @@ import type { CourseRequest, CourseResponse, HoleView } from './courseTypes'
 
 const ctx = self as unknown as { onmessage: ((e: MessageEvent<CourseRequest>) => void) | null; postMessage(m: CourseResponse, transfer?: Transferable[]): void }
 
-let current: { key: string; code: string; plan: CoursePlan; holes: Map<number, { made: GeneratedHole; ms: number; surround?: { aspect: number; s: ReturnType<typeof buildSurround> } }> } | null = null
+interface Kept { key: string; code: string; plan: CoursePlan; holes: Map<number, { made: GeneratedHole; ms: number; surround?: { aspect: number; s: ReturnType<typeof buildSurround> } }> }
+let kept: Kept[] = []
 
-function planFor(code: string, tuning: GenTuning | null): NonNullable<typeof current> {
+function planFor(code: string, tuning: GenTuning | null): Kept {
   const design = parseDesignCode(code)
   const canonical = designCode(design)
   const key = canonical + '|' + JSON.stringify(tuning)
-  if (current?.key !== key) current = { key, code: canonical, plan: planCourse(design, tuning ?? undefined), holes: new Map() }
-  return current
+  const c = kept.find((k) => k.key === key) ?? { key, code: canonical, plan: planCourse(design, tuning ?? undefined), holes: new Map() }
+  kept = [c, ...kept.filter((k) => k !== c)].slice(0, 2)
+  return c
 }
 
 function packTrees(trees: readonly PlacedTree[], species: string[], dx: number, dy: number): Float32Array {
@@ -74,7 +76,7 @@ ctx.onmessage = (e) => {
       archetype: ARCHETYPE_NAMES[h.archetype], fairwayStyle: h.fairwayStyle, island: h.island, attempts: g.attempts, fallback: g.fallback,
       rejected: [...new Set(g.rejected)], ms: entry.ms,
       width: h.grid.width, height: h.grid.height, surface, elevation, trees, species,
-      treeRole: plan.role, treeVariant: plan.variant, rocks, rockTypes: planned.map((r) => r.type), layoutSeed: h.seed,
+      treeRole: plan.role, treeVariant: plan.variant, rocks, rockTypes: planned.map((r) => r.type), courseSeed: c.plan.design.seed,
       tee: h.tee, teeDirection: h.teeDirection, pin: h.pin, path: h.path, pinCandidates: h.pinCandidates, doglegs: h.doglegs, features: h.features, notes: h.notes,
       elevationChange: h.elevationChange,
       conditions: {

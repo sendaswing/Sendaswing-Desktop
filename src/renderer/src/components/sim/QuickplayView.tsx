@@ -109,7 +109,21 @@ export function QuickplayView({ onBack }: { onBack: () => void }) {
     setHole(null)
     const el = host.current
     const aspect = el && el.clientHeight > 50 ? Math.round((el.clientWidth / el.clientHeight) * 20) / 20 : 16 / 9
-    loadHole(course.code, index, aspect, tuningArg).then(setHole).catch((e: Error) => setError(e.message))
+    let here = true
+    void (async () => {
+      try {
+        const h = await loadHole(course.code, index, aspect, tuningArg)
+        if (!here) return
+        setHole(h)
+        // The holes still to play, made in the background (the worker keeps them), so the next one is ready.
+        for (let i = index + 1; here && i < course.pars.length; i++) await loadHole(course.code, i, aspect, tuningArg, true)
+      } catch (e) {
+        if (here) setError((e as Error).message)
+      }
+    })()
+    return () => {
+      here = false
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [course, index])
 

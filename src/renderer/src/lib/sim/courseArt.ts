@@ -108,10 +108,10 @@ export class CourseArtKit {
   }
 
   /** A new course: drop the last course's shapes. */
-  useCourse(layoutSeed: number, look?: CourseLook): void {
+  useCourse(courseSeed: number, look?: CourseLook): void {
     const key = JSON.stringify([look?.trees ?? [], look?.rocks ?? []])
-    if (layoutSeed === this.seed && key === this.lookKey) return
-    this.seed = layoutSeed
+    if (courseSeed === this.seed && key === this.lookKey) return
+    this.seed = courseSeed
     this.lookKey = key
     this.look = { ground: {}, trees: look?.trees ?? [], rocks: look?.rocks ?? [] }
     void this.clearShapes()
@@ -446,8 +446,10 @@ export class Forest {
   /** A close-up tree is ready: update and draw again. */
   onHero: (() => void) | null = null
 
-  static async build(kit: CourseArtKit, h: HoleView, groundAt: (x: number, z: number) => number, alive: () => boolean): Promise<Forest | null> {
+  /** Plants one kind of tree at a time; `onPart` after each, so the first ones show while the rest are made. */
+  static async build(kit: CourseArtKit, h: HoleView, groundAt: (x: number, z: number) => number, alive: () => boolean, onPart: (f: Forest) => void): Promise<Forest | null> {
     const f = new Forest()
+    f.kit = kit
     // One art per key in use: course species, or the code's own tree types standing in for them.
     const keys: string[] = []
     const artOf = (sp: number, variant: number, feature: boolean): number => {
@@ -467,16 +469,13 @@ export class Forest {
         if (sp >= h.species.length) continue
         pending.push({ sp, set, i, k, a: artOf(sp, set.variant[k], set.role(k) === TreeRole.Feature) })
       }
-    const arts: TreeArt[] = []
-    for (const key of keys) {
-      arts.push(await kit.treeArt(key))
-      if (!alive()) return null
-    }
     const q = new THREE.Quaternion()
     const up = new THREE.Vector3(0, 1, 0)
-    for (const { set, i, k, a } of pending) {
-      {
-        const art = arts[a]
+    for (let a = 0; a < keys.length; a++) {
+      const art = await kit.treeArt(keys[a])
+      if (!alive()) return null
+      for (const { set, i, k, a: its } of pending) {
+        if (its !== a) continue
         const shape = set.variant[k] % art.shapes.length
         const x = set.t[i] + set.dx
         const z = set.t[i + 1] + set.dy
@@ -486,12 +485,9 @@ export class Forest {
         const m = new THREE.Matrix4().compose(new THREE.Vector3(x, groundAt(x, z) - 0.1, z), q, new THREE.Vector3(s, s, s))
         f.planted.push({ x, z, matrix: m, role: set.role(k), shape, art: a, top: height, level: 2, close: false })
       }
-    }
-    f.arts = arts
-    f.kit = kit
-    f.meshes = arts.map((art, ai) =>
-      art.shapes.map((shape, si) => {
-        const n = Math.max(1, f.planted.filter((p) => p.art === ai && p.shape === si).length)
+      f.arts.push(art)
+      f.meshes.push(art.shapes.map((shape, si) => {
+        const n = Math.max(1, f.planted.filter((p) => p.art === a && p.shape === si).length)
         const parts: [THREE.BufferGeometry, THREE.Material][] = [
           [shape.b0, art.bark], [shape.l0, art.leaf], [shape.b1, art.bark], [shape.l1, art.leaf], [shape.relit?.geometry ?? shape.imp, shape.relit?.material ?? art.imp],
         ]
@@ -505,9 +501,9 @@ export class Forest {
           f.group.add(im)
           return im
         })
-      }),
-    )
-    f.lastAt.set(1e9, 0, 1e9)
+      }))
+      onPart(f)
+    }
     return f
   }
 

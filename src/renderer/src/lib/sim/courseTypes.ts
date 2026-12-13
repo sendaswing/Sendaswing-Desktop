@@ -46,8 +46,8 @@ export interface HoleView {
   /** Per rock: x, y, half length, half width, angle (radians, grid xy), variant. Types in rockTypes. */
   rocks: Float32Array
   rockTypes: string[]
-  /** The layout seed: variant shapes come from it, so every player sees the same course. */
-  layoutSeed: number
+  /** The course's layout seed: tree and rock shapes come from it, so every hole shares them and every player sees the same course. */
+  courseSeed: number
   tee: Vec2
   teeDirection: Vec2
   pin: Vec2

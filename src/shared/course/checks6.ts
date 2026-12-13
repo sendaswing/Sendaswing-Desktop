@@ -36,6 +36,13 @@ export function runGeneration6Checks(): number {
     check(designCode(other) !== code && layoutKey(other) === layoutKey(d), 'other conditions = new code, same layout key')
     const a = planCourse(d)
     const b = planCourse(other)
+    if (biome === BiomeId.Parkland || biome === BiomeId.Islands) {
+      // The Sim makes the hole on screen first and the rest in the background: the order must not matter.
+      const jumbled = planCourse(d)
+      const back = [7, 2, 4, 0].map((i) => [i, holeFingerprint(jumbled.make(i).hole)] as const)
+      const inOrder = planCourse(d)
+      for (const [i, print] of [...back].sort((p, q) => p[0] - q[0])) check(holeFingerprint(inOrder.make(i).hole) === print, `${code} hole ${i + 1}: the same whatever order the holes are made in`)
+    }
     for (const i of [0, 4, 7]) {
       const x = a.make(i)
       const y = b.make(i)

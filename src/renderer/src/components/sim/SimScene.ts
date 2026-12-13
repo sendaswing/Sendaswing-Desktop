@@ -13,6 +13,7 @@
  */
 import { eased, getQuality, qualitySpec } from '../../lib/sim/quality'
 import type { CourseArt as ArtTier } from '../../lib/sim/quality'
+import { holdBackground } from '../../lib/sim/courseClient'
 import { CardTimer, EASE_STEPS, FrameBudget } from '../../lib/sim/frameBudget'
 import { CourseArtKit, Forest, buildRocks } from '../../lib/sim/courseArt'
 import { CourseGround } from '../../lib/sim/courseGround'
@@ -85,6 +86,8 @@ export class SimScene {
   private breaths = 0
   // High and Medium: the wind keeps the view drawing at an even pace, and a budget keeps it smooth.
   private windy = false
+  /** Trees and rocks are all up. */
+  private settled = false
   private drawnAt = 0
   private tierId = getQuality()
   private budget: FrameBudget | null = null
@@ -219,37 +222,43 @@ export class SimScene {
 
   private async buildArt(h: HoleView, trees: boolean, token: number): Promise<void> {
     const alive = (): boolean => token === this.build
-    this.kit.useCourse(h.layoutSeed, this.look)
+    this.kit.useCourse(h.courseSeed, this.look)
+    this.settled = false
     this.onArt?.('building')
+    // The other holes of the course wait until this one is up.
+    const release = holdBackground()
     try {
       const ground = (x: number, z: number): number => this.groundAt(x, z)
-      const rocks = await buildRocks(this.kit, h, ground, alive)
-      if (!rocks || !alive()) return
-      rocks.userData.art = true
-      this.world.add(rocks)
-      this.invalidate()
-      if (trees) {
-        const forest = await Forest.build(this.kit, h, ground, alive)
-        if (!forest || !alive()) {
-          forest?.dispose()
-          return
-        }
-        forest.group.userData.art = true
-        this.forest = forest
-        forest.onHero = () => {
-          forest.update(this.camera, this.artTier, true)
-          this.castShade()
-          this.invalidate()
+      const show = (forest: Forest): void => {
+        if (this.forest !== forest) {
+          forest.group.userData.art = true
+          this.forest = forest
+          this.world.add(forest.group)
+          forest.onHero = () => this.forest === forest && show(forest)
         }
         forest.update(this.camera, this.artTier, true)
-        this.world.add(forest.group)
+        this.castShade()
+        this.invalidate()
       }
-      this.castShade()
-      this.invalidate()
+      await Promise.all([
+        trees && Forest.build(this.kit, h, ground, alive, show),
+        buildRocks(this.kit, h, ground, alive).then((rocks) => {
+          if (!rocks || !alive()) return
+          rocks.userData.art = true
+          this.world.add(rocks)
+          this.castShade()
+          this.invalidate()
+        }),
+      ])
+      if (!alive()) return
+      this.budget?.clear()
+      this.settled = true
       this.onArt?.('ready')
     } catch (err) {
       console.error('[SimScene] art', err)
       if (alive()) this.onArt?.((err as Error).message || 'Could not build the trees and rocks')
+    } finally {
+      release()
     }
   }
 
@@ -678,7 +687,7 @@ export class SimScene {
     this.renderer.render(this.scene, this.camera)
     // Judged only once the trees are up: building them keeps the card busy too.
     for (const ms of this.timer?.end() ?? []) {
-      if (this.forest && this.budget?.add(ms)) {
+      if (this.settled && this.forest && this.budget?.add(ms)) {
         this.applyEase()
         this.forest.update(this.camera, this.artTier, true)
         // A new size empties the picture: draw it again now, so nothing flashes.

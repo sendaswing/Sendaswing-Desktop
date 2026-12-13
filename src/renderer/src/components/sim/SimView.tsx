@@ -163,6 +163,11 @@ function CourseSection({ active }: { active: boolean }) {
   const run = useRef(0)
   const aspectRef = useRef(aspect)
   aspectRef.current = aspect
+  const selectedRef = useRef(selected)
+  selectedRef.current = selected
+  const asked = useRef(-1)
+  const holesRef = useRef(holes)
+  holesRef.current = holes
   const box = useRef<HTMLDivElement>(null)
 
   const custom = !isDefaultTuning(applied)
@@ -191,7 +196,7 @@ function CourseSection({ active }: { active: boolean }) {
     }
   }, [])
 
-  // Load the course, then make its holes one by one.
+  // Load the course and the hole on screen, then make the others in the background, the next ones first.
   useEffect(() => {
     const token = ++run.current
     setCourse(null)
@@ -200,12 +205,17 @@ function CourseSection({ active }: { active: boolean }) {
     loadCourse(genCode, tuningArg)
       .then(async (info) => {
         if (run.current !== token) return
+        const n = info.pars.length
+        const at = Math.min(selectedRef.current, n - 1)
+        asked.current = at
         setCourse(info)
-        setSelected((s) => Math.min(s, info.pars.length - 1))
-        for (let i = 0; i < info.pars.length; i++) {
-          const h = await loadHole(info.code, i, aspectRef.current, tuningArg)
+        setSelected(at)
+        for (let k = 0; k < n; k++) {
+          const i = (at + k) % n
+          if (holesRef.current[i]) continue
+          const h = await loadHole(info.code, i, aspectRef.current, tuningArg, k > 0)
           if (run.current !== token) return
-          setHoles((prev) => ({ ...prev, [i]: h }))
+          setHoles((prev) => (prev[i] ? prev : { ...prev, [i]: h }))
         }
       })
       .catch((e: Error) => run.current === token && setError(e.message))
@@ -214,6 +224,16 @@ function CourseSection({ active }: { active: boolean }) {
 
   // A new screen shape: rebuild the scenery of the hole on screen (the hole itself is cached).
   const hole = holes[selected]
+  // A hole picked before its turn: made next.
+  useEffect(() => {
+    if (!course || hole || asked.current === selected) return
+    asked.current = selected
+    const token = run.current
+    loadHole(course.code, selected, aspectRef.current, tuningArg)
+      .then((h) => run.current === token && setHoles((prev) => (prev[selected] ? prev : { ...prev, [selected]: h })))
+      .catch((e: Error) => run.current === token && setError(e.message))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [course, selected])
   useEffect(() => {
     if (!course || !hole) return
     if (Math.abs(roundAspect(hole.surround.width / hole.surround.height) - aspect) < 0.06) return
