@@ -573,7 +573,20 @@ Core workflows the app supports:
   one at a time after the forest is up (`onHero`). The sun's shadow map
   follows the camera (`castShade`) and the turf's own shader reads it
   (`patchShade`: it throws if a lab shader marker moved). Ultra redraws at
-  ~30 fps while on screen (wind); other tiers still draw on demand.
+  ~30 fps while on screen (wind), Medium and High too since Dec 13.
+  **Borrowed from ProcThreeTree** (Dec 13 2026, Brendan: "copy the pieces as
+  we are going for the budget build"; MIT, keep `THIRD_PARTY_NOTICES.md` and
+  the note at the top of each piece). All switched per tier in `COURSE_ART`;
+  Low and Potato use none of it and must keep drawing as before. `relit` =
+  far trees as one quad lit by the scene's own sun (`relitImpostor.ts`;
+  Low keeps the crossed cards). `wind` = one 4-byte `wind` attribute and one
+  shader for full, lite and close-up trees, and their shade (`windAttr`,
+  `windPatch`, `windDepth` in the trees lab). `screen` = detail by size on
+  screen with 8% slack (`treeLod.ts` + checks); the front-row rule still
+  decides who may have real detail. Ultra only: main limbs are fitted into
+  the trunk (`findJoint` / `fitJoint` in the trees lab, `b.root` = where on
+  the trunk; finer branches only get a collar). `full` / `lite` yards now
+  only matter for rocks on those tiers.
   **Texture tiles** (Dec 11 2026, Brendan: every texture as tiled,
   scrollable pictures, no drop-downs). Labs: `sim-labs/tiles.js` turns each
   texture `<select>` into a tile panel; the hidden select stays the source of
